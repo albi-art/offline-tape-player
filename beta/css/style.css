@@ -322,7 +322,7 @@ button svg { flex-shrink: 0; stroke: currentColor; fill: none; stroke-width: 2; 
 .ctrl-btn.play-main:hover, .ctrl-btn.play-main:focus-visible { background-color: #6a4936; opacity: 0.95; }
 .ctrl-btn.play-main.holding { background-color: #5b473b; opacity: 1; }
 .play-icon-glyph { display: inline-flex; width: 16px; height: 16px; }
-.play-speed-tag { font-family: var(--mono); font-size: 11.5px; font-weight: 600; }
+.play-speed-tag { font-size: 11.5px; font-weight: 600; }
 
 .speed-menu {
   position: absolute; left: 0; right: 0; bottom: calc(100% + 8px); top: auto; z-index: 60;
@@ -330,7 +330,7 @@ button svg { flex-shrink: 0; stroke: currentColor; fill: none; stroke-width: 2; 
   display: none; flex-direction: column; gap: 3px; box-shadow: 0 14px 30px rgba(0, 0, 0, 0.72);
 }
 .speed-menu.open { display: flex; }
-.speed-opt { background: transparent; color: #d8cec5; font-family: var(--mono); font-size: 13px; padding: 9px 12px; border-radius: 8px; }
+.speed-opt { background: transparent; color: #d8cec5; font-size: 12.5px; font-weight: 500; padding: 9px 12px; border-radius: 8px; }
 .speed-opt:hover, .speed-opt.hover-opt { background-color: #2e2623; color: var(--text); }
 .speed-opt.active { background-color: var(--accent); color: #f3ece6; font-weight: 600; }
 

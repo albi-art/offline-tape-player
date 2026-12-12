@@ -1887,6 +1887,7 @@
       loopOn = false;
     }
     radioOn = mode === MODE_RADIO;
+    if (radioOn && curSpeed !== 1) setSpeed(1);
     syncAudioLoopToRadio();
     savePrefs();
     updateModeAndShuffleUI();
@@ -1905,7 +1906,7 @@
     const playing = !el.audio.paused;
     el.playGlyph.innerHTML = playing ? ICONS.pause : ICONS.play;
     el.speedTag.style.display = curSpeed !== 1 ? 'inline' : 'none';
-    el.speedTag.textContent = curSpeed !== 1 ? `${curSpeed}x` : '';
+    el.speedTag.textContent = curSpeed !== 1 ? (curSpeed < 1 ? 'Slower' : 'Faster') : '';
     el.playerCard?.classList.toggle('playing', playing);
     if (playing) startReelLoop();
     else stopReelLoop();
@@ -1914,6 +1915,7 @@
   /** @param {number | string | null} val */
   function setSpeed(val) {
     curSpeed = Number(val) || 1;
+    if (curSpeed !== 1) exitRadioIfActive();
     el.audio.playbackRate = curSpeed;
     el.speedMenu.querySelectorAll('.speed-opt').forEach((opt) => {
       opt.classList.toggle('active', Number(opt.getAttribute('data-speed')) === curSpeed);
