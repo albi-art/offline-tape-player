@@ -2,12 +2,12 @@
 
 > [Русский](README.RU.md)
 
-Single-file offline PWA audio player for long mixes, podcasts, and local folders. Open [`index.html`](index.html), pick a mode, and drop a folder (`.opus`, `.ogg`, `.mp3`, `.m4a`, `.wav`, `.flac`, `.aac`).
+Zero-build offline PWA audio player for long mixes, podcasts, and local folders. Open [`index.html`](index.html) *(Stable)* or [`beta/index.html`](beta/index.html) *(Beta cassette deck UI — switchable on the start screen)*, pick a mode, and drop a folder (`.opus`, `.ogg`, `.mp3`, `.m4a`, `.wav`, `.flac`, `.aac`).
 
 ## Modes
 
 - **Normal** — Remembers each track's position like a cassette.
-- **Radio** — Loops & advances position by `(now - ts) % duration` with HTTP `Date` clock sync. Auto-exits on pause or manual seek.
+- **Radio** — Loops & advances position by `(now - ts) % duration` with HTTP `Date` clock sync. Auto-enables **Loop** *(Beta)*; pausing keeps Radio active and resumes at the live drifted position *(exits on Radio toggle or manual seek)*.
 - **Random+** — Jumps to a random position in each track (`1s`..`duration - 300s`). Auto-enables **Shuffle** (disables it when leaving Random+).
 
 ## Controls & Gestures
@@ -15,15 +15,16 @@ Single-file offline PWA audio player for long mixes, podcasts, and local folders
 | Control | Click | Hold (`280ms`) |
 | --- | --- | --- |
 | **Play / Pause** | Play / Pause | Speed (`0.85x`–`1.5x`) |
-| **Prev / Next** | Previous / Next track | Scrub `±5s` → `±15s` |
+| **Prev / Next** | Previous / Next track | Scrub `±5s` → `±15s` *(Beta: audio preview while paused)* |
+| **Cassette Deck *(Beta)*** | — | Hold (`400ms`, outside title/tape): toggle cassette ↔ minimal view |
 | **Track Title** | — | Copy title |
 | **Current Time** | Toggle `%` ↔ `MM:SS` | Session QR & `#s=` link |
-| **Duration** | Toggle `1h20m` ↔ `01:20:00` | — |
+| **Duration** | Toggle `1h20m` ↔ `01:20:00` | Toggle track **Loop (`↻`)** *(Beta)* |
 | **Outer Tape Arc** | Switch track *(re-click in Random+: random seek)* | Toggle chime mode *(half-hour clock + 3/5-note fade chime + `Away` toast after 15m+)* |
-| **Background** | Show clock | Toggle ambient white noise *(drag up/down: noise volume)* |
+| **Background** | Show clock *(Beta: 10 rhythmic taps → `♥ BPM` pulse meter)* | Toggle ambient white noise *(drag up/down: noise volume)* |
 | **About (`i`)** | Toggle `_about.md` | Open GitHub repo |
 | **Folder** | Pick folder | Save `_state.b64` |
-| **Playlist Bar** | Toggle playlist | Open full height |
+| **Playlist Bar** | Toggle playlist | Open full height · *(Beta: drag left/right → Sleep Timer `15m / 30m / End`, 6s fade-out, persisted in `tape_sleep_ts`)* |
 | **Shuffle** | Toggle shuffle | — |
 | **Mode** | Toggle **Radio** | Toggle **Random+** |
 | **Volume Rail** | Drag / scroll (`±2%`) / arrows | — |
@@ -48,9 +49,13 @@ Single-file offline PWA audio player for long mixes, podcasts, and local folders
 
 ## Pack Tool (`tools/pack.sh`)
 
-Merges a folder of audio files into a single streamable `128k` Ogg Opus file and writes/updates its timestamp section in `_about.md` *(requires `ffmpeg` & `ffprobe`)*:
+Merges a folder of audio files into a single streamable `128k` Ogg Opus file with smooth `afade` transitions (`FADE=1.5`s by default, `FADE=0` to disable) and writes/updates its timestamp section in `_about.md` *(requires `ffmpeg` & `ffprobe`)*:
 
 ```bash
 ./tools/pack.sh <input_dir> [mix_name] [output_dir]
-BITRATE=96k ./tools/pack.sh ./tracks acoustic_chill ./out
+BITRATE=96k FADE=2 ./tools/pack.sh ./tracks acoustic_chill ./out
 ```
+
+## Tests
+
+Zero-dependency Node unit tests (`node --test`).
