@@ -3,9 +3,10 @@ set -euo pipefail
 
 # Pack multiple audio files into a single streamable 128k Opus file + _about.md
 # Usage: ./tools/pack.sh [input_dir] [mix_name] [output_dir]
-# Env:   BITRATE=128k (default)
+# Env:   BITRATE=128k (default), FADE=1.5 (seconds per track edge, 0 to disable)
 
 BITRATE="${BITRATE:-128k}"
+FADE="${FADE:-1.5}"
 INPUT_DIR="${1:-.}"
 
 if [[ ! -d "$INPUT_DIR" ]]; then
@@ -57,10 +58,11 @@ format_ts() {
   }'
 }
 
-echo "Packing ${#FILES[@]} tracks -> ${MIX_NAME}.opus (${BITRATE})..."
+echo "Packing ${#FILES[@]} tracks -> ${MIX_NAME}.opus (${BITRATE}, fade=${FADE}s)..."
 
 # Build _about.md section from exact durations
 SECTION="# ${MIX_NAME}"$'\n'
+DURS=()
 OFFSET="0"
 IDX=0
 
@@ -71,6 +73,7 @@ for f in "${FILES[@]}"; do
     echo "Error: could not read duration for $f" >&2
     exit 1
   fi
+  DURS+=("$DUR")
   TS="$(format_ts "$OFFSET")"
   NAME="$(basename "$f")"
   NAME="${NAME%.*}"
@@ -79,10 +82,23 @@ for f in "${FILES[@]}"; do
   OFFSET="$(awk -v a="$OFFSET" -v b="$DUR" 'BEGIN { printf "%.6f", a + b }')"
 done
 
-# Decode all inputs to a continuous 48kHz stereo PCM stream and encode as single-chain Ogg Opus
+# Decode all inputs to a continuous 48kHz stereo PCM stream (with optional fade-in/out) and encode as single-chain Ogg Opus
 (
-  for f in "${FILES[@]}"; do
-    ffmpeg -v error -nostdin -i "$f" -vn -ar 48000 -ac 2 -f f32le pipe:1
+  for i in "${!FILES[@]}"; do
+    f="${FILES[$i]}"
+    dur="${DURS[$i]}"
+    af="$(awk -v fade="$FADE" -v dur="$dur" 'BEGIN {
+      if (fade + 0 <= 0 || dur + 0 <= 0) exit;
+      d = (fade + 0 > dur / 2) ? dur / 2 : fade + 0;
+      st = dur - d;
+      if (st < 0) st = 0;
+      printf "afade=t=in:st=0:d=%.4f:curve=qsin,afade=t=out:st=%.4f:d=%.4f:curve=qsin", d, st, d;
+    }')"
+    if [[ -n "$af" ]]; then
+      ffmpeg -v error -nostdin -i "$f" -vn -af "$af" -ar 48000 -ac 2 -f f32le pipe:1
+    else
+      ffmpeg -v error -nostdin -i "$f" -vn -ar 48000 -ac 2 -f f32le pipe:1
+    fi
   done
 ) | ffmpeg -y -v error -stats \
   -f f32le -ar 48000 -ac 2 -i pipe:0 \

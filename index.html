@@ -3,6 +3,15 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<script>
+try {
+  const p = JSON.parse(localStorage.getItem('tape_prefs') || 'null');
+  if (p && p.beta === true) {
+    const target = location.protocol === 'file:' ? './beta/index.html' : './beta/';
+    location.replace(target + location.search + location.hash);
+  }
+} catch {}
+</script>
 <title>Offline Tape Player</title>
 <link rel="icon" type="image/svg+xml" href="icons/icon.svg">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
@@ -88,6 +97,14 @@
   .launcher-mode-btn svg { width: 13px; height: 13px; flex-shrink: 0; }
   .launcher-mode-btn:hover { background-color: #2b2421; color: var(--text); }
   .launcher-mode-btn.active { background-color: var(--accent); color: #f3ece6; }
+  .launcher-ver-bar {
+    position: absolute; left: 50%; top: calc(32px + env(safe-area-inset-top, 0px)); transform: translateX(-50%);
+    z-index: 102; display: inline-flex; align-items: center; gap: 4px;
+    padding: 4px; border-radius: 999px; background-color: var(--surface-2);
+    border: 1px solid #2c2420; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+    opacity: 0.48; transition: opacity 0.18s ease;
+  }
+  .launcher-ver-bar:hover, .launcher-ver-bar:focus-within { opacity: 0.96; }
   .launcher-brand {
     position: absolute; right: 36px; bottom: calc(44px + env(safe-area-inset-bottom, 0px)); z-index: 102;
     font-family: var(--mono); font-size: 11px; font-weight: 500; letter-spacing: 0.02em;
@@ -429,6 +446,14 @@
 </head>
 <body>
 <div class="fullscreen-launcher" id="launcherOverlay">
+  <div class="launcher-ver-bar" id="launcherVerBar" role="group" aria-label="Player Version">
+    <button type="button" class="launcher-mode-btn active" data-ver="classic" aria-pressed="true" data-tip="Stable player">
+      <span>Stable</span>
+    </button>
+    <button type="button" class="launcher-mode-btn" data-ver="beta" aria-pressed="false" data-tip="Cassette deck UI">
+      <span>Beta</span>
+    </button>
+  </div>
   <button type="button" class="fullscreen-open-btn" id="fullscreenOpenBtn" aria-label="Open or Drop Audio Folder">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
     <span class="fullscreen-open-sub" id="launcherSub"></span>
@@ -609,7 +634,7 @@
   };
 
   const el = {
-    launcher: $('launcherOverlay'), openBtn: $('fullscreenOpenBtn'), sub: $('launcherSub'), launcherModeBar: $('launcherModeBar'),
+    launcher: $('launcherOverlay'), openBtn: $('fullscreenOpenBtn'), sub: $('launcherSub'), launcherModeBar: $('launcherModeBar'), launcherVerBar: $('launcherVerBar'),
     app: $('appRoot'), playerSheet: $('playerSheet'), playerCard: $('playerCard'), tapeArcSvg: /** @type {SVGSVGElement} */ (/** @type {unknown} */ ($('tapeArcSvg'))),
     aboutBtn: $('aboutToggleBtn'), aboutSheet: $('aboutSheet'), aboutBody: $('aboutBody'),
     plSheet: $('playlistSheet'), plExpandBtn: $('playlistExpandBtn'), hideInactiveBtn: $('hideInactiveBtn'), resetSessionBtn: $('resetSessionBtn'), sheetBtn: $('sheetToggleBtn'), chevron: $('sheetToggleChevron'),
@@ -655,6 +680,7 @@
   let chimeOn = false;
   let bgNoiseOn = false;
   let bgNoiseVol = 0.35;
+  let betaOn = false;
 
   /** @type {InitSnapshot | null} */
   let initSnapshot = null;
@@ -1422,7 +1448,7 @@
   }
 
   function savePrefs() {
-    storage.setJson(KEYS.prefs, { vol: curVolume, mode, shuffle: !!shuffleOn, chime: !!chimeOn, noise: !!bgNoiseOn, noiseVol: bgNoiseVol });
+    storage.setJson(KEYS.prefs, { vol: curVolume, mode, shuffle: !!shuffleOn, chime: !!chimeOn, noise: !!bgNoiseOn, noiseVol: bgNoiseVol, beta: !!betaOn });
   }
 
   function loadPrefs() {
@@ -2308,6 +2334,16 @@
       const nextMode = Number(btn.getAttribute('data-mode'));
       setMode(nextMode);
       if (nextMode === MODE_RADIO) syncToRadioSnapshotTrack();
+    });
+    el.launcherVerBar?.addEventListener('click', (e) => {
+      const btn = closestEl(e.target, '.launcher-mode-btn');
+      if (!btn) return;
+      const wantBeta = btn.getAttribute('data-ver') === 'beta';
+      if (!wantBeta) return;
+      betaOn = true;
+      savePrefs();
+      const target = location.protocol === 'file:' ? './beta/index.html' : './beta/';
+      location.replace(target + location.search + location.hash);
     });
     el.folderIn.onchange = () => {
       pickingFolder = false;
