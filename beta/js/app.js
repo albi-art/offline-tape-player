@@ -1145,7 +1145,7 @@
         `<path class="${cls}" data-seg-idx="${idx}" d="${d}" stroke-dasharray="${dash}" stroke-dashoffset="${dashOff}"/>`
       );
       const trDur = knownDurs[i] > 0 ? ` (${formatCompactDuration(knownDurs[i])})` : '';
-      const segTip = `${stripExtension(tr.name)}${trDur} · ${totalTip} · Hold: Chime ${chimeOn ? 'OFF' : 'ON'}`;
+      const segTip = `${stripExtension(tr.name)}${trDur} · ${totalTip} · Hold: Compact Playlist`;
       hitParts.push(
         `<path class="tape-arc-hit" data-idx="${idx}" data-tip="${escapeHtml(segTip)}" d="${d}" stroke-dasharray="${dash}" stroke-dashoffset="${dashOff}"/>`
       );
@@ -1153,6 +1153,7 @@
     }
 
     svg.innerHTML = visParts.join('') + hitParts.join('');
+    if (plExpanded) updatePlaylistExpandUI();
   }
 
   function syncLayout() {
@@ -1163,9 +1164,17 @@
 
   function updatePlaylistExpandUI() {
     el.plSheet.classList.toggle('expanded', plExpanded);
-    el.plExpandBtn.setAttribute('aria-pressed', String(plExpanded));
-    setTip(el.plExpandBtn, plExpanded ? 'Collapse Playlist' : 'Expand Playlist');
-    el.plExpandBtn.innerHTML = plExpanded ? ICONS.down : ICONS.up;
+    if (plExpanded) {
+      let totalActiveSec = 0;
+      for (let i = 0; i < tracks.length; i++) {
+        if (isTrackActive(tracks[i])) totalActiveSec += getTrackDuration(i);
+      }
+      el.plExpandBtn.textContent = totalActiveSec > 0 ? formatCompactDuration(totalActiveSec) : '';
+      setTip(el.plExpandBtn, totalActiveSec > 0 ? formatTime(totalActiveSec) : '');
+    } else {
+      el.plExpandBtn.innerHTML = ICONS.down;
+      setTip(el.plExpandBtn, 'Close Playlist');
+    }
   }
 
   function cancelAudioDuck() {
@@ -1483,7 +1492,7 @@
     }
     if (!el.sheetBtn.classList.contains('chime')) return;
     el.sheetBtn.classList.remove('chime');
-    el.chevron.innerHTML = el.plSheet.classList.contains('open') ? ICONS.down : ICONS.up;
+    el.chevron.innerHTML = (el.plSheet.classList.contains('open') && plExpanded) ? ICONS.down : ICONS.up;
   }
 
   /** @param {Date} date */
@@ -1579,6 +1588,14 @@
   /** @type {number | undefined} */
   let stopwatchTickTimer;
 
+  /** @param {number} sec */
+  function formatStopwatch(sec) {
+    if (sec < 3600) return formatTime(sec);
+    const h = Math.floor(sec / 3600);
+    const m = Math.floor((sec % 3600) / 60);
+    return `${h}h${String(m).padStart(2, '0')}m`;
+  }
+
   function renderStopwatchRunning() {
     if (stopwatchStartMs <= 0) return;
     if (el.sheetBtn.classList.contains('sleep-dragging') || chimeHideTimer !== undefined) return;
@@ -1586,7 +1603,7 @@
     el.sheetBtn.classList.add('chime');
     const span = document.createElement('span');
     span.className = 'sheet-sw-readout';
-    span.textContent = formatTime(sec);
+    span.textContent = formatStopwatch(sec);
     el.chevron.replaceChildren(span);
   }
 
@@ -1602,7 +1619,7 @@
       const span = document.createElement('span');
       span.className = 'sheet-sw-readout stopped';
       span.style.animationDuration = '5000ms';
-      span.textContent = formatTime(sec);
+      span.textContent = formatStopwatch(sec);
       el.chevron.replaceChildren(span);
       chimeHideTimer = window.setTimeout(clearSheetChime, 5000);
       return;
@@ -1656,9 +1673,10 @@
     el.plSheet.classList.toggle('open', !!plOpen);
     el.aboutSheet.classList.toggle('open', !!abOpen);
     el.playerSheet.classList.toggle('covered', !!plOpen || !!abOpen);
-    el.sheetBtn.classList.toggle('open', !!plOpen);
-    el.sheetBtn.setAttribute('aria-expanded', String(!!plOpen));
-    el.chevron.innerHTML = plOpen ? ICONS.down : ICONS.up;
+    const expandedOpen = Boolean(plOpen && plExpanded);
+    el.sheetBtn.classList.toggle('open', expandedOpen);
+    el.sheetBtn.setAttribute('aria-expanded', String(expandedOpen));
+    if (stopwatchStartMs <= 0) el.chevron.innerHTML = expandedOpen ? ICONS.down : ICONS.up;
     el.aboutBtn.classList.toggle('open', !!abOpen);
     el.aboutBtn.setAttribute('aria-expanded', String(!!abOpen));
     if (plOpen && curIdx >= 0) requestAnimationFrame(() => el.plEl.children[curIdx]?.scrollIntoView({ block: 'nearest' }));
@@ -1763,7 +1781,7 @@
     el.sheetBtn.classList.toggle('sleep-active', active);
     if (!active) {
       el.sheetSleepFill.style.width = '0%';
-      setTip(el.sheetBtn, 'Click: Playlist · Hold: Full Height · Drag: Sleep Timer');
+      setTip(el.sheetBtn, `Click: Full Playlist · Hold: Chime ${chimeOn ? 'OFF' : 'ON'} · Drag: Sleep Timer`);
       return;
     }
     if (sleepEndOfTrack) {
@@ -2124,7 +2142,7 @@
     bindStepSeek(el.prevBtn, -1, ICONS.prev, ICONS.rew);
     bindStepSeek(el.nextBtn, 1, ICONS.next, ICONS.ffwd);
 
-    el.plExpandBtn.onclick = () => { plExpanded = !plExpanded; updatePlaylistExpandUI(); };
+    el.plExpandBtn.onclick = () => { if (!plExpanded) setSheets(false, false); };
     el.hideInactiveBtn.onclick = () => { hideInactive = !hideInactive; updateHideInactiveUI(); tracks.forEach((_, i) => updatePlaylistItem(i)); };
     el.resetSessionBtn?.addEventListener('click', () => triggerSessionReset(false));
     bindHoldAction(el.aboutBtn, {
@@ -2502,11 +2520,9 @@
       holdClass: false,
       match: (e) => Boolean(closestEl(e.target, '.tape-arc-hit')),
       onHold: () => {
-        chimeOn = !chimeOn;
-        savePrefs();
-        renderTapeArc();
-        if (chimeOn) { showToast('Chime: ON'); triggerHalfHourChime(true); }
-        else { clearSheetChime(); cancelAudioDuck(); showToast('Chime: OFF'); }
+        plExpanded = false;
+        updatePlaylistExpandUI();
+        setSheets(true, false);
       },
       onClick: (e) => {
         const hit = closestEl(e.target, '.tape-arc-hit');
@@ -2847,7 +2863,7 @@
         return;
       }
       if (!el.sheetBtn.classList.contains('chime')) {
-        el.chevron.innerHTML = el.plSheet.classList.contains('open') ? ICONS.down : ICONS.up;
+        el.chevron.innerHTML = (el.plSheet.classList.contains('open') && plExpanded) ? ICONS.down : ICONS.up;
       }
     };
 
@@ -2874,12 +2890,21 @@
         if (wasEdge) {
           toggleStopwatch();
         } else {
-          setSheets(true, false);
-          plExpanded = true;
-          updatePlaylistExpandUI();
+          chimeOn = !chimeOn;
+          savePrefs();
+          updateSleepBarUI();
+          if (chimeOn) { showToast('Chime: ON'); triggerHalfHourChime(true); }
+          else { clearSheetChime(); cancelAudioDuck(); showToast('Chime: OFF'); }
         }
       } else {
-        setSheets(!el.plSheet.classList.contains('open'), false);
+        const closingExpanded = el.plSheet.classList.contains('open') && plExpanded;
+        if (closingExpanded) {
+          setSheets(false, false);
+        } else {
+          plExpanded = true;
+          updatePlaylistExpandUI();
+          setSheets(true, false);
+        }
       }
     };
 

@@ -370,6 +370,10 @@ button svg { flex-shrink: 0; stroke: currentColor; fill: none; stroke-width: 2; 
 }
 .sheet-expand-bar:hover { background-color: var(--surface-2); color: #c2b8af; }
 .sheet-expand-bar svg { width: 13px; height: 13px; }
+.overlay-sheet.expanded .sheet-expand-bar {
+  cursor: default; font-family: var(--mono); font-size: 11px; color: var(--muted); opacity: 0.72;
+}
+.overlay-sheet.expanded .sheet-expand-bar:hover { background: transparent; color: var(--muted); }
 .hide-inactive-btn {
   width: 26px; height: 22px; flex-shrink: 0; border-radius: 7px;
   background: var(--surface-2); color: #7c7068; display: inline-flex; align-items: center; justify-content: center;

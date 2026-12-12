@@ -20,11 +20,11 @@ Zero-build offline PWA audio player for long mixes, podcasts, and local folders.
 | **Track Title** | — | Copy title |
 | **Current Time** | Toggle `%` ↔ `MM:SS` | Session QR & `#s=` link |
 | **Duration** | Toggle `1h20m` ↔ `01:20:00` | Toggle track **Loop (`↻`)** *(Beta)* |
-| **Outer Tape Arc** | Switch track *(re-click in Random+: random seek)* | Toggle chime mode *(half-hour clock + 3/5-note fade chime + `Away` toast after 15m+)* |
+| **Outer Tape Arc** | Switch track *(re-click in Random+: random seek)* | Open compact playlist *(Beta)* / Toggle chime *(Stable)* |
 | **Background** | Show clock *(Beta: 10 rhythmic taps → `♥ BPM` pulse meter)* | Toggle ambient white noise *(drag up/down: noise volume)* |
 | **About (`i`)** | Toggle `_about.md` | Open GitHub repo |
 | **Folder** | Pick folder | Save `_state.b64` |
-| **Playlist Bar** | Toggle playlist | Open full height · *(Beta: hold left/right edge → stateless Stopwatch; drag left/right → Sleep Timer `15m / 30m / End`, 6s fade-out, persisted in `tape_sleep_ts`)* |
+| **Playlist Bar** | Toggle full-height playlist *(Beta)* / playlist *(Stable)* | Hold center: toggle chime *(half-hour clock + 3/5-note fade chime + `Away` toast after 15m+)* · Hold edge: Stopwatch · Drag: Sleep Timer `15m / 30m / End` *(Beta)* |
 | **Shuffle** | Toggle shuffle | — |
 | **Mode** | Toggle **Radio** | Toggle **Random+** |
 | **Volume Rail** | Drag / scroll (`±2%`) / arrows | — |
