@@ -106,6 +106,7 @@ export function loadPlayerModule(relPath, { nowMs = 1_700_000_000_000, rafThrows
     },
     ...(typeof setSleepTimer === 'function' ? { setSleepTimer, clearSleepTimer } : {}),
     ...(typeof setLoop === 'function' ? { setLoop, getLoopOn: () => loopOn } : {}),
+    ...(typeof getInitTrackOffset === 'function' ? { getInitTrackOffset, saveLastTrack, setInitSnapshot: (s) => { initSnapshot = s; } } : {}),
     ...(typeof setMinimalView === 'function' ? { setMinimalView, getMinimalView: () => minimalView } : {}),
     ...(typeof renderCassetteTape === 'function' ? { renderCassetteTape, CASSETTE } : {})
   };

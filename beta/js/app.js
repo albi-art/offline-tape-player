@@ -7,7 +7,7 @@
     closestEl, isEditableEl, isObj, clamp, round1, escapeHtml, storage, stripUrlHash,
     clampPlaybackPos, formatTime, formatCompactDuration, stripExtension, hashTrackName,
     encodeBase64Url, decodeBase64Url, copyTextToClipboard, collectDirFiles, readEntryFiles,
-    registerOfflineServiceWorker
+    computeTapBpm, registerOfflineServiceWorker
   } = ns.utils;
   const { sanitizeHref, parseTimestampSec, renderMarkdown } = ns.markdown;
   const { CASSETTE, createCassetteDeck } = ns.cassette;
@@ -974,8 +974,11 @@
   /** @param {Track | null} track */
   function getInitTrackOffset(track) {
     if (!track) return 0;
-    if (initSnapshot?.tracks && Object.hasOwn(initSnapshot.tracks, track.id)) {
-      return Math.max(0, Number(initSnapshot.tracks[track.id]) || 0);
+    if (initSnapshot) {
+      if (initSnapshot.tracks && Object.hasOwn(initSnapshot.tracks, track.id)) {
+        return Math.max(0, Number(initSnapshot.tracks[track.id]) || 0);
+      }
+      return 0;
     }
     if (progressCache[track.id] && Number.isFinite(progressCache[track.id].t)) {
       return Math.max(0, progressCache[track.id].t);
@@ -1456,6 +1459,57 @@
     clockEl.append(hEl, cEl, mEl);
     el.chevron.replaceChildren(clockEl);
     chimeHideTimer = window.setTimeout(clearSheetChime, visMs);
+  }
+
+  const PULSE_TARGET = 10;
+  const PULSE_RESET_MS = 2200;
+  const PULSE_COOLDOWN_MS = 4000;
+  /** @type {number[]} */
+  let pulseTaps = [];
+  let pulseCooldownUntil = 0;
+
+  /**
+   * @param {string} mainText
+   * @param {{ visMs: number, unit?: string, counting?: boolean }} opts
+   */
+  function showSheetPulse(mainText, { visMs, unit = '', counting = false }) {
+    clearTimeout(chimeHideTimer);
+    el.sheetBtn.classList.add('chime');
+    const wrap = document.createElement('span');
+    wrap.className = counting ? 'sheet-pulse-readout counting' : 'sheet-pulse-readout';
+    if (!counting) wrap.style.animationDuration = `${visMs}ms`;
+    const mainEl = document.createElement('span');
+    mainEl.textContent = mainText;
+    wrap.append(mainEl);
+    if (unit) {
+      const unitEl = document.createElement('span');
+      unitEl.className = 'sheet-pulse-unit';
+      unitEl.textContent = unit;
+      wrap.append(unitEl);
+    }
+    el.chevron.replaceChildren(wrap);
+    chimeHideTimer = window.setTimeout(clearSheetChime, visMs);
+  }
+
+  /** @param {number} tapMs */
+  function handleBgTap(tapMs) {
+    if (tapMs < pulseCooldownUntil) return;
+    if (pulseTaps.length && (tapMs - pulseTaps[pulseTaps.length - 1]) > PULSE_RESET_MS) {
+      pulseTaps = [];
+    }
+    pulseTaps.push(tapMs);
+    if (pulseTaps.length >= PULSE_TARGET) {
+      const bpm = computeTapBpm(pulseTaps);
+      pulseTaps = [];
+      pulseCooldownUntil = performance.now() + PULSE_COOLDOWN_MS;
+      if (bpm > 0) showSheetPulse(`♥ ${bpm}`, { visMs: 6000, unit: 'bpm' });
+      return;
+    }
+    if (pulseTaps.length >= 3) {
+      showSheetPulse(`♥ ${pulseTaps.length}/${PULSE_TARGET}`, { visMs: 2500, counting: true });
+      return;
+    }
+    showSheetClock(new Date(), 4500);
   }
 
   /**
@@ -2343,6 +2397,7 @@
     let bgHoldTimer;
     let bgStartY = 0;
     let bgStartVol = bgNoiseVol;
+    let bgDownMs = 0;
     let bgWasOn = false;
     let bgHeld = false;
     let bgDragged = false;
@@ -2355,19 +2410,22 @@
       const wasHeld = bgHeld;
       const wasDragged = bgDragged;
       const wasAlreadyOn = bgWasOn;
+      const downMs = bgDownMs;
       const pointerId = bgDragId;
       bgDragId = -1;
       bgHeld = false;
       bgDragged = false;
       document.body.classList.remove('noise-dragging');
       try { if (document.body.hasPointerCapture(pointerId)) document.body.releasePointerCapture(pointerId); } catch {}
-      if (cancelled) return;
+      if (cancelled) { pulseTaps = []; return; }
       if (wasDragged) {
+        pulseTaps = [];
         savePrefs();
       } else if (wasHeld) {
+        pulseTaps = [];
         if (wasAlreadyOn) setBgNoise(false);
       } else {
-        showSheetClock(new Date(), 4500);
+        handleBgTap(downMs || performance.now());
       }
     };
 
@@ -2376,6 +2434,7 @@
       bgDragId = e.pointerId;
       bgStartY = e.clientY;
       bgStartVol = bgNoiseVol;
+      bgDownMs = performance.now();
       bgWasOn = bgNoiseOn;
       bgHeld = false;
       bgDragged = false;

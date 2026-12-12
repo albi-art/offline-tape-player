@@ -168,6 +168,17 @@ button svg { flex-shrink: 0; stroke: currentColor; fill: none; stroke-width: 2; 
   animation: chimeFade 6s ease forwards;
 }
 .sheet-chime-colon { position: relative; top: -0.06em; animation: chimeBlink 2.4s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite; }
+.sheet-pulse-readout {
+  display: inline-flex; align-items: baseline; justify-content: center; gap: 0.22em;
+  font-family: ui-rounded, "SF Pro Rounded", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 24px; font-weight: 800; line-height: 1;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.08em;
+  text-shadow: 0 0 18px rgba(212, 184, 166, 0.32);
+  animation: chimeFade 6s ease forwards;
+}
+.sheet-pulse-readout.counting { font-size: 15px; font-weight: 700; opacity: 0.85; animation: none; }
+.sheet-pulse-unit { font-size: 12px; font-weight: 600; letter-spacing: 0.04em; opacity: 0.65; }
 @keyframes chimeBlink {
   0%, 100% { opacity: 0.92; }
   50% { opacity: 0.38; }

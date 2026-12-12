@@ -192,6 +192,21 @@
     }
   }
 
+  /** @param {number[]} timestamps */
+  function computeTapBpm(timestamps) {
+    if (!Array.isArray(timestamps) || timestamps.length < 2) return 0;
+    const intervals = [];
+    for (let i = 1; i < timestamps.length; i++) {
+      const dt = timestamps[i] - timestamps[i - 1];
+      if (dt > 0 && dt <= 2200) intervals.push(dt);
+    }
+    if (!intervals.length) return 0;
+    intervals.sort((a, b) => a - b);
+    const trimmed = intervals.length >= 5 ? intervals.slice(1, -1) : intervals;
+    const avg = trimmed.reduce((s, v) => s + v, 0) / trimmed.length;
+    return avg > 0 ? Math.round(60000 / avg) : 0;
+  }
+
   function registerOfflineServiceWorker() {
     if (!('serviceWorker' in navigator)) return;
     if (!['http:', 'https:'].includes(location.protocol)) return;
@@ -218,6 +233,7 @@
     copyTextToClipboard,
     collectDirFiles,
     readEntryFiles,
+    computeTapBpm,
     registerOfflineServiceWorker
   };
 })();

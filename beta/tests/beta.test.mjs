@@ -156,3 +156,31 @@ test('[beta/index.html] track loop toggles audio.loop, shows indicator, persists
   assert.equal(api.el.audio.loop, false);
   assert.equal(JSON.parse(window.localStorage.getItem('tape_prefs')).loop, false);
 });
+
+test('[beta/index.html] background 10-tap pulse meter calculates trimmed BPM and resets on long pause', () => {
+  const { window } = loadPlayerModule('beta/index.html');
+  const { computeTapBpm } = window.TapeBeta.utils;
+
+  // 10 steady taps at 750ms intervals -> 80 BPM
+  const steady80 = Array.from({ length: 10 }, (_, i) => 1000 + i * 750);
+  assert.equal(computeTapBpm(steady80), 80);
+
+  // 10 taps at ~1000ms (60 BPM) with one outlier jitter -> trimmed mean stays 60 BPM
+  const withOutlier = [0, 1000, 2000, 3000, 4000, 4600, 5600, 6600, 7600, 8600];
+  assert.equal(computeTapBpm(withOutlier), 60);
+
+  // Too few taps -> 0
+  assert.equal(computeTapBpm([100]), 0);
+});
+
+test('[beta/index.html] Radio base offset always uses tape_init (0 if missing) and never double-drifts from live progress', () => {
+  const { api } = loadPlayerModule('beta/index.html');
+
+  api.setInitSnapshot({ ts: 1_700_000_000_000, active_track: 't1', tracks: { t1: 42 } });
+  // Simulate live playback saving drifted currentTime into progressCache for both known and unknown tracks
+  api.saveLastTrack('t1', 120);
+  api.saveLastTrack('t2', 95);
+
+  assert.equal(api.getInitTrackOffset({ id: 't1' }), 42);
+  assert.equal(api.getInitTrackOffset({ id: 't2' }), 0);
+});
