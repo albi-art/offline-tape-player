@@ -66,3 +66,47 @@ test('[beta/index.html] cassette reel winding preserves total tape area and move
   assert.equal(Number(api.el.reelPackR.getAttribute('r')), rMax);
   assert.equal(Number(api.el.tapePlayed.getAttribute('width')), span);
 });
+
+test('[beta/index.html] sleep timer bar drains, fades out, pauses playback, and supports End of track', () => {
+  const { api, advanceTime } = loadPlayerModule('beta/index.html', { rafThrows: true });
+
+  api.el.audio.src = 'blob:fake';
+  api.el.audio.paused = false;
+  api.el.audio.volume = 0.8;
+  api.setState({ curVolume: 0.8, radioOn: true });
+
+  api.setSleepTimer(15);
+  assert.equal(api.getState().sleepPreset, '15');
+  assert.ok(api.el.sheetBtn.classList.contains('sleep-active'));
+  assert.equal(api.el.sheetSleepFill.style.width, '33.33%');
+
+  // Halfway through 15m -> progress bar drains to ~16.67% (half of 1/3)
+  advanceTime(7.5 * 60 * 1000);
+  assert.equal(api.el.audio.paused, false);
+  const midWidth = parseFloat(api.el.sheetSleepFill.style.width);
+  assert.ok(midWidth > 15 && midWidth < 18, `Expected ~16.67% fill, got ${midWidth}%`);
+
+  // At 15m + 1.5s: mid fade-out
+  advanceTime(7.5 * 60 * 1000 + 1500);
+  assert.ok(api.el.audio.volume < 0.7 && api.el.audio.volume > 0.05);
+
+  // After 3s fade completes: paused & volume restored for next session
+  advanceTime(2000);
+  assert.equal(api.el.audio.paused, true);
+  assert.equal(api.el.audio.volume, 0.8);
+  assert.equal(api.getState().sleepPreset, '0');
+  assert.equal(api.el.sheetSleepFill.style.width, '0%');
+
+  // End of track mode disables audio.loop even in Radio mode
+  api.setState({ radioOn: true });
+  api.setSleepTimer('end');
+  assert.equal(api.getState().sleepEndOfTrack, true);
+  assert.equal(api.el.audio.loop, false);
+  assert.ok(api.el.sheetBtn.classList.contains('sleep-active'));
+
+  // Clearing restores Radio loop & resets bar
+  api.clearSleepTimer();
+  assert.equal(api.getState().sleepEndOfTrack, false);
+  assert.equal(api.el.audio.loop, true);
+  assert.equal(api.el.sheetSleepFill.style.width, '0%');
+});

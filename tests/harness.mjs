@@ -76,7 +76,8 @@ export function loadPlayerModule(relPath, { nowMs = 1_700_000_000_000, rafThrows
     setVolume,
     getState: () => ({
       mode, radioOn, shuffleOn, curVolume, curSpeed, chimeOn, bgNoiseOn, bgNoiseVol,
-      serverClockOffsetMs
+      serverClockOffsetMs,
+      ...(typeof sleepEndMs !== 'undefined' ? { sleepEndMs, sleepEndOfTrack, sleepPreset } : {})
     }),
     setState: (patch) => {
       if ('radioOn' in patch) radioOn = patch.radioOn;
@@ -84,6 +85,7 @@ export function loadPlayerModule(relPath, { nowMs = 1_700_000_000_000, rafThrows
       if ('chimeOn' in patch) chimeOn = patch.chimeOn;
       if ('serverClockOffsetMs' in patch) serverClockOffsetMs = patch.serverClockOffsetMs;
     },
+    ...(typeof setSleepTimer === 'function' ? { setSleepTimer, clearSleepTimer } : {}),
     ...(typeof renderCassetteTape === 'function' ? { renderCassetteTape, CASSETTE } : {})
   };
 })();`;

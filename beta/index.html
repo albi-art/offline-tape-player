@@ -146,8 +146,28 @@
   .bottom-pill.open:hover, .bottom-pill.active-toggle:hover { background-color: #2b2421; color: #f3ece6; opacity: 0.95; }
   .bottom-pill.icon-sq { width: 40px; flex-shrink: 0; padding: 0; }
   .bottom-pill.icon-sq svg { width: 16px; height: 16px; }
-  .sheet-toggle-bar { flex: 1; min-width: 0; padding: 0 12px; color: #968980; }
+  .sheet-toggle-bar { position: relative; flex: 1; min-width: 0; padding: 0 12px; color: #968980; overflow: hidden; touch-action: none; }
   .sheet-toggle-bar svg { width: 14px; height: 14px; }
+  .sheet-toggle-bar > #sheetToggleChevron { position: relative; z-index: 1; display: inline-flex; align-items: center; justify-content: center; }
+  .sheet-toggle-bar.sleep-active { opacity: 0.55; color: var(--accent-hi); }
+  .sheet-toggle-bar.sleep-active:hover { opacity: 0.95; }
+  .sheet-toggle-bar.sleep-dragging { opacity: 0.95; color: var(--text); cursor: ew-resize; }
+  .sheet-sleep-fill {
+    position: absolute; inset: 0 auto 0 0; width: 0%; pointer-events: none;
+    background-color: rgba(105, 82, 68, 0.42);
+    transition: width 0.25s linear, background-color 0.15s ease;
+  }
+  .sheet-toggle-bar.sleep-dragging .sheet-sleep-fill {
+    background-color: rgba(161, 122, 99, 0.5); transition: width 0.08s ease;
+  }
+  .sheet-sleep-ticks {
+    position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity 0.14s ease;
+    background: linear-gradient(90deg,
+      transparent calc(33.333% - 0.5px), rgba(235, 228, 221, 0.18) 33.333%, transparent calc(33.333% + 0.5px),
+      transparent calc(66.666% - 0.5px), rgba(235, 228, 221, 0.18) 66.666%, transparent calc(66.666% + 0.5px));
+  }
+  .sheet-toggle-bar.sleep-dragging .sheet-sleep-ticks { opacity: 1; }
+  .sheet-sleep-label { font-family: var(--mono); font-size: 12px; font-weight: 600; letter-spacing: 0.02em; color: var(--accent-hi); }
   .sheet-toggle-bar.chime { opacity: 0.9; color: var(--accent-hi); overflow: hidden; }
   .sheet-toggle-bar.chime #sheetToggleChevron {
     width: 100%; height: 100%; display: flex; align-items: center; justify-content: center;
@@ -570,7 +590,9 @@
       <svg viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
       <span class="folder-label" id="folderLabel" style="display:none;"></span>
     </button>
-    <button type="button" class="bottom-pill sheet-toggle-bar" id="sheetToggleBtn" data-tip="Toggle Playlist · Hold: Full Height" aria-label="Toggle Playlist" aria-expanded="false">
+    <button type="button" class="bottom-pill sheet-toggle-bar" id="sheetToggleBtn" data-tip="Click: Playlist · Hold: Full Height · Drag: Sleep Timer" aria-label="Toggle Playlist" aria-expanded="false">
+      <span class="sheet-sleep-fill" id="sheetSleepFill" aria-hidden="true"></span>
+      <span class="sheet-sleep-ticks" aria-hidden="true"></span>
       <span id="sheetToggleChevron"></span>
     </button>
     <div class="bottom-actions" aria-label="Session Controls">
@@ -688,7 +710,7 @@
     launcher: $('launcherOverlay'), openBtn: $('fullscreenOpenBtn'), sub: $('launcherSub'), launcherModeBar: $('launcherModeBar'), launcherVerBar: $('launcherVerBar'),
     app: $('appRoot'), playerSheet: $('playerSheet'), playerCard: $('playerCard'), tapeArcSvg: /** @type {SVGSVGElement} */ (/** @type {unknown} */ ($('tapeArcSvg'))),
     aboutBtn: $('aboutToggleBtn'), aboutSheet: $('aboutSheet'), aboutBody: $('aboutBody'),
-    plSheet: $('playlistSheet'), plExpandBtn: $('playlistExpandBtn'), hideInactiveBtn: $('hideInactiveBtn'), resetSessionBtn: $('resetSessionBtn'), sheetBtn: $('sheetToggleBtn'), chevron: $('sheetToggleChevron'),
+    plSheet: $('playlistSheet'), plExpandBtn: $('playlistExpandBtn'), hideInactiveBtn: $('hideInactiveBtn'), resetSessionBtn: $('resetSessionBtn'), sheetBtn: $('sheetToggleBtn'), sheetSleepFill: $('sheetSleepFill'), chevron: $('sheetToggleChevron'),
     modeBtn: $('modeBtn'),
     volRail: $('volumeRail'), volStrip: $('volumeStrip'), volFill: $('volumeFill'),
     shuffleBtn: $('shuffleBtn'),
@@ -767,6 +789,16 @@
   let bgNoiseGain = null;
   /** @type {number | undefined} */
   let bgNoiseStopTimer;
+  let sleepEndMs = 0;
+  let sleepTotalMs = 0;
+  let sleepPreset = '0';
+  let sleepEndOfTrack = false;
+  /** @type {number | undefined} */
+  let sleepTimer;
+  /** @type {number | undefined} */
+  let sleepTickTimer;
+  /** @type {number | undefined} */
+  let sleepFadeTimer;
 
   // =========================================================================
   // Startup
@@ -2223,6 +2255,104 @@
     setTip(el.durTime, d > 0 ? formatTime(d) : '');
   }
 
+  function updateSleepBarUI() {
+    if (!el.sheetBtn || !el.sheetSleepFill) return;
+    if (el.sheetBtn.classList.contains('sleep-dragging')) return;
+    const active = sleepEndMs > 0 || sleepEndOfTrack;
+    el.sheetBtn.classList.toggle('sleep-active', active);
+    if (!active) {
+      el.sheetSleepFill.style.width = '0%';
+      setTip(el.sheetBtn, 'Click: Playlist · Hold: Full Height · Drag: Sleep Timer');
+      return;
+    }
+    if (sleepEndOfTrack) {
+      const dur = getTrackDuration(curIdx);
+      const ct = el.audio.currentTime || 0;
+      const pct = dur > 0 ? clamp(((dur - ct) / dur) * 100, 0, 100) : 100;
+      el.sheetSleepFill.style.width = `${pct.toFixed(2)}%`;
+      setTip(el.sheetBtn, 'Sleep: End of track · Drag left to cancel');
+      return;
+    }
+    const remMs = Math.max(0, sleepEndMs - Date.now());
+    const basePct = sleepPreset === '15' ? 33.33 : (sleepPreset === '30' ? 66.67 : 100);
+    const pct = sleepTotalMs > 0 ? clamp((remMs / sleepTotalMs) * basePct, 0, basePct) : 0;
+    el.sheetSleepFill.style.width = `${pct.toFixed(2)}%`;
+    setTip(el.sheetBtn, `Sleep: ${formatTime(Math.ceil(remMs / 1000))} · Drag left to cancel`);
+  }
+
+  function clearSleepTimer({ silent = true } = {}) {
+    const wasActive = sleepEndMs > 0 || sleepEndOfTrack || sleepTimer !== undefined || sleepFadeTimer !== undefined;
+    clearTimeout(sleepTimer);
+    sleepTimer = undefined;
+    clearInterval(sleepTickTimer);
+    sleepTickTimer = undefined;
+    clearTimeout(sleepFadeTimer);
+    sleepFadeTimer = undefined;
+    sleepEndMs = 0;
+    sleepTotalMs = 0;
+    sleepPreset = '0';
+    sleepEndOfTrack = false;
+    syncAudioLoopToRadio();
+    updateSleepBarUI();
+    if (!silent && wasActive) showToast('Sleep timer: OFF');
+  }
+
+  function finishSleepTimer({ immediate = false } = {}) {
+    clearTimeout(sleepTimer);
+    sleepTimer = undefined;
+    clearInterval(sleepTickTimer);
+    sleepTickTimer = undefined;
+    sleepEndMs = 0;
+    sleepTotalMs = 0;
+    sleepPreset = '0';
+    sleepEndOfTrack = false;
+    syncAudioLoopToRadio();
+    updateSleepBarUI();
+
+    const shouldFade = !immediate && Boolean(el.audio.src && !el.audio.paused && curVolume > 0.01);
+    const fadeMs = shouldFade ? 3000 : 0;
+    if (shouldFade) rampAudioVolume(el.audio.volume, 0, fadeMs);
+    if (bgNoiseOn) setBgNoise(false, { persist: false, silent: true });
+
+    const finalizePause = () => {
+      sleepFadeTimer = undefined;
+      if (el.audio.src && !el.audio.paused) el.audio.pause();
+      else exitRadioIfActive();
+      cancelAudioDuck();
+      showToast('Sleep timer paused');
+    };
+    if (fadeMs > 0) sleepFadeTimer = window.setTimeout(finalizePause, fadeMs + 60);
+    else finalizePause();
+  }
+
+  /** @param {number | string | null} val */
+  function setSleepTimer(val) {
+    const key = String(val ?? '0');
+    clearSleepTimer({ silent: true });
+    if (key === 'end') {
+      sleepPreset = 'end';
+      sleepEndOfTrack = true;
+      syncAudioLoopToRadio();
+      sleepTickTimer = window.setInterval(updateSleepBarUI, 1000);
+      updateSleepBarUI();
+      showToast('Sleep: End of track');
+      return;
+    }
+    const m = Math.max(0, Math.round(Number(key) || 0));
+    if (m <= 0) {
+      showToast('Sleep timer: OFF');
+      return;
+    }
+    const ms = m * 60 * 1000;
+    sleepPreset = String(m);
+    sleepTotalMs = ms;
+    sleepEndMs = Date.now() + ms;
+    sleepTimer = window.setTimeout(finishSleepTimer, ms);
+    sleepTickTimer = window.setInterval(updateSleepBarUI, 1000);
+    updateSleepBarUI();
+    showToast(`Sleep timer: ${m}m`);
+  }
+
   /**
    * @param {number} [pos]
    * @param {number} [dur]
@@ -2289,7 +2419,7 @@
   }
 
   function syncAudioLoopToRadio() {
-    el.audio.loop = radioOn;
+    el.audio.loop = radioOn && !sleepEndOfTrack;
   }
 
   function updateModeAndShuffleUI() {
@@ -2461,13 +2591,10 @@
     bindTooltips();
     bindVolumeControl();
     bindPlaySpeedMenu();
+    bindSheetSleepBar();
     bindStepSeek(el.prevBtn, -1, ICONS.prev, ICONS.rew);
     bindStepSeek(el.nextBtn, 1, ICONS.next, ICONS.ffwd);
 
-    bindHoldAction(el.sheetBtn, {
-      onClick: () => setSheets(!el.plSheet.classList.contains('open'), false),
-      onHold: () => { setSheets(true, false); plExpanded = true; updatePlaylistExpandUI(); }
-    });
     el.plExpandBtn.onclick = () => { plExpanded = !plExpanded; updatePlaylistExpandUI(); };
     el.hideInactiveBtn.onclick = () => { hideInactive = !hideInactive; updateHideInactiveUI(); tracks.forEach((_, i) => updatePlaylistItem(i)); };
     el.resetSessionBtn?.addEventListener('click', () => triggerSessionReset(false));
@@ -2676,6 +2803,12 @@
       }
     };
     el.audio.onended = () => {
+      if (sleepEndOfTrack) {
+        const ended = curIdx;
+        if (ended >= 0) { saveLastTrack(tracks[ended].id, 0); updatePlaylistItem(ended); }
+        finishSleepTimer({ immediate: true });
+        return;
+      }
       if (radioOn) return;
       const ended = curIdx;
       if (ended >= 0) { saveLastTrack(tracks[ended].id, 0); updatePlaylistItem(ended); }
@@ -3108,6 +3241,100 @@
     };
     document.addEventListener('pointerdown', (e) => {
       if (el.speedMenu.classList.contains('open') && !(e.target instanceof Node && el.playWrap.contains(e.target))) close();
+    });
+  }
+
+  function bindSheetSleepBar() {
+    if (!el.sheetBtn || !el.sheetSleepFill) return;
+    let dragId = -1;
+    /** @type {number | undefined} */
+    let holdTimer;
+    let startX = 0;
+    let held = false;
+    let dragged = false;
+    let previewPreset = '0';
+
+    const presetMeta = (/** @type {number} */ ratio) => {
+      if (ratio < 0.1) return { key: '0', pct: 0, label: 'Off' };
+      if (ratio < 0.42) return { key: '15', pct: 33.33, label: '15m' };
+      if (ratio < 0.74) return { key: '30', pct: 66.67, label: '30m' };
+      return { key: 'end', pct: 100, label: 'End' };
+    };
+
+    const restoreChevron = () => {
+      if (!el.sheetBtn.classList.contains('chime')) {
+        el.chevron.innerHTML = el.plSheet.classList.contains('open') ? ICONS.down : ICONS.up;
+      }
+    };
+
+    const finish = (/** @type {boolean} */ cancelled) => {
+      if (dragId === -1) return;
+      clearTimeout(holdTimer);
+      holdTimer = undefined;
+      const pid = dragId;
+      const wasHeld = held;
+      const wasDragged = dragged;
+      const chosen = previewPreset;
+      dragId = -1;
+      held = false;
+      dragged = false;
+      el.sheetBtn.classList.remove('holding', 'sleep-dragging');
+      try { if (el.sheetBtn.hasPointerCapture(pid)) el.sheetBtn.releasePointerCapture(pid); } catch {}
+      restoreChevron();
+      if (cancelled) { updateSleepBarUI(); return; }
+      if (wasDragged) {
+        setSleepTimer(chosen);
+      } else if (!wasHeld) {
+        setSheets(!el.plSheet.classList.contains('open'), false);
+      }
+    };
+
+    el.sheetBtn.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      dragId = e.pointerId;
+      startX = e.clientX;
+      held = false;
+      dragged = false;
+      previewPreset = sleepEndOfTrack ? 'end' : (sleepEndMs > 0 ? sleepPreset : '0');
+      el.sheetBtn.classList.add('holding');
+      try { el.sheetBtn.setPointerCapture(e.pointerId); } catch {}
+      clearTimeout(holdTimer);
+      holdTimer = window.setTimeout(() => {
+        if (dragId !== e.pointerId || dragged) return;
+        held = true;
+        el.sheetBtn.classList.remove('holding');
+        setSheets(true, false);
+        plExpanded = true;
+        updatePlaylistExpandUI();
+      }, 280);
+    });
+
+    el.sheetBtn.addEventListener('pointermove', (e) => {
+      if (dragId === -1 || e.pointerId !== dragId) return;
+      if (!dragged) {
+        if (Math.abs(e.clientX - startX) < 10) return;
+        dragged = true;
+        clearTimeout(holdTimer);
+        holdTimer = undefined;
+        el.sheetBtn.classList.remove('holding');
+        el.sheetBtn.classList.add('sleep-dragging');
+      }
+      const r = el.sheetBtn.getBoundingClientRect();
+      const ratio = r.width > 0 ? clamp((e.clientX - r.left) / r.width, 0, 1) : 0;
+      const m = presetMeta(ratio);
+      previewPreset = m.key;
+      el.sheetSleepFill.style.width = `${m.pct}%`;
+      el.chevron.innerHTML = `<span class="sheet-sleep-label">${m.label}</span>`;
+    });
+
+    el.sheetBtn.addEventListener('pointerup', (e) => { if (e.pointerId === dragId) finish(false); });
+    el.sheetBtn.addEventListener('pointercancel', (e) => { if (e.pointerId === dragId) finish(true); });
+    el.sheetBtn.addEventListener('contextmenu', (e) => e.preventDefault());
+    el.sheetBtn.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        setSheets(!el.plSheet.classList.contains('open'), false);
+      }
     });
   }
 
