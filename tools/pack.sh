@@ -1,0 +1,126 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Pack multiple audio files into a single streamable 128k Opus file + _about.md
+# Usage: ./tools/pack.sh [input_dir] [mix_name] [output_dir]
+# Env:   BITRATE=128k (default)
+
+BITRATE="${BITRATE:-128k}"
+INPUT_DIR="${1:-.}"
+
+if [[ ! -d "$INPUT_DIR" ]]; then
+  echo "Error: directory not found: $INPUT_DIR" >&2
+  exit 1
+fi
+
+for cmd in ffmpeg ffprobe awk; do
+  if ! command -v "$cmd" >/dev/null 2>&1; then
+    echo "Error: required command not found: $cmd" >&2
+    exit 1
+  fi
+done
+
+INPUT_ABS="$(cd "$INPUT_DIR" && pwd)"
+MIX_NAME="${2:-$(basename "$INPUT_ABS")}"
+OUTPUT_DIR="${3:-.}"
+mkdir -p "$OUTPUT_DIR"
+OUTPUT_ABS="$(cd "$OUTPUT_DIR" && pwd)"
+
+OUT_OPUS="$OUTPUT_ABS/${MIX_NAME}.opus"
+ABOUT_MD="$OUTPUT_ABS/_about.md"
+
+# Collect supported audio files (non-recursive, sorted)
+FILES=()
+while IFS= read -r -d '' f; do
+  [[ "$f" == "$OUT_OPUS" ]] && continue
+  FILES+=("$f")
+done < <(
+  find "$INPUT_ABS" -maxdepth 1 -type f \( \
+    -iname '*.mp3' -o -iname '*.m4a' -o -iname '*.opus' -o \
+    -iname '*.ogg' -o -iname '*.wav' -o -iname '*.flac' -o -iname '*.aac' \
+  \) -print0 | LC_ALL=C sort -z
+)
+
+if (( ${#FILES[@]} == 0 )); then
+  echo "Error: no audio files found in $INPUT_ABS" >&2
+  exit 1
+fi
+
+format_ts() {
+  awk -v s="$1" 'BEGIN {
+    t = int(s + 0.5);
+    h = int(t / 3600);
+    m = int((t % 3600) / 60);
+    sec = t % 60;
+    if (h > 0) printf "%d:%02d:%02d", h, m, sec;
+    else printf "%d:%02d", m, sec;
+  }'
+}
+
+echo "Packing ${#FILES[@]} tracks -> ${MIX_NAME}.opus (${BITRATE})..."
+
+# Build _about.md section from exact durations
+SECTION="# ${MIX_NAME}"$'\n'
+OFFSET="0"
+IDX=0
+
+for f in "${FILES[@]}"; do
+  IDX=$((IDX + 1))
+  DUR="$(ffprobe -v error -show_entries format=duration -of default=nw=1:nk=1 "$f")"
+  if [[ -z "$DUR" || "$DUR" == "N/A" ]]; then
+    echo "Error: could not read duration for $f" >&2
+    exit 1
+  fi
+  TS="$(format_ts "$OFFSET")"
+  NAME="$(basename "$f")"
+  NAME="${NAME%.*}"
+  SECTION+="${TS} ${NAME}"$'\n'
+  printf "  [%d/%d] %s  %s\n" "$IDX" "${#FILES[@]}" "$TS" "$NAME"
+  OFFSET="$(awk -v a="$OFFSET" -v b="$DUR" 'BEGIN { printf "%.6f", a + b }')"
+done
+
+# Decode all inputs to a continuous 48kHz stereo PCM stream and encode as single-chain Ogg Opus
+(
+  for f in "${FILES[@]}"; do
+    ffmpeg -v error -nostdin -i "$f" -vn -ar 48000 -ac 2 -f f32le pipe:1
+  done
+) | ffmpeg -y -v error -stats \
+  -f f32le -ar 48000 -ac 2 -i pipe:0 \
+  -c:a libopus -b:a "$BITRATE" -vbr on -compression_level 10 -application audio \
+  -page_duration 1000000 -f opus "$OUT_OPUS"
+
+# Upsert section into _about.md (replace existing "# <mix_name>" block or append)
+TMP_MD="$(mktemp)"
+trap 'rm -f "$TMP_MD"' EXIT
+
+if [[ -f "$ABOUT_MD" ]]; then
+  TITLE="# ${MIX_NAME}" BLOCK="$SECTION" awk '
+    BEGIN { title = ENVIRON["TITLE"]; block = ENVIRON["BLOCK"]; skip = 0; replaced = 0; prev_blank = 0 }
+    $0 == title {
+      if (!replaced) { printf "%s", block; replaced = 1 }
+      skip = 1
+      next
+    }
+    skip && /^#{1,3}[[:space:]]/ {
+      skip = 0
+      print ""
+    }
+    !skip {
+      print
+      prev_blank = ($0 == "")
+    }
+    END {
+      if (!replaced) {
+        if (NR > 0 && !prev_blank) print ""
+        printf "%s", block
+      }
+    }
+  ' "$ABOUT_MD" > "$TMP_MD"
+else
+  printf "%s" "$SECTION" > "$TMP_MD"
+fi
+
+mv "$TMP_MD" "$ABOUT_MD"
+
+TOTAL_TS="$(format_ts "$OFFSET")"
+echo "Done: $OUT_OPUS ($TOTAL_TS) + $ABOUT_MD"
