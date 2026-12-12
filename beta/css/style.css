@@ -133,6 +133,10 @@ button svg { flex-shrink: 0; stroke: currentColor; fill: none; stroke-width: 2; 
 .bottom-pill.icon-sq { width: 40px; flex-shrink: 0; padding: 0; }
 .bottom-pill.icon-sq svg { width: 16px; height: 16px; }
 .sheet-toggle-bar { position: relative; flex: 1; min-width: 0; padding: 0 12px; color: #968980; overflow: hidden; touch-action: none; }
+.sheet-toggle-bar.edge-left { background-image: linear-gradient(90deg, rgba(212, 184, 166, 0.16) 0%, rgba(212, 184, 166, 0.05) 22%, transparent 30%); }
+.sheet-toggle-bar.edge-right { background-image: linear-gradient(270deg, rgba(212, 184, 166, 0.16) 0%, rgba(212, 184, 166, 0.05) 22%, transparent 30%); }
+.sheet-toggle-bar.sleep-dragging.edge-left,
+.sheet-toggle-bar.sleep-dragging.edge-right { background-image: none; }
 .sheet-toggle-bar svg { width: 14px; height: 14px; }
 .sheet-toggle-bar > #sheetToggleChevron { position: relative; z-index: 1; display: inline-flex; align-items: center; justify-content: center; }
 .sheet-toggle-bar.sleep-active { opacity: 0.55; color: var(--accent-hi); }
@@ -179,6 +183,16 @@ button svg { flex-shrink: 0; stroke: currentColor; fill: none; stroke-width: 2; 
 }
 .sheet-pulse-readout.counting { font-size: 15px; font-weight: 700; opacity: 0.85; animation: none; }
 .sheet-pulse-unit { font-size: 12px; font-weight: 600; letter-spacing: 0.04em; opacity: 0.65; }
+.sheet-sw-readout {
+  display: inline-flex; align-items: baseline; justify-content: center;
+  font-family: ui-rounded, "SF Pro Rounded", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 24px; font-weight: 800; line-height: 1;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.1em; padding-left: 0.1em;
+  color: #9e8778;
+  text-shadow: 0 0 14px rgba(158, 135, 120, 0.22);
+}
+.sheet-sw-readout.stopped { animation: chimeFade 5s ease forwards; }
 @keyframes chimeBlink {
   0%, 100% { opacity: 0.92; }
   50% { opacity: 0.38; }
@@ -285,8 +299,13 @@ button svg { flex-shrink: 0; stroke: currentColor; fill: none; stroke-width: 2; 
 .tape-motion { stroke: rgba(212, 184, 166, 0.16); stroke-width: 1; stroke-dasharray: 3 9; fill: none; }
 .tape-playhead { fill: #c4a693; opacity: 0.85; transition: fill 0.14s ease, opacity 0.14s ease; }
 .cassette-window:hover .tape-playhead, .cassette-window.dragging .tape-playhead { fill: var(--accent-hi); opacity: 1; }
-.reel-pack { fill: #221a17; stroke: #3a2d26; stroke-width: 1; }
-.reel-hub-outer { fill: #151110; stroke: #5a463b; stroke-width: 1.5; }
+#reelL, #reelR { cursor: pointer; touch-action: manipulation; }
+.reel-hit-area { fill: transparent; pointer-events: all; }
+.reel-pack { fill: #221a17; stroke: #3a2d26; stroke-width: 1; transition: stroke 0.08s ease; }
+.reel-hub-outer { fill: #151110; stroke: #5a463b; stroke-width: 1.5; transition: stroke 0.08s ease; }
+.reel-hit .reel-pack { stroke: #7d6253; }
+.reel-hit .reel-hub-outer { stroke: var(--accent-hi); }
+.reel-hit .reel-hub-tooth { opacity: 1; }
 .reel-hub-tooth { fill: #9e8373; opacity: 0.65; transition: opacity 0.2s ease; }
 .player-card.playing .reel-hub-tooth { opacity: 0.9; }
 .reel-hub-hole { fill: #0d0b0b; }

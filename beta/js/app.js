@@ -66,7 +66,7 @@
     volRail: $('volumeRail'), volStrip: $('volumeStrip'), volFill: $('volumeFill'),
     shuffleBtn: $('shuffleBtn'),
     audio: /** @type {HTMLAudioElement} */ ($('audio')), seekWrap: $('seekWrap'), seekFill: $('seekFill'), seekBar: /** @type {HTMLInputElement} */ ($('seekBar')),
-    cassetteWindow: $('cassetteWindow'), reelPackL: $('reelPackL'), reelPackR: $('reelPackR'),
+    cassetteWindow: $('cassetteWindow'), reelL: $('reelL'), reelR: $('reelR'), reelPackL: $('reelPackL'), reelPackR: $('reelPackR'),
     reelHubL: $('reelHubL'), reelHubR: $('reelHubR'),
     tapeStrandL: $('tapeStrandL'), tapeStrandR: $('tapeStrandR'),
     tapePlayed: $('tapePlayed'), tapePlayhead: $('tapePlayhead'), tapeMotionLine: $('tapeMotionLine'),
@@ -1234,6 +1234,65 @@
     }
   }
 
+  /** @type {AudioBuffer | null} */
+  let hihatNoiseBuf = null;
+
+  /** @param {'kick' | 'hat'} kind */
+  function playReelDrum(kind) {
+    try {
+      const ctx = getSharedAudioCtx();
+      if (!ctx) return;
+      const now = ctx.currentTime;
+
+      if (kind === 'kick') {
+        const osc = ctx.createOscillator();
+        const lpf = ctx.createBiquadFilter();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(138, now);
+        osc.frequency.exponentialRampToValueAtTime(44, now + 0.11);
+        lpf.type = 'lowpass';
+        lpf.frequency.value = 900;
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.linearRampToValueAtTime(0.95, now + 0.004);
+        gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.19);
+        osc.connect(lpf);
+        lpf.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.21);
+        return;
+      }
+
+      if (!hihatNoiseBuf || hihatNoiseBuf.sampleRate !== ctx.sampleRate) {
+        const len = Math.floor(ctx.sampleRate * 0.12);
+        const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+        const data = buf.getChannelData(0);
+        for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+        hihatNoiseBuf = buf;
+      }
+      const src = ctx.createBufferSource();
+      src.buffer = hihatNoiseBuf;
+      const bpf = ctx.createBiquadFilter();
+      bpf.type = 'bandpass';
+      bpf.frequency.value = 4200;
+      bpf.Q.value = 0.85;
+      const lpf = ctx.createBiquadFilter();
+      lpf.type = 'lowpass';
+      lpf.frequency.value = 7200;
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(0.55, now + 0.012);
+      gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.095);
+      src.connect(bpf);
+      bpf.connect(lpf);
+      lpf.connect(gain);
+      gain.connect(ctx.destination);
+      src.start(now);
+      src.stop(now + 0.11);
+    } catch {}
+  }
+
   function getSharedAudioCtx() {
     const Ctx = window.AudioContext || /** @type {any} */ (window).webkitAudioContext;
     if (!Ctx) return null;
@@ -1418,6 +1477,10 @@
   function clearSheetChime() {
     clearTimeout(chimeHideTimer);
     chimeHideTimer = undefined;
+    if (stopwatchStartMs > 0) {
+      renderStopwatchRunning();
+      return;
+    }
     if (!el.sheetBtn.classList.contains('chime')) return;
     el.sheetBtn.classList.remove('chime');
     el.chevron.innerHTML = el.plSheet.classList.contains('open') ? ICONS.down : ICONS.up;
@@ -1510,6 +1573,43 @@
       return;
     }
     showSheetClock(new Date(), 4500);
+  }
+
+  let stopwatchStartMs = 0;
+  /** @type {number | undefined} */
+  let stopwatchTickTimer;
+
+  function renderStopwatchRunning() {
+    if (stopwatchStartMs <= 0) return;
+    if (el.sheetBtn.classList.contains('sleep-dragging') || chimeHideTimer !== undefined) return;
+    const sec = Math.max(0, Math.floor((performance.now() - stopwatchStartMs) / 1000));
+    el.sheetBtn.classList.add('chime');
+    const span = document.createElement('span');
+    span.className = 'sheet-sw-readout';
+    span.textContent = formatTime(sec);
+    el.chevron.replaceChildren(span);
+  }
+
+  function toggleStopwatch() {
+    clearTimeout(chimeHideTimer);
+    chimeHideTimer = undefined;
+    if (stopwatchStartMs > 0) {
+      const sec = Math.max(0, Math.floor((performance.now() - stopwatchStartMs) / 1000));
+      clearInterval(stopwatchTickTimer);
+      stopwatchTickTimer = undefined;
+      stopwatchStartMs = 0;
+      el.sheetBtn.classList.add('chime');
+      const span = document.createElement('span');
+      span.className = 'sheet-sw-readout stopped';
+      span.style.animationDuration = '5000ms';
+      span.textContent = formatTime(sec);
+      el.chevron.replaceChildren(span);
+      chimeHideTimer = window.setTimeout(clearSheetChime, 5000);
+      return;
+    }
+    stopwatchStartMs = performance.now();
+    renderStopwatchRunning();
+    stopwatchTickTimer = window.setInterval(renderStopwatchRunning, 250);
   }
 
   /**
@@ -2126,6 +2226,32 @@
       onHold: () => setMinimalView(!minimalView, true)
     });
 
+    /** @type {WeakMap<Element, number>} */
+    const reelFlashTimers = new WeakMap();
+    /** @param {'kick' | 'hat'} kind */
+    const triggerReelDrum = (kind) => {
+      playReelDrum(kind);
+      const reelEl = kind === 'kick' ? el.reelL : el.reelR;
+      if (!reelEl) return;
+      reelEl.classList.add('reel-hit');
+      clearTimeout(reelFlashTimers.get(reelEl));
+      reelFlashTimers.set(reelEl, window.setTimeout(() => reelEl.classList.remove('reel-hit'), 95));
+    };
+    /**
+     * @param {Element | null} reelEl
+     * @param {'kick' | 'hat'} kind
+     */
+    const bindReelDrum = (reelEl, kind) => {
+      if (!reelEl) return;
+      reelEl.addEventListener('pointerdown', (ev) => {
+        const e = /** @type {PointerEvent} */ (ev);
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
+        triggerReelDrum(kind);
+      });
+    };
+    bindReelDrum(el.reelL, 'kick');
+    bindReelDrum(el.reelR, 'hat');
+
     el.durTime.onpointerenter = () => { durHovering = true; renderDuration(); };
     el.durTime.onpointerleave = () => { durHovering = false; renderDuration(); };
     bindHoldAction(el.durTime, {
@@ -2511,6 +2637,10 @@
         if (e.key === 'Enter' && document.activeElement !== el.openBtn) { e.preventDefault(); el.openBtn.click(); }
         return;
       }
+      if (!e.metaKey && !e.ctrlKey && !e.altKey && !e.repeat && !isEditableEl(document.activeElement)) {
+        if (e.code === 'KeyB') { e.preventDefault(); triggerReelDrum('kick'); return; }
+        if (e.code === 'KeyH') { e.preventDefault(); triggerReelDrum('hat'); return; }
+      }
       const ae = document.activeElement;
       const tag = ae?.tagName?.toLowerCase();
       const role = ae?.getAttribute?.('role');
@@ -2699,6 +2829,7 @@
     /** @type {number | undefined} */
     let holdTimer;
     let startX = 0;
+    let startEdge = false;
     let held = false;
     let dragged = false;
     let previewPreset = '0';
@@ -2711,6 +2842,10 @@
     };
 
     const restoreChevron = () => {
+      if (stopwatchStartMs > 0) {
+        renderStopwatchRunning();
+        return;
+      }
       if (!el.sheetBtn.classList.contains('chime')) {
         el.chevron.innerHTML = el.plSheet.classList.contains('open') ? ICONS.down : ICONS.up;
       }
@@ -2722,10 +2857,12 @@
       holdTimer = undefined;
       const pid = dragId;
       const wasHeld = held;
+      const wasEdge = startEdge;
       const wasDragged = dragged;
       const chosen = previewPreset;
       dragId = -1;
       held = false;
+      startEdge = false;
       dragged = false;
       el.sheetBtn.classList.remove('holding', 'sleep-dragging');
       try { if (el.sheetBtn.hasPointerCapture(pid)) el.sheetBtn.releasePointerCapture(pid); } catch {}
@@ -2734,9 +2871,13 @@
       if (wasDragged) {
         setSleepTimer(chosen);
       } else if (wasHeld) {
-        setSheets(true, false);
-        plExpanded = true;
-        updatePlaylistExpandUI();
+        if (wasEdge) {
+          toggleStopwatch();
+        } else {
+          setSheets(true, false);
+          plExpanded = true;
+          updatePlaylistExpandUI();
+        }
       } else {
         setSheets(!el.plSheet.classList.contains('open'), false);
       }
@@ -2746,6 +2887,9 @@
       if (e.pointerType === 'mouse' && e.button !== 0) return;
       dragId = e.pointerId;
       startX = e.clientX;
+      const r = el.sheetBtn.getBoundingClientRect();
+      const startRatio = r.width > 0 ? (e.clientX - r.left) / r.width : 0.5;
+      startEdge = startRatio < 0.25 || startRatio > 0.75;
       held = false;
       dragged = false;
       previewPreset = sleepEndOfTrack ? 'end' : (sleepEndMs > 0 ? sleepPreset : '0');
@@ -2759,8 +2903,32 @@
       }, 280);
     });
 
+    const updateEdgeHover = (/** @type {PointerEvent} */ e) => {
+      if (dragId !== -1 || e.pointerType !== 'mouse') return;
+      const r = el.sheetBtn.getBoundingClientRect();
+      const ratio = r.width > 0 ? (e.clientX - r.left) / r.width : 0.5;
+      const left = ratio < 0.25;
+      const right = ratio > 0.75;
+      const wasEdge = el.sheetBtn.classList.contains('edge-left') || el.sheetBtn.classList.contains('edge-right');
+      el.sheetBtn.classList.toggle('edge-left', left);
+      el.sheetBtn.classList.toggle('edge-right', right);
+      if (left || right) {
+        setTip(el.sheetBtn, stopwatchStartMs > 0 ? 'Hold Edge: Stop Stopwatch' : 'Hold Edge: Start Stopwatch');
+      } else if (wasEdge) {
+        updateSleepBarUI();
+      }
+    };
+    const clearEdgeHover = () => {
+      if (!el.sheetBtn.classList.contains('edge-left') && !el.sheetBtn.classList.contains('edge-right')) return;
+      el.sheetBtn.classList.remove('edge-left', 'edge-right');
+      updateSleepBarUI();
+    };
+
+    el.sheetBtn.addEventListener('pointerenter', updateEdgeHover);
+    el.sheetBtn.addEventListener('pointerleave', clearEdgeHover);
     el.sheetBtn.addEventListener('pointermove', (e) => {
-      if (dragId === -1 || e.pointerId !== dragId) return;
+      if (dragId === -1) { updateEdgeHover(e); return; }
+      if (e.pointerId !== dragId) return;
       if (!dragged) {
         if (Math.abs(e.clientX - startX) < 10) return;
         dragged = true;

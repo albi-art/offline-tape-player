@@ -16,7 +16,7 @@ Zero-build offline PWA audio player for long mixes, podcasts, and local folders.
 | --- | --- | --- |
 | **Play / Pause** | Play / Pause | Speed (`Slower / Normal / Faster`) |
 | **Prev / Next** | Previous / Next track | Scrub `±5s` → `±15s` *(Beta: audio preview while paused)* |
-| **Cassette Deck *(Beta)*** | — | Hold (`400ms`, outside title/tape): toggle cassette ↔ minimal view |
+| **Cassette Deck *(Beta)*** | Tap reels: Kick / Shaker *(keys `B` / `H`)* | Hold (`400ms`, outside title/tape): toggle cassette ↔ minimal view |
 | **Track Title** | — | Copy title |
 | **Current Time** | Toggle `%` ↔ `MM:SS` | Session QR & `#s=` link |
 | **Duration** | Toggle `1h20m` ↔ `01:20:00` | Toggle track **Loop (`↻`)** *(Beta)* |
@@ -24,7 +24,7 @@ Zero-build offline PWA audio player for long mixes, podcasts, and local folders.
 | **Background** | Show clock *(Beta: 10 rhythmic taps → `♥ BPM` pulse meter)* | Toggle ambient white noise *(drag up/down: noise volume)* |
 | **About (`i`)** | Toggle `_about.md` | Open GitHub repo |
 | **Folder** | Pick folder | Save `_state.b64` |
-| **Playlist Bar** | Toggle playlist | Open full height · *(Beta: drag left/right → Sleep Timer `15m / 30m / End`, 6s fade-out, persisted in `tape_sleep_ts`)* |
+| **Playlist Bar** | Toggle playlist | Open full height · *(Beta: hold left/right edge → stateless Stopwatch; drag left/right → Sleep Timer `15m / 30m / End`, 6s fade-out, persisted in `tape_sleep_ts`)* |
 | **Shuffle** | Toggle shuffle | — |
 | **Mode** | Toggle **Radio** | Toggle **Random+** |
 | **Volume Rail** | Drag / scroll (`±2%`) / arrows | — |
@@ -33,7 +33,7 @@ Zero-build offline PWA audio player for long mixes, podcasts, and local folders.
 
 ## Shortcuts
 
-`Enter` pick folder · `Space` play/pause · `←/→` seek `±5s` · `↑/↓` prev/next · `Alt/Cmd+↑/↓` volume · `Cmd/Ctrl+C` QR/link · `Cmd/Ctrl+V` apply session · `Cmd/Ctrl+X` *(×2)* clear session · `Esc` close popups/sheets.
+`Enter` pick folder · `Space` play/pause · `←/→` seek `±5s` · `↑/↓` prev/next · `Alt/Cmd+↑/↓` volume · `B`/`H` *(Beta)* kick/shaker · `Cmd/Ctrl+C` QR/link · `Cmd/Ctrl+V` apply session · `Cmd/Ctrl+X` *(×2)* clear session · `Esc` close popups/sheets.
 
 ## Folder Files (Optional)
 
