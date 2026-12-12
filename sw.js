@@ -1,9 +1,14 @@
-const CACHE_NAME = 'offline-tape-player-v4';
+const CACHE_NAME = 'offline-tape-player-v5';
 const APP_SHELL = [
   './',
   './index.html',
   './beta/',
   './beta/index.html',
+  './beta/css/style.css',
+  './beta/js/utils.js',
+  './beta/js/markdown.js',
+  './beta/js/cassette.js',
+  './beta/js/app.js',
   './vendor/qrcode.min.js',
   './manifest.webmanifest',
   './icons/icon.svg',

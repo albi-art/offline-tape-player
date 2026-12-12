@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
-import { readRepoFile, extractInlineScripts, checkHtmlAssets, loadPlayerModule, registerCorePlayerTests } from './harness.mjs';
+import { readRepoFile, extractInlineScripts, checkHtmlAssets, loadPlayerModule, registerCorePlayerTests } from '../../tests/harness.mjs';
 
 test('[beta/index.html] assets and syntax integrity', () => {
   checkHtmlAssets('beta/index.html');
@@ -109,4 +109,21 @@ test('[beta/index.html] sleep timer bar drains, fades out, pauses playback, and 
   assert.equal(api.getState().sleepEndOfTrack, false);
   assert.equal(api.el.audio.loop, true);
   assert.equal(api.el.sheetSleepFill.style.width, '0%');
+});
+
+test('[beta/index.html] minimal view toggles cassette visibility and persists in tape_prefs', () => {
+  const { api, window } = loadPlayerModule('beta/index.html');
+
+  assert.equal(api.getMinimalView(), false);
+  assert.equal(api.el.cassetteWindow.classList.contains('minimal'), false);
+
+  api.setMinimalView(true, true);
+  assert.equal(api.getMinimalView(), true);
+  assert.equal(api.el.cassetteWindow.classList.contains('minimal'), true);
+  assert.equal(JSON.parse(window.localStorage.getItem('tape_prefs')).minimal, true);
+
+  api.setMinimalView(false, true);
+  assert.equal(api.getMinimalView(), false);
+  assert.equal(api.el.cassetteWindow.classList.contains('minimal'), false);
+  assert.equal(JSON.parse(window.localStorage.getItem('tape_prefs')).minimal, false);
 });

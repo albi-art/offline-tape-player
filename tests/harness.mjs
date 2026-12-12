@@ -15,32 +15,51 @@ export function extractInlineScripts(html) {
 
 export function checkHtmlAssets(relPath) {
   const html = readRepoFile(relPath);
-  const scripts = extractInlineScripts(html);
-  assert.ok(scripts.length >= 1, `${relPath} must contain inline script`);
-  for (const src of scripts) {
-    assert.doesNotThrow(() => new Function(src), `Syntax error in ${relPath}`);
+  const baseDir = path.dirname(path.join(ROOT, relPath));
+  const inlineScripts = extractInlineScripts(html);
+  const externalScripts = [...html.matchAll(/<script[^>]+src="([^"]+)"/g)].map((m) => m[1]);
+  assert.ok(inlineScripts.length + externalScripts.length >= 1, `${relPath} must contain scripts`);
+
+  for (const src of inlineScripts) {
+    assert.doesNotThrow(() => new Function(src), `Syntax error in inline script of ${relPath}`);
   }
   assert.doesNotMatch(html, /cdn\.jsdelivr\.net|unpkg\.com|cdnjs\.cloudflare\.com/i, `${relPath} must not use external CDNs`);
 
-  const baseDir = path.dirname(path.join(ROOT, relPath));
   const refs = [
     ...[...html.matchAll(/<link[^>]+href="([^"]+)"/g)].map((m) => m[1]),
-    ...[...html.matchAll(/<script[^>]+src="([^"]+)"/g)].map((m) => m[1])
+    ...externalScripts
   ];
   for (const ref of refs) {
     if (/^(https?:|data:)/.test(ref)) continue;
-    assert.ok(fs.existsSync(path.resolve(baseDir, ref)), `Broken relative asset "${ref}" in ${relPath}`);
+    const absPath = path.resolve(baseDir, ref);
+    assert.ok(fs.existsSync(absPath), `Broken relative asset "${ref}" in ${relPath}`);
+    if (ref.endsWith('.js')) {
+      assert.doesNotThrow(() => new Function(fs.readFileSync(absPath, 'utf8')), `Syntax error in ${ref} (${relPath})`);
+    }
   }
 }
 
 /**
- * Loads the main IIFE from a player HTML file in a lightweight vm context without running init().
+ * Loads the main IIFE from a player HTML file (inline or external js/app.js) in a lightweight vm context without running init().
  */
 export function loadPlayerModule(relPath, { nowMs = 1_700_000_000_000, rafThrows = false } = {}) {
   const html = readRepoFile(relPath);
+  const baseDir = path.dirname(path.join(ROOT, relPath));
   const scripts = extractInlineScripts(html);
-  const mainScript = scripts[scripts.length - 1];
-  assert.ok(mainScript, `Main script not found in ${relPath}`);
+  const preScripts = [];
+  let mainScript = scripts.find((s) => s.includes('  init();\n})();'));
+  if (!mainScript) {
+    const extRefs = [...html.matchAll(/<script[^>]+src="([^"]+)"/g)]
+      .map((m) => m[1])
+      .filter((s) => !s.includes('vendor/'));
+    assert.ok(extRefs.length >= 1, `Main script not found in ${relPath}`);
+    for (const ref of extRefs) {
+      const src = fs.readFileSync(path.resolve(baseDir, ref), 'utf8');
+      if (src.includes('  init();\n})();')) mainScript = src;
+      else preScripts.push({ filename: ref, src });
+    }
+    assert.ok(mainScript, `Main init() script not found in ${relPath}`);
+  }
 
   const marker = '  init();\n})();';
   assert.ok(mainScript.includes(marker), `Expected init() marker in ${relPath}`);
@@ -86,6 +105,7 @@ export function loadPlayerModule(relPath, { nowMs = 1_700_000_000_000, rafThrows
       if ('serverClockOffsetMs' in patch) serverClockOffsetMs = patch.serverClockOffsetMs;
     },
     ...(typeof setSleepTimer === 'function' ? { setSleepTimer, clearSleepTimer } : {}),
+    ...(typeof setMinimalView === 'function' ? { setMinimalView, getMinimalView: () => minimalView } : {}),
     ...(typeof renderCassetteTape === 'function' ? { renderCassetteTape, CASSETTE } : {})
   };
 })();`;
@@ -101,7 +121,7 @@ export function loadPlayerModule(relPath, { nowMs = 1_700_000_000_000, rafThrows
       value: '0',
       textContent: '',
       innerHTML: '',
-      style: {},
+      style: { setProperty: (k, v) => { el.style[k] = String(v); } },
       src: '',
       paused: true,
       loop: false,
@@ -267,6 +287,9 @@ export function loadPlayerModule(relPath, { nowMs = 1_700_000_000_000, rafThrows
   windowObj.globalThis = windowObj;
 
   const ctx = vm.createContext(windowObj);
+  for (const pre of preScripts) {
+    vm.runInContext(pre.src, ctx, { filename: pre.filename });
+  }
   vm.runInContext(instrumented, ctx, { filename: relPath });
 
   return {
