@@ -67,8 +67,8 @@ test('[beta/index.html] cassette reel winding preserves total tape area and move
   assert.equal(Number(api.el.tapePlayed.getAttribute('width')), span);
 });
 
-test('[beta/index.html] sleep timer bar drains, fades out, pauses playback, and supports End of track', () => {
-  const { api, advanceTime } = loadPlayerModule('beta/index.html', { rafThrows: true });
+test('[beta/index.html] sleep timer bar drains, fades out, pauses playback, persists ts, and supports End of track', () => {
+  const { api, window, advanceTime } = loadPlayerModule('beta/index.html', { rafThrows: true });
 
   api.el.audio.src = 'blob:fake';
   api.el.audio.paused = false;
@@ -80,18 +80,22 @@ test('[beta/index.html] sleep timer bar drains, fades out, pauses playback, and 
   assert.ok(api.el.sheetBtn.classList.contains('sleep-active'));
   assert.equal(api.el.sheetSleepFill.style.width, '33.33%');
 
+  const savedTs = Number(window.localStorage.getItem('tape_sleep_ts'));
+  assert.ok(Number.isFinite(savedTs) && savedTs > window.Date.now());
+
   // Halfway through 15m -> progress bar drains to ~16.67% (half of 1/3)
   advanceTime(7.5 * 60 * 1000);
   assert.equal(api.el.audio.paused, false);
   const midWidth = parseFloat(api.el.sheetSleepFill.style.width);
   assert.ok(midWidth > 15 && midWidth < 18, `Expected ~16.67% fill, got ${midWidth}%`);
 
-  // At 15m + 1.5s: mid fade-out
-  advanceTime(7.5 * 60 * 1000 + 1500);
-  assert.ok(api.el.audio.volume < 0.7 && api.el.audio.volume > 0.05);
+  // At 15m + 3s: mid 6s fade-out
+  advanceTime(7.5 * 60 * 1000 + 3000);
+  assert.ok(api.el.audio.volume < 0.6 && api.el.audio.volume > 0.1);
+  assert.equal(window.localStorage.getItem('tape_sleep_ts'), null);
 
-  // After 3s fade completes: paused & volume restored for next session
-  advanceTime(2000);
+  // After 6s fade completes: paused & volume restored for next session
+  advanceTime(3500);
   assert.equal(api.el.audio.paused, true);
   assert.equal(api.el.audio.volume, 0.8);
   assert.equal(api.getState().sleepPreset, '0');
@@ -103,12 +107,14 @@ test('[beta/index.html] sleep timer bar drains, fades out, pauses playback, and 
   assert.equal(api.getState().sleepEndOfTrack, true);
   assert.equal(api.el.audio.loop, false);
   assert.ok(api.el.sheetBtn.classList.contains('sleep-active'));
+  assert.equal(window.localStorage.getItem('tape_sleep_ts'), '-1');
 
-  // Clearing restores Radio loop & resets bar
+  // Clearing restores Radio loop, clears localStorage & resets bar
   api.clearSleepTimer();
   assert.equal(api.getState().sleepEndOfTrack, false);
   assert.equal(api.el.audio.loop, true);
   assert.equal(api.el.sheetSleepFill.style.width, '0%');
+  assert.equal(window.localStorage.getItem('tape_sleep_ts'), null);
 });
 
 test('[beta/index.html] minimal view toggles cassette visibility and persists in tape_prefs', () => {
@@ -126,4 +132,27 @@ test('[beta/index.html] minimal view toggles cassette visibility and persists in
   assert.equal(api.getMinimalView(), false);
   assert.equal(api.el.cassetteWindow.classList.contains('minimal'), false);
   assert.equal(JSON.parse(window.localStorage.getItem('tape_prefs')).minimal, false);
+});
+
+test('[beta/index.html] track loop toggles audio.loop, shows indicator, persists in tape_prefs, and yields to End-of-track sleep', () => {
+  const { api, window } = loadPlayerModule('beta/index.html');
+
+  assert.equal(api.getLoopOn(), false);
+  assert.equal(api.el.audio.loop, false);
+
+  api.setLoop(true, true);
+  assert.equal(api.getLoopOn(), true);
+  assert.equal(api.el.audio.loop, true);
+  assert.ok(api.el.durTime.textContent.startsWith('↻ '));
+  assert.equal(JSON.parse(window.localStorage.getItem('tape_prefs')).loop, true);
+
+  // End-of-track sleep timer temporarily disables audio.loop so track can finish
+  api.setSleepTimer('end');
+  assert.equal(api.el.audio.loop, false);
+  api.clearSleepTimer();
+  assert.equal(api.el.audio.loop, true);
+
+  api.setLoop(false, true);
+  assert.equal(api.el.audio.loop, false);
+  assert.equal(JSON.parse(window.localStorage.getItem('tape_prefs')).loop, false);
 });

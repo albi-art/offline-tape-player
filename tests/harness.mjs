@@ -105,6 +105,7 @@ export function loadPlayerModule(relPath, { nowMs = 1_700_000_000_000, rafThrows
       if ('serverClockOffsetMs' in patch) serverClockOffsetMs = patch.serverClockOffsetMs;
     },
     ...(typeof setSleepTimer === 'function' ? { setSleepTimer, clearSleepTimer } : {}),
+    ...(typeof setLoop === 'function' ? { setLoop, getLoopOn: () => loopOn } : {}),
     ...(typeof setMinimalView === 'function' ? { setMinimalView, getMinimalView: () => minimalView } : {}),
     ...(typeof renderCassetteTape === 'function' ? { renderCassetteTape, CASSETTE } : {})
   };

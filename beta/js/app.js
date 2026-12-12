@@ -37,7 +37,8 @@
     last: PREFIX + 'last',
     prefs: PREFIX + 'prefs',
     init: PREFIX + 'init',
-    clockOffset: PREFIX + 'clock_offset'
+    clockOffset: PREFIX + 'clock_offset',
+    sleepTs: PREFIX + 'sleep_ts'
   };
   const ALLOWED_EXTS = new Set(['opus', 'ogg', 'mp3', 'm4a', 'wav', 'flac', 'aac']);
 
@@ -104,6 +105,8 @@
   let mode = MODE_NORMAL;
   let shuffleOn = false;
   let radioOn = false;
+  let loopOn = false;
+  let radioPausedAtMs = 0;
   let chimeOn = false;
   let bgNoiseOn = false;
   let bgNoiseVol = 0.35;
@@ -159,6 +162,7 @@
     loadServerClockOffset();
     loadLastTrack();
     loadPrefs();
+    loadSleepTimer();
     syncAudioLoopToRadio();
     setVolume(curVolume, false);
     updateModeAndShuffleUI();
@@ -209,10 +213,27 @@
   // Playback, Folder Loading & Radio Mode
   // =========================================================================
 
+  function syncRadioLivePos() {
+    if (!radioOn || !el.audio.src) return;
+    const tr = curIdx >= 0 ? tracks[curIdx] : null;
+    const radioTs = getRadioRefTs();
+    if (!tr || radioTs === null) return;
+    const baseT = getInitTrackOffset(tr);
+    const dur = getTrackDuration(curIdx);
+    applySeekSec(resolveEffectivePos(baseT, dur, radioTs), false);
+  }
+
   function togglePlay() {
     if (!el.audio.src) return;
-    if (el.audio.paused) el.audio.play().catch(() => {});
-    else el.audio.pause();
+    if (el.audio.paused) {
+      if (radioOn) {
+        radioPausedAtMs = 0;
+        syncRadioLivePos();
+      }
+      el.audio.play().catch(() => {});
+    } else {
+      el.audio.pause();
+    }
   }
 
   /** @param {number} dir */
@@ -888,7 +909,7 @@
   }
 
   function savePrefs() {
-    storage.setJson(KEYS.prefs, { vol: curVolume, mode, shuffle: !!shuffleOn, chime: !!chimeOn, noise: !!bgNoiseOn, noiseVol: bgNoiseVol, beta: !!betaOn, minimal: !!minimalView });
+    storage.setJson(KEYS.prefs, { vol: curVolume, mode, shuffle: !!shuffleOn, loop: !!loopOn, chime: !!chimeOn, noise: !!bgNoiseOn, noiseVol: bgNoiseVol, beta: !!betaOn, minimal: !!minimalView });
   }
 
   function loadPrefs() {
@@ -899,6 +920,7 @@
       mode = Number(p.mode);
     }
     shuffleOn = Boolean(p.shuffle);
+    loopOn = Boolean(p.loop);
     radioOn = mode === MODE_RADIO;
     chimeOn = Boolean(p.chime);
     bgNoiseOn = Boolean(p.noise);
@@ -1243,9 +1265,9 @@
 
   /**
    * @param {boolean} enable
-   * @param {{ persist?: boolean, silent?: boolean }} [opts]
+   * @param {{ persist?: boolean, silent?: boolean, fadeMs?: number }} [opts]
    */
-  function setBgNoise(enable, { persist = true, silent = false } = {}) {
+  function setBgNoise(enable, { persist = true, silent = false, fadeMs = 450 } = {}) {
     bgNoiseOn = Boolean(enable);
     document.body.classList.toggle('noise-on', bgNoiseOn);
     if (persist) savePrefs();
@@ -1314,13 +1336,14 @@
       return;
     }
 
+    const offMs = Math.max(50, Number(fadeMs) || 450);
     if (bgNoiseGain && chimeAudioCtx) {
       try {
         const now = chimeAudioCtx.currentTime;
         const curG = Math.max(0.0001, bgNoiseGain.gain.value);
         bgNoiseGain.gain.cancelScheduledValues(now);
         bgNoiseGain.gain.setValueAtTime(curG, now);
-        bgNoiseGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.45);
+        bgNoiseGain.gain.exponentialRampToValueAtTime(0.0001, now + offMs / 1000);
       } catch {}
     }
     bgNoiseStopTimer = window.setTimeout(() => {
@@ -1329,7 +1352,7 @@
       try { bgNoiseSrc?.stop(); } catch {}
       bgNoiseSrc = null;
       bgNoiseGain = null;
-    }, 500);
+    }, offMs + 50);
     if (!silent) showToast('Noise: OFF');
   }
 
@@ -1530,14 +1553,58 @@
 
   function renderDuration() {
     const d = getTrackDuration(curIdx);
-    el.durTime.classList.toggle('pinned', durPinned);
-    el.durTime.textContent = d > 0 ? ((durHovering || durPinned) ? formatTime(d) : formatCompactDuration(d)) : '--';
-    setTip(el.durTime, d > 0 ? formatTime(d) : '');
+    el.durTime.classList.toggle('pinned', durPinned || loopOn);
+    const timeStr = d > 0 ? ((durHovering || durPinned) ? formatTime(d) : formatCompactDuration(d)) : '--';
+    el.durTime.textContent = loopOn ? `↻ ${timeStr}` : timeStr;
+    const tipBase = d > 0 ? formatTime(d) : 'Duration';
+    setTip(el.durTime, `${tipBase} · Hold: Loop ${loopOn ? 'Off' : 'On'}`);
+  }
+
+  const SLEEP_FADE_MS = 6000;
+
+  function saveSleepTimer() {
+    if (sleepEndOfTrack) {
+      storage.set(KEYS.sleepTs, '-1');
+    } else if (sleepEndMs > 0) {
+      storage.set(KEYS.sleepTs, String(sleepEndMs));
+    } else {
+      storage.del(KEYS.sleepTs);
+    }
+  }
+
+  function loadSleepTimer() {
+    const raw = storage.get(KEYS.sleepTs);
+    if (raw === null) return;
+    const ts = Number(raw);
+    if (ts === -1) {
+      sleepPreset = 'end';
+      sleepEndOfTrack = true;
+      syncAudioLoopToRadio();
+      sleepTickTimer = window.setInterval(updateSleepBarUI, 1000);
+      updateSleepBarUI();
+      return;
+    }
+    if (!Number.isFinite(ts) || ts <= Date.now()) {
+      storage.del(KEYS.sleepTs);
+      return;
+    }
+    const remMs = ts - Date.now();
+    const is30 = remMs > 15 * 60 * 1000;
+    sleepPreset = is30 ? '30' : '15';
+    sleepTotalMs = (is30 ? 30 : 15) * 60 * 1000;
+    sleepEndMs = ts;
+    sleepTimer = window.setTimeout(finishSleepTimer, remMs);
+    sleepTickTimer = window.setInterval(updateSleepBarUI, 1000);
+    updateSleepBarUI();
   }
 
   function updateSleepBarUI() {
     if (!el.sheetBtn || !el.sheetSleepFill) return;
     if (el.sheetBtn.classList.contains('sleep-dragging')) return;
+    if (sleepEndMs > 0 && Date.now() >= sleepEndMs) {
+      finishSleepTimer();
+      return;
+    }
     const active = sleepEndMs > 0 || sleepEndOfTrack;
     el.sheetBtn.classList.toggle('sleep-active', active);
     if (!active) {
@@ -1561,7 +1628,8 @@
   }
 
   function clearSleepTimer({ silent = true } = {}) {
-    const wasActive = sleepEndMs > 0 || sleepEndOfTrack || sleepTimer !== undefined || sleepFadeTimer !== undefined;
+    const wasFading = sleepFadeTimer !== undefined;
+    const wasActive = sleepEndMs > 0 || sleepEndOfTrack || sleepTimer !== undefined || wasFading;
     clearTimeout(sleepTimer);
     sleepTimer = undefined;
     clearInterval(sleepTickTimer);
@@ -1572,6 +1640,8 @@
     sleepTotalMs = 0;
     sleepPreset = '0';
     sleepEndOfTrack = false;
+    storage.del(KEYS.sleepTs);
+    if (wasFading) cancelAudioDuck();
     syncAudioLoopToRadio();
     updateSleepBarUI();
     if (!silent && wasActive) showToast('Sleep timer: OFF');
@@ -1586,13 +1656,14 @@
     sleepTotalMs = 0;
     sleepPreset = '0';
     sleepEndOfTrack = false;
+    storage.del(KEYS.sleepTs);
     syncAudioLoopToRadio();
     updateSleepBarUI();
 
     const shouldFade = !immediate && Boolean(el.audio.src && !el.audio.paused && curVolume > 0.01);
-    const fadeMs = shouldFade ? 3000 : 0;
+    const fadeMs = shouldFade ? SLEEP_FADE_MS : 0;
     if (shouldFade) rampAudioVolume(el.audio.volume, 0, fadeMs);
-    if (bgNoiseOn) setBgNoise(false, { persist: false, silent: true });
+    if (bgNoiseOn) setBgNoise(false, { persist: false, silent: true, fadeMs: fadeMs || 450 });
 
     const finalizePause = () => {
       sleepFadeTimer = undefined;
@@ -1612,6 +1683,7 @@
     if (key === 'end') {
       sleepPreset = 'end';
       sleepEndOfTrack = true;
+      saveSleepTimer();
       syncAudioLoopToRadio();
       sleepTickTimer = window.setInterval(updateSleepBarUI, 1000);
       updateSleepBarUI();
@@ -1627,6 +1699,7 @@
     sleepPreset = String(m);
     sleepTotalMs = ms;
     sleepEndMs = Date.now() + ms;
+    saveSleepTimer();
     sleepTimer = window.setTimeout(finishSleepTimer, ms);
     sleepTickTimer = window.setInterval(updateSleepBarUI, 1000);
     updateSleepBarUI();
@@ -1699,7 +1772,21 @@
   }
 
   function syncAudioLoopToRadio() {
-    el.audio.loop = radioOn && !sleepEndOfTrack;
+    el.audio.loop = (radioOn || loopOn) && !sleepEndOfTrack;
+  }
+
+  /**
+   * @param {boolean} next
+   * @param {boolean} [persist]
+   */
+  function setLoop(next, persist = true) {
+    loopOn = Boolean(next);
+    syncAudioLoopToRadio();
+    renderDuration();
+    if (persist) {
+      savePrefs();
+      showToast(loopOn ? 'Loop: ON' : 'Loop: OFF');
+    }
   }
 
   function updateModeAndShuffleUI() {
@@ -1740,11 +1827,17 @@
     } else if (prevMode === MODE_RANDOM_PLUS && mode !== MODE_RANDOM_PLUS) {
       shuffleOn = false;
     }
+    if (mode === MODE_RADIO && prevMode !== MODE_RADIO) {
+      loopOn = true;
+    } else if (prevMode === MODE_RADIO && mode !== MODE_RADIO) {
+      loopOn = false;
+    }
     radioOn = mode === MODE_RADIO;
     syncAudioLoopToRadio();
     savePrefs();
     updateModeAndShuffleUI();
     updateHideInactiveUI();
+    renderDuration();
   }
 
   /** @param {boolean} nextShuffle */
@@ -1979,7 +2072,11 @@
 
     el.durTime.onpointerenter = () => { durHovering = true; renderDuration(); };
     el.durTime.onpointerleave = () => { durHovering = false; renderDuration(); };
-    el.durTime.onclick = () => { durPinned = !durPinned; renderDuration(); };
+    bindHoldAction(el.durTime, {
+      holdClass: false,
+      onClick: () => { durPinned = !durPinned; renderDuration(); },
+      onHold: () => setLoop(!loopOn)
+    });
     bindKeyClick(el.durTime);
 
     bindHoldAction(el.modeBtn, {
@@ -2070,12 +2167,16 @@
     }
 
     el.audio.onplay = () => {
+      if (radioOn && radioPausedAtMs > 0) {
+        radioPausedAtMs = 0;
+        syncRadioLivePos();
+      }
       updatePlayUI();
       persistCurrentProgress();
       if ('mediaSession' in navigator) { navigator.mediaSession.playbackState = 'playing'; syncMediaPosition(); }
     };
     el.audio.onpause = () => {
-      if (!applyingFolder && !el.audio.ended) exitRadioIfActive();
+      if (radioOn && !applyingFolder && !el.audio.ended) radioPausedAtMs = Date.now();
       updatePlayUI();
       persistCurrentProgress();
       if (curIdx >= 0) updatePlaylistItem(curIdx);
@@ -2095,7 +2196,7 @@
         finishSleepTimer({ immediate: true });
         return;
       }
-      if (radioOn) return;
+      if (radioOn || loopOn) return;
       const ended = curIdx;
       if (ended >= 0) { saveLastTrack(tracks[ended].id, 0); updatePlaylistItem(ended); }
       const next = getNextTrackIndex(1);
@@ -2168,6 +2269,7 @@
           } else {
             notifyReturnIfAway();
             scheduleHalfHourChime();
+            updateSleepBarUI();
             if (!el.audio.paused) startReelLoop();
           }
         }
@@ -2570,7 +2672,11 @@
       if (cancelled) { updateSleepBarUI(); return; }
       if (wasDragged) {
         setSleepTimer(chosen);
-      } else if (!wasHeld) {
+      } else if (wasHeld) {
+        setSheets(true, false);
+        plExpanded = true;
+        updatePlaylistExpandUI();
+      } else {
         setSheets(!el.plSheet.classList.contains('open'), false);
       }
     };
@@ -2589,9 +2695,6 @@
         if (dragId !== e.pointerId || dragged) return;
         held = true;
         el.sheetBtn.classList.remove('holding');
-        setSheets(true, false);
-        plExpanded = true;
-        updatePlaylistExpandUI();
       }, 280);
     });
 
@@ -2600,6 +2703,7 @@
       if (!dragged) {
         if (Math.abs(e.clientX - startX) < 10) return;
         dragged = true;
+        held = false;
         clearTimeout(holdTimer);
         holdTimer = undefined;
         el.sheetBtn.classList.remove('holding');
