@@ -337,7 +337,7 @@ button svg { flex-shrink: 0; stroke: currentColor; fill: none; stroke-width: 2; 
 .ctrl-btn:hover, .ctrl-btn:focus-visible { background-color: #2a2320; color: #cfc5bc; opacity: 0.95; }
 .ctrl-btn:active, .ctrl-btn.holding { background-color: #332a27; color: var(--text); opacity: 1; }
 .play-wrap { position: relative; flex: 1.5; display: flex; }
-.ctrl-btn.play-main { width: 100%; background-color: var(--accent); color: #f3ece6; font-size: 16px; font-weight: 600; gap: 6px; opacity: 0.5; }
+.ctrl-btn.play-main { width: 100%; background-color: var(--accent); color: #f3ece6; font-size: 16px; font-weight: 600; gap: 6px; opacity: 0.5; touch-action: none; }
 .ctrl-btn.play-main:hover, .ctrl-btn.play-main:focus-visible { background-color: #6a4936; opacity: 0.95; }
 .ctrl-btn.play-main.holding { background-color: #5b473b; opacity: 1; }
 .play-icon-glyph { display: inline-flex; width: 16px; height: 16px; }

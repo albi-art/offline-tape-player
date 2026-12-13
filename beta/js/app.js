@@ -2781,7 +2781,8 @@
   function bindPlaySpeedMenu() {
     /** @type {number | undefined} */
     let timer;
-    let holding = false, suppressClick = false;
+    let holdId = -1;
+    let holding = false, movedToMenu = false, suppressClick = false;
     /** @type {HTMLElement | null} */
     let hov = null;
     /** @param {PointerEvent} e */
@@ -2797,11 +2798,15 @@
     };
 
     el.playBtn.onpointerdown = (e) => {
-      if (e.button) return;
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      holdId = e.pointerId;
       holding = false;
+      movedToMenu = false;
       suppressClick = false;
+      try { el.playBtn.setPointerCapture(e.pointerId); } catch {}
       clearTimeout(timer);
       timer = window.setTimeout(() => {
+        if (holdId !== e.pointerId) return;
         holding = true;
         suppressClick = true;
         el.speedMenu.classList.add('open');
@@ -2810,21 +2815,36 @@
     };
     el.playBtn.oncontextmenu = (e) => e.preventDefault();
     window.addEventListener('pointermove', (e) => {
-      if (!holding) return;
+      if (!holding || e.pointerId !== holdId) return;
       const opt = speedOptAt(e);
+      if (opt) movedToMenu = true;
       if (opt !== hov) { hov?.classList.remove('hover-opt'); hov = opt; hov?.classList.add('hover-opt'); }
     });
+    window.addEventListener('touchmove', (e) => {
+      if (holding) e.preventDefault();
+    }, { passive: false });
     const endHold = (/** @type {PointerEvent | null} */ e) => {
+      if (e && e.pointerId !== holdId) return;
       clearTimeout(timer);
+      const pid = holdId;
+      holdId = -1;
+      try { if (pid !== -1 && el.playBtn.hasPointerCapture(pid)) el.playBtn.releasePointerCapture(pid); } catch {}
       if (!holding) return;
       holding = false;
       const opt = e ? speedOptAt(e) : null;
-      if (opt) setSpeed(opt.getAttribute('data-speed'));
-      close();
+      if (opt) {
+        setSpeed(opt.getAttribute('data-speed'));
+        close();
+      } else if (movedToMenu || !e) {
+        close();
+      } else {
+        el.playBtn.classList.remove('holding');
+      }
+      movedToMenu = false;
       setTimeout(() => { suppressClick = false; }, 0);
     };
     window.addEventListener('pointerup', endHold);
-    window.addEventListener('pointercancel', () => endHold(null));
+    window.addEventListener('pointercancel', (e) => { if (e.pointerId === holdId) endHold(null); });
 
     el.playBtn.onclick = () => {
       if (suppressClick) { suppressClick = false; return; }

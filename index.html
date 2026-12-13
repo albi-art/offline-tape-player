@@ -258,7 +258,7 @@ try {
   .ctrl-btn:hover, .ctrl-btn:focus-visible { background-color: #2a2320; color: #cfc5bc; opacity: 0.95; }
   .ctrl-btn:active, .ctrl-btn.holding { background-color: #332a27; color: var(--text); opacity: 1; }
   .play-wrap { position: relative; flex: 1.5; display: flex; }
-  .ctrl-btn.play-main { width: 100%; background-color: var(--accent); color: #f3ece6; font-size: 19px; font-weight: 600; gap: 8px; opacity: 0.5}
+  .ctrl-btn.play-main { width: 100%; background-color: var(--accent); color: #f3ece6; font-size: 19px; font-weight: 600; gap: 8px; opacity: 0.5; touch-action: none; }
   .ctrl-btn.play-main:hover, .ctrl-btn.play-main:focus-visible { background-color: #6a4936; opacity: 0.95; }
   .ctrl-btn.play-main.holding { background-color: #5b473b; opacity: 1; }
   .play-icon-glyph { display: inline-flex; width: 19px; height: 19px; }
@@ -2889,7 +2889,8 @@ try {
   function bindPlaySpeedMenu() {
     /** @type {number | undefined} */
     let timer;
-    let holding = false, suppressClick = false;
+    let holdId = -1;
+    let holding = false, movedToMenu = false, suppressClick = false;
     /** @type {HTMLElement | null} */
     let hov = null;
     /** @param {PointerEvent} e */
@@ -2905,11 +2906,15 @@ try {
     };
 
     el.playBtn.onpointerdown = (e) => {
-      if (e.button) return;
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      holdId = e.pointerId;
       holding = false;
+      movedToMenu = false;
       suppressClick = false;
+      try { el.playBtn.setPointerCapture(e.pointerId); } catch {}
       clearTimeout(timer);
       timer = window.setTimeout(() => {
+        if (holdId !== e.pointerId) return;
         holding = true;
         suppressClick = true;
         el.speedMenu.classList.add('open');
@@ -2918,21 +2923,36 @@ try {
     };
     el.playBtn.oncontextmenu = (e) => e.preventDefault();
     window.addEventListener('pointermove', (e) => {
-      if (!holding) return;
+      if (!holding || e.pointerId !== holdId) return;
       const opt = speedOptAt(e);
+      if (opt) movedToMenu = true;
       if (opt !== hov) { hov?.classList.remove('hover-opt'); hov = opt; hov?.classList.add('hover-opt'); }
     });
+    window.addEventListener('touchmove', (e) => {
+      if (holding) e.preventDefault();
+    }, { passive: false });
     const endHold = (/** @type {PointerEvent | null} */ e) => {
+      if (e && e.pointerId !== holdId) return;
       clearTimeout(timer);
+      const pid = holdId;
+      holdId = -1;
+      try { if (pid !== -1 && el.playBtn.hasPointerCapture(pid)) el.playBtn.releasePointerCapture(pid); } catch {}
       if (!holding) return;
       holding = false;
       const opt = e ? speedOptAt(e) : null;
-      if (opt) setSpeed(opt.getAttribute('data-speed'));
-      close();
+      if (opt) {
+        setSpeed(opt.getAttribute('data-speed'));
+        close();
+      } else if (movedToMenu || !e) {
+        close();
+      } else {
+        el.playBtn.classList.remove('holding');
+      }
+      movedToMenu = false;
       setTimeout(() => { suppressClick = false; }, 0);
     };
     window.addEventListener('pointerup', endHold);
-    window.addEventListener('pointercancel', () => endHold(null));
+    window.addEventListener('pointercancel', (e) => { if (e.pointerId === holdId) endHold(null); });
 
     el.playBtn.onclick = () => {
       if (suppressClick) { suppressClick = false; return; }
