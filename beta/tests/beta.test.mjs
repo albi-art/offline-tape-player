@@ -184,3 +184,30 @@ test('[beta/index.html] Radio base offset always uses tape_init (0 if missing) a
   assert.equal(api.getInitTrackOffset({ id: 't1' }), 42);
   assert.equal(api.getInitTrackOffset({ id: 't2' }), 0);
 });
+
+test('[beta/index.html] left reel analog clock and calendar arc toggle independently, render, and persist in tape_prefs', () => {
+  const { api, window } = loadPlayerModule('beta/index.html');
+
+  api.setAnalogClock(true, true);
+  assert.equal(api.el.clockFace.classList.contains('visible'), true);
+  assert.equal(api.el.analogClock.classList.contains('visible'), true);
+  assert.equal(api.el.clockCalArc.classList.contains('visible'), false);
+  assert.equal(JSON.parse(window.localStorage.getItem('tape_prefs')).clock, true);
+
+  api.updateAnalogClock(new Date(2026, 11, 13, 3, 30, 0));
+  assert.equal(api.el.clockHandM.getAttribute('transform'), 'rotate(180.0 60 60)');
+  assert.equal(api.el.clockHandH.getAttribute('transform'), 'rotate(105.0 60 60)');
+
+  // Calendar works independently even when clock is turned off
+  api.setAnalogClock(false, true);
+  api.setCalendarScale(true, true);
+  assert.equal(api.el.clockFace.classList.contains('visible'), false);
+  assert.equal(api.el.clockCalArc.classList.contains('visible'), true);
+  assert.equal(api.el.analogClock.classList.contains('visible'), true);
+  assert.equal(JSON.parse(window.localStorage.getItem('tape_prefs')).cal, true);
+  assert.ok(api.el.clockCalArc.innerHTML.includes('clock-cal-seg today'));
+
+  api.setCalendarScale(false, true);
+  assert.equal(api.el.analogClock.classList.contains('visible'), false);
+  assert.equal(api.el.clockCalArc.classList.contains('visible'), false);
+});

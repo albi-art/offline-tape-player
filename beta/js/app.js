@@ -59,6 +59,7 @@
 
   const el = {
     launcher: $('launcherOverlay'), openBtn: $('fullscreenOpenBtn'), sub: $('launcherSub'), launcherModeBar: $('launcherModeBar'), launcherVerBar: $('launcherVerBar'),
+    analogClock: $('analogClock'), clockFace: $('clockFace'), clockHandH: $('clockHandH'), clockHandM: $('clockHandM'), clockCalArc: $('clockCalArc'), calReadout: $('calReadout'),
     app: $('appRoot'), playerSheet: $('playerSheet'), playerCard: $('playerCard'), tapeArcSvg: /** @type {SVGSVGElement} */ (/** @type {unknown} */ ($('tapeArcSvg'))),
     aboutBtn: $('aboutToggleBtn'), aboutSheet: $('aboutSheet'), aboutBody: $('aboutBody'),
     plSheet: $('playlistSheet'), plExpandBtn: $('playlistExpandBtn'), hideInactiveBtn: $('hideInactiveBtn'), resetSessionBtn: $('resetSessionBtn'), sheetBtn: $('sheetToggleBtn'), sheetSleepFill: $('sheetSleepFill'), chevron: $('sheetToggleChevron'),
@@ -112,6 +113,8 @@
   let bgNoiseVol = 0.35;
   let betaOn = true;
   let minimalView = false;
+  let analogClockOn = false;
+  let calendarOn = false;
 
   /** @type {InitSnapshot | null} */
   let initSnapshot = null;
@@ -172,6 +175,8 @@
     renderCurTime(0, 0);
     renderCassetteTape(0);
     setMinimalView(minimalView, false);
+    setAnalogClock(analogClockOn, false);
+    setCalendarScale(calendarOn, false);
     bindEvents();
 
     const storedInit = storage.get(KEYS.init) || '';
@@ -909,7 +914,7 @@
   }
 
   function savePrefs() {
-    storage.setJson(KEYS.prefs, { vol: curVolume, mode, shuffle: !!shuffleOn, loop: !!loopOn, chime: !!chimeOn, noise: !!bgNoiseOn, noiseVol: bgNoiseVol, beta: !!betaOn, minimal: !!minimalView });
+    storage.setJson(KEYS.prefs, { vol: curVolume, mode, shuffle: !!shuffleOn, loop: !!loopOn, chime: !!chimeOn, noise: !!bgNoiseOn, noiseVol: bgNoiseVol, beta: !!betaOn, minimal: !!minimalView, clock: !!analogClockOn, cal: !!calendarOn });
   }
 
   function loadPrefs() {
@@ -926,6 +931,8 @@
     bgNoiseOn = Boolean(p.noise);
     if (Number.isFinite(Number(p.noiseVol))) bgNoiseVol = clamp(Number(p.noiseVol), 0.05, 1);
     minimalView = Boolean(p.minimal);
+    analogClockOn = Boolean(p.clock);
+    calendarOn = Boolean(p.cal);
   }
 
   function loadServerClockOffset() {
@@ -1243,63 +1250,141 @@
     }
   }
 
-  /** @type {AudioBuffer | null} */
-  let hihatNoiseBuf = null;
+  /** @type {number | undefined} */
+  let analogClockTimer;
+  /** @type {number | undefined} */
+  let calReadoutTimer;
+  let renderedCalKey = '';
 
-  /** @param {'kick' | 'hat'} kind */
-  function playReelDrum(kind) {
-    try {
-      const ctx = getSharedAudioCtx();
-      if (!ctx) return;
-      const now = ctx.currentTime;
+  function updateAnalogClock(date = new Date()) {
+    const m = date.getMinutes() + date.getSeconds() / 60;
+    const h = (date.getHours() % 12) + m / 60;
+    el.clockHandH?.setAttribute('transform', `rotate(${(h * 30).toFixed(1)} 60 60)`);
+    el.clockHandM?.setAttribute('transform', `rotate(${(m * 6).toFixed(1)} 60 60)`);
+  }
 
-      if (kind === 'kick') {
-        const osc = ctx.createOscillator();
-        const lpf = ctx.createBiquadFilter();
-        const gain = ctx.createGain();
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(138, now);
-        osc.frequency.exponentialRampToValueAtTime(44, now + 0.11);
-        lpf.type = 'lowpass';
-        lpf.frequency.value = 900;
-        gain.gain.setValueAtTime(0.001, now);
-        gain.gain.linearRampToValueAtTime(0.95, now + 0.004);
-        gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.19);
-        osc.connect(lpf);
-        lpf.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start(now);
-        osc.stop(now + 0.21);
-        return;
+  function stopAnalogClockLoop() {
+    clearInterval(analogClockTimer);
+    analogClockTimer = undefined;
+  }
+
+  function startAnalogClockLoop() {
+    stopAnalogClockLoop();
+    if (!analogClockOn || document.hidden) return;
+    updateAnalogClock();
+    analogClockTimer = window.setInterval(updateAnalogClock, 10000);
+  }
+
+  function syncAmbientClockShell() {
+    el.analogClock?.classList.toggle('visible', analogClockOn || calendarOn);
+  }
+
+  /**
+   * @param {boolean} next
+   * @param {boolean} [persist]
+   */
+  function setAnalogClock(next, persist = true) {
+    analogClockOn = Boolean(next);
+    el.clockFace?.classList.toggle('visible', analogClockOn);
+    syncAmbientClockShell();
+    if (analogClockOn) startAnalogClockLoop();
+    else stopAnalogClockLoop();
+    if (persist) savePrefs();
+  }
+
+  /** @param {string} text @param {number} [autoHideMs] */
+  function showCalReadout(text, autoHideMs = 0) {
+    if (!el.calReadout) return;
+    clearTimeout(calReadoutTimer);
+    calReadoutTimer = undefined;
+    el.calReadout.textContent = text;
+    el.calReadout.classList.toggle('show', Boolean(text));
+    if (autoHideMs > 0 && text) {
+      calReadoutTimer = window.setTimeout(() => {
+        calReadoutTimer = undefined;
+        el.calReadout?.classList.remove('show');
+      }, autoHideMs);
+    }
+  }
+
+  function renderCalendarScale(date = new Date()) {
+    if (!el.clockCalArc) return;
+    const y = date.getFullYear();
+    const m = date.getMonth();
+    const today = date.getDate();
+    const key = `${y}-${m}-${today}`;
+    if (key === renderedCalKey && el.clockCalArc.innerHTML) return;
+    renderedCalKey = key;
+
+    const daysInMonth = new Date(y, m + 1, 0).getDate();
+    /** @type {number[][]} */
+    const weeks = [];
+    /** @type {number[]} */
+    let curWeek = [];
+    for (let d = 1; d <= daysInMonth; d++) {
+      const dow = (new Date(y, m, d).getDay() + 6) % 7;
+      if (dow === 0 && curWeek.length > 0) {
+        weeks.push(curWeek);
+        curWeek = [];
       }
+      curWeek.push(d);
+    }
+    if (curWeek.length > 0) weeks.push(curWeek);
 
-      if (!hihatNoiseBuf || hihatNoiseBuf.sampleRate !== ctx.sampleRate) {
-        const len = Math.floor(ctx.sampleRate * 0.12);
-        const buf = ctx.createBuffer(1, len, ctx.sampleRate);
-        const data = buf.getChannelData(0);
-        for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
-        hihatNoiseBuf = buf;
-      }
-      const src = ctx.createBufferSource();
-      src.buffer = hihatNoiseBuf;
-      const bpf = ctx.createBiquadFilter();
-      bpf.type = 'bandpass';
-      bpf.frequency.value = 4200;
-      bpf.Q.value = 0.85;
-      const lpf = ctx.createBiquadFilter();
-      lpf.type = 'lowpass';
-      lpf.frequency.value = 7200;
-      const gain = ctx.createGain();
-      gain.gain.setValueAtTime(0.001, now);
-      gain.gain.linearRampToValueAtTime(0.55, now + 0.012);
-      gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.095);
-      src.connect(bpf);
-      bpf.connect(lpf);
-      lpf.connect(gain);
-      gain.connect(ctx.destination);
-      src.start(now);
-      src.stop(now + 0.11);
-    } catch {}
+    const activeWeekDays = weeks.find((wk) => wk.includes(today)) || [];
+    let fmt;
+    try { fmt = new Intl.DateTimeFormat('en-US', { day: 'numeric', weekday: 'short' }); } catch {}
+
+    const stepDeg = 360 / daysInMonth;
+    const dashPad = 1.4;
+    const weekPad = 2.4;
+    const R = 48;
+    const pt = (/** @type {number} */ deg) => {
+      const rad = ((deg - 90) * Math.PI) / 180;
+      return [60 + R * Math.cos(rad), 60 + R * Math.sin(rad)];
+    };
+    const parts = [];
+    for (const wk of weeks) {
+      if (wk === activeWeekDays || !wk.length) continue;
+      const a1 = (wk[0] - 1) * stepDeg + weekPad;
+      const a2 = wk[wk.length - 1] * stepDeg - weekPad;
+      if (a2 <= a1) continue;
+      const [x1, y1] = pt(a1);
+      const [x2, y2] = pt(a2);
+      const largeArc = (a2 - a1) > 180 ? 1 : 0;
+      parts.push(`<path class="clock-cal-other" d="M ${x1.toFixed(2)} ${y1.toFixed(2)} A ${R} ${R} 0 ${largeArc} 1 ${x2.toFixed(2)} ${y2.toFixed(2)}"/>`);
+    }
+    const activeSet = new Set(activeWeekDays);
+    for (let d = 1; d <= daysInMonth; d++) {
+      const a1 = (d - 1) * stepDeg + dashPad;
+      const a2 = d * stepDeg - dashPad;
+      const [x1, y1] = pt(a1);
+      const [x2, y2] = pt(a2);
+      const segD = `M ${x1.toFixed(2)} ${y1.toFixed(2)} A ${R} ${R} 0 0 1 ${x2.toFixed(2)} ${y2.toFixed(2)}`;
+      const [hx1, hy1] = pt((d - 1) * stepDeg);
+      const [hx2, hy2] = pt(d * stepDeg);
+      const hitD = `M ${hx1.toFixed(2)} ${hy1.toFixed(2)} A ${R} ${R} 0 0 1 ${hx2.toFixed(2)} ${hy2.toFixed(2)}`;
+      const label = fmt ? fmt.format(new Date(y, m, d)) : String(d);
+      const cls = activeSet.has(d)
+        ? (d === today ? 'clock-cal-seg today' : 'clock-cal-seg')
+        : 'clock-cal-seg other-day';
+      parts.push(`<path class="${cls}" data-cal-day="${d}" d="${segD}"/>`);
+      parts.push(`<path class="clock-cal-hit" data-cal-day="${d}" data-label="${escapeHtml(label)}" d="${hitD}"/>`);
+    }
+    el.clockCalArc.innerHTML = parts.join('');
+  }
+
+  /**
+   * @param {boolean} next
+   * @param {boolean} [persist]
+   */
+  function setCalendarScale(next, persist = true) {
+    calendarOn = Boolean(next);
+    el.clockCalArc?.classList.toggle('visible', calendarOn);
+    syncAmbientClockShell();
+    if (calendarOn) renderCalendarScale();
+    else showCalReadout('');
+    if (persist) savePrefs();
   }
 
   function getSharedAudioCtx() {
@@ -2238,37 +2323,68 @@
       }
     });
 
+    bindHoldAction(el.reelL, {
+      delayMs: 400,
+      holdClass: false,
+      onClick: () => setAnalogClock(!analogClockOn, true),
+      onHold: () => setCalendarScale(!calendarOn, true)
+    });
+
     bindHoldAction(el.cassetteWindow, {
       delayMs: 400,
-      match: (e) => !(e.target instanceof Element && e.target.closest('#seekWrap, #nowTitle')),
+      match: (e) => !(e.target instanceof Element && e.target.closest('#seekWrap, #nowTitle, #reelL')),
       onHold: () => setMinimalView(!minimalView, true)
     });
 
-    /** @type {WeakMap<Element, number>} */
-    const reelFlashTimers = new WeakMap();
-    /** @param {'kick' | 'hat'} kind */
-    const triggerReelDrum = (kind) => {
-      playReelDrum(kind);
-      const reelEl = kind === 'kick' ? el.reelL : el.reelR;
-      if (!reelEl) return;
-      reelEl.classList.add('reel-hit');
-      clearTimeout(reelFlashTimers.get(reelEl));
-      reelFlashTimers.set(reelEl, window.setTimeout(() => reelEl.classList.remove('reel-hit'), 95));
-    };
-    /**
-     * @param {Element | null} reelEl
-     * @param {'kick' | 'hat'} kind
-     */
-    const bindReelDrum = (reelEl, kind) => {
-      if (!reelEl) return;
-      reelEl.addEventListener('pointerdown', (ev) => {
-        const e = /** @type {PointerEvent} */ (ev);
-        if (e.pointerType === 'mouse' && e.button !== 0) return;
-        triggerReelDrum(kind);
-      });
-    };
-    bindReelDrum(el.reelL, 'kick');
-    bindReelDrum(el.reelR, 'hat');
+    let analogClockDownMs = 0;
+    el.analogClock?.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      analogClockDownMs = performance.now();
+    });
+    el.analogClock?.addEventListener('click', (e) => {
+      if (closestEl(e.target, '.clock-cal-hit')) return;
+      handleBgTap(analogClockDownMs || performance.now());
+      analogClockDownMs = 0;
+    });
+
+    /** @type {number | undefined} */
+    let calTapHoverTimer;
+    el.clockCalArc?.addEventListener('pointerover', (e) => {
+      if (e.pointerType !== 'mouse') return;
+      const hit = closestEl(e.target, '.clock-cal-hit');
+      if (!hit) return;
+      clearTimeout(calTapHoverTimer);
+      calTapHoverTimer = undefined;
+      const d = hit.getAttribute('data-cal-day');
+      el.clockCalArc.classList.add('hovering');
+      el.clockCalArc.querySelectorAll('.clock-cal-seg.hovered').forEach((n) => n.classList.remove('hovered'));
+      el.clockCalArc.querySelector(`.clock-cal-seg[data-cal-day="${d}"]`)?.classList.add('hovered');
+      showCalReadout(hit.getAttribute('data-label') || '');
+    });
+    el.clockCalArc?.addEventListener('pointerout', (e) => {
+      if (!closestEl(e.relatedTarget, '.clock-cal-hit')) {
+        el.clockCalArc.classList.remove('hovering');
+        el.clockCalArc.querySelectorAll('.clock-cal-seg.hovered').forEach((n) => n.classList.remove('hovered'));
+        if (calReadoutTimer === undefined) showCalReadout('');
+      }
+    });
+    el.clockCalArc?.addEventListener('click', (e) => {
+      const hit = closestEl(e.target, '.clock-cal-hit');
+      if (!hit) return;
+      e.stopPropagation();
+      const d = hit.getAttribute('data-cal-day');
+      clearTimeout(calTapHoverTimer);
+      el.clockCalArc.querySelectorAll('.clock-cal-seg.hovered').forEach((n) => n.classList.remove('hovered'));
+      const seg = el.clockCalArc.querySelector(`.clock-cal-seg[data-cal-day="${d}"]`);
+      el.clockCalArc.classList.add('hovering');
+      seg?.classList.add('hovered');
+      calTapHoverTimer = window.setTimeout(() => {
+        calTapHoverTimer = undefined;
+        seg?.classList.remove('hovered');
+        el.clockCalArc.classList.remove('hovering');
+      }, 1500);
+      showCalReadout(hit.getAttribute('data-label') || '', 1500);
+    });
 
     el.durTime.onpointerenter = () => { durHovering = true; renderDuration(); };
     el.durTime.onpointerleave = () => { durHovering = false; renderDuration(); };
@@ -2466,10 +2582,13 @@
           if (document.hidden) {
             markAway();
             stopReelLoop();
+            stopAnalogClockLoop();
           } else {
             notifyReturnIfAway();
             scheduleHalfHourChime();
             updateSleepBarUI();
+            if (analogClockOn) startAnalogClockLoop();
+            if (calendarOn) renderCalendarScale();
             if (!el.audio.paused) startReelLoop();
           }
         }
@@ -2652,10 +2771,6 @@
       if (!el.launcher.classList.contains('hidden')) {
         if (e.key === 'Enter' && document.activeElement !== el.openBtn) { e.preventDefault(); el.openBtn.click(); }
         return;
-      }
-      if (!e.metaKey && !e.ctrlKey && !e.altKey && !e.repeat && !isEditableEl(document.activeElement)) {
-        if (e.code === 'KeyB') { e.preventDefault(); triggerReelDrum('kick'); return; }
-        if (e.code === 'KeyH') { e.preventDefault(); triggerReelDrum('hat'); return; }
       }
       const ae = document.activeElement;
       const tag = ae?.tagName?.toLowerCase();

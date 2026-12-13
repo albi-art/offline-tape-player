@@ -43,6 +43,25 @@
   <a class="launcher-brand" href="https://github.com/albi-art/offline-tape-player" target="_blank" rel="noopener noreferrer" data-tip="Open GitHub Repository">Offline Tape Player</a>
 </div>
 
+<div class="ambient-widgets" id="ambientWidgets">
+  <button type="button" class="analog-clock" id="analogClock" aria-label="Show Clock">
+    <svg viewBox="0 0 120 120" aria-hidden="true">
+      <g class="clock-cal-arc" id="clockCalArc"></g>
+      <g class="clock-dots">
+        <circle class="clock-dot" cx="60" cy="12" r="2.4"/>
+        <circle class="clock-dot" cx="108" cy="60" r="2.4"/>
+        <circle class="clock-dot" cx="60" cy="108" r="2.4"/>
+        <circle class="clock-dot" cx="12" cy="60" r="2.4"/>
+      </g>
+      <g class="clock-face" id="clockFace">
+        <line class="clock-hand-h" id="clockHandH" x1="60" y1="60" x2="60" y2="30"/>
+        <line class="clock-hand-m" id="clockHandM" x1="60" y1="60" x2="60" y2="18"/>
+      </g>
+    </svg>
+  </button>
+  <div class="cal-readout" id="calReadout" aria-live="polite"></div>
+</div>
+
 <div class="app" id="appRoot">
   <div class="player-sheet" id="playerSheet">
     <div class="player-card" id="playerCard">
@@ -54,7 +73,7 @@
             <line id="tapeStrandL" class="tape-strand" x1="59" y1="56" x2="52" y2="108"/>
             <line id="tapeStrandR" class="tape-strand" x1="358" y1="47" x2="388" y2="108"/>
 
-            <g id="reelL">
+            <g id="reelL" data-tip="Click: Clock · Hold: Calendar">
               <circle class="reel-hit-area" cx="96" cy="50" r="38"/>
               <circle id="reelPackL" class="reel-pack" cx="96" cy="50" r="38"/>
               <g id="reelHubL" transform="translate(96 50)">

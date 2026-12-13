@@ -95,9 +95,52 @@ body.drop-active .player-card, body.drop-active .overlay-sheet { box-shadow: 0 0
   .launcher-brand { right: 28px; bottom: calc(26px + env(safe-area-inset-bottom, 0px)); }
 }
 
+.ambient-widgets {
+  position: fixed; top: calc(16px + env(safe-area-inset-top, 0px)); left: 16px; right: 16px;
+  bottom: calc(304px + env(safe-area-inset-bottom, 0px)); z-index: 5;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 8px; pointer-events: none;
+}
+.analog-clock {
+  display: none; width: clamp(124px, 26vh, 188px); height: clamp(124px, 26vh, 188px);
+  padding: 0; background: transparent; border-radius: 50%;
+  pointer-events: auto; cursor: pointer; touch-action: manipulation;
+  transition: transform 0.2s ease;
+}
+.analog-clock.visible { display: block; }
+.analog-clock:active { transform: scale(0.97); }
+.analog-clock svg { width: 100%; height: 100%; display: block; overflow: visible; }
+.clock-dots { opacity: 0.3; transition: opacity 0.2s ease; }
+.analog-clock:hover .clock-dots { opacity: 0.85; }
+.clock-face { display: none; opacity: 0.3; transition: opacity 0.2s ease; }
+.clock-face.visible { display: block; }
+.analog-clock:hover .clock-face { opacity: 0.85; }
+.clock-dot { fill: #6e5a4f; }
+.clock-cal-arc { display: none; }
+.clock-cal-arc.visible { display: block; }
+.clock-cal-other { fill: none; stroke: var(--accent-hi); stroke-width: 1.5; stroke-linecap: round; opacity: 0; pointer-events: none; transition: opacity 0.2s ease; }
+.clock-cal-arc.hovering .clock-cal-other { opacity: 0.14; }
+.clock-cal-seg { fill: none; stroke: var(--accent-hi); stroke-width: 1.8; stroke-linecap: round; opacity: 0.14; pointer-events: none; transition: opacity 0.14s ease; }
+.clock-cal-seg.other-day { opacity: 0; }
+.clock-cal-seg.today { opacity: 0.55; }
+.clock-cal-seg.hovered { opacity: 0.9; }
+.clock-cal-hit { fill: none; stroke: transparent; stroke-width: 12; pointer-events: stroke; cursor: pointer; }
+.clock-hand-h { stroke: #9e887a; stroke-width: 2.3; stroke-linecap: round; }
+.clock-hand-m { stroke: var(--accent-hi); stroke-width: 1.5; stroke-linecap: round; }
+
+.cal-readout {
+  height: 18px; line-height: 18px; font-family: var(--mono); font-size: 11px; letter-spacing: 0.06em;
+  color: var(--accent-hi); opacity: 0; transition: opacity 0.16s ease;
+}
+.cal-readout.show { opacity: 0.85; }
+
+@media (max-height: 460px) {
+  .ambient-widgets { display: none; }
+}
+
 .app {
   --toggle-h: 40px; --gap: 12px; --player-h: 186px;
-  position: relative; width: 100%; max-width: 420px; margin: 0 auto;
+  position: relative; z-index: 10; width: 100%; max-width: 420px; margin: 0 auto;
   min-height: calc(var(--toggle-h) + var(--gap) + var(--player-h));
   display: flex; flex-direction: column; justify-content: flex-end;
 }
@@ -299,13 +342,11 @@ button svg { flex-shrink: 0; stroke: currentColor; fill: none; stroke-width: 2; 
 .tape-motion { stroke: rgba(212, 184, 166, 0.16); stroke-width: 1; stroke-dasharray: 3 9; fill: none; }
 .tape-playhead { fill: #c4a693; opacity: 0.85; transition: fill 0.14s ease, opacity 0.14s ease; }
 .cassette-window:hover .tape-playhead, .cassette-window.dragging .tape-playhead { fill: var(--accent-hi); opacity: 1; }
-#reelL, #reelR { cursor: pointer; touch-action: manipulation; }
+#reelL { cursor: pointer; touch-action: manipulation; }
 .reel-hit-area { fill: transparent; pointer-events: all; }
-.reel-pack { fill: #221a17; stroke: #3a2d26; stroke-width: 1; transition: stroke 0.08s ease; }
-.reel-hub-outer { fill: #151110; stroke: #5a463b; stroke-width: 1.5; transition: stroke 0.08s ease; }
-.reel-hit .reel-pack { stroke: #7d6253; }
-.reel-hit .reel-hub-outer { stroke: var(--accent-hi); }
-.reel-hit .reel-hub-tooth { opacity: 1; }
+.reel-pack { fill: #221a17; stroke: #3a2d26; stroke-width: 1; transition: stroke 0.14s ease; }
+.reel-hub-outer { fill: #151110; stroke: #5a463b; stroke-width: 1.5; transition: stroke 0.14s ease; }
+#reelL:hover .reel-hub-outer { stroke: #8c6f5e; }
 .reel-hub-tooth { fill: #9e8373; opacity: 0.65; transition: opacity 0.2s ease; }
 .player-card.playing .reel-hub-tooth { opacity: 0.9; }
 .reel-hub-hole { fill: #0d0b0b; }
