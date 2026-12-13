@@ -14,14 +14,14 @@ Zero-build offline PWA audio player for long mixes, podcasts, and local folders.
 
 | Control | Click | Hold (`280ms`) |
 | --- | --- | --- |
-| **Play / Pause** | Play / Pause | Speed (`Slower / Normal / Faster`) |
+| **Play / Pause** | Play / Pause *(Beta: soft fade)* | Speed (`Slower / Normal / Faster`) |
 | **Prev / Next** | Previous / Next track | Scrub `±5s` → `±15s` *(Beta: audio preview while paused)* |
-| **Cassette Deck *(Beta)*** | Left reel: toggle analog clock *(hold clock: 4–6s Meditation)* · Right reel: open Obsidian note | Hold left reel: toggle calendar arc · Hold right reel: set Obsidian note & heading · Hold deck: cassette ↔ minimal view |
+| **Cassette Deck *(Beta)*** | Left reel: toggle analog clock *(hold clock: 4–6s Meditation with heartbeat cues, auto-ducking & duration on finish)* · Right reel: open Obsidian note · Seek bar: dwell hover shows timestamp | Hold left reel: toggle calendar arc · Hold right reel: set Obsidian note & heading · Hold deck: cassette ↔ minimal view |
 | **Track Title** | — | Copy title |
 | **Current Time** | Toggle `%` ↔ `MM:SS` | Session QR & `#s=` link |
 | **Duration** | Toggle `1h20m` ↔ `01:20:00` | Toggle track **Loop (`↻`)** *(Beta)* |
 | **Outer Tape Arc** | Switch track *(re-click in Random+: random seek)* | Open compact playlist *(Beta)* / Toggle chime *(Stable)* |
-| **Background** | Show clock *(Beta: 10 rhythmic taps → `♥ BPM` pulse meter, ~±1–2 BPM)* | Toggle ambient white noise *(drag up/down: noise volume)* |
+| **Background** | Show clock *(Beta: 10 rhythmic taps → `♥ BPM` pulse meter, ~±1–2 BPM)* | Toggle ambient white noise *(soft fade; drag up/down: noise volume)* |
 | **About (`i`)** | Toggle `_about.md` | Open GitHub repo |
 | **Folder** | Pick folder | Save `_state.b64` |
 | **Playlist Bar** | Toggle full-height playlist *(Beta)* / playlist *(Stable)* | Hold center: toggle chime *(half-hour clock + 3/5-note fade chime + `Away` toast after 15m+)* · Hold edge: Stopwatch · Drag: Sleep Timer `15m / 30m / End` *(Beta)* |

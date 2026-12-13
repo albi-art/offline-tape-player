@@ -1600,7 +1600,7 @@
    * @param {boolean} enable
    * @param {{ persist?: boolean, silent?: boolean, fadeMs?: number }} [opts]
    */
-  function setBgNoise(enable, { persist = true, silent = false, fadeMs = 450 } = {}) {
+  function setBgNoise(enable, { persist = true, silent = false, fadeMs = 1400 } = {}) {
     bgNoiseOn = Boolean(enable);
     document.body.classList.toggle('noise-on', bgNoiseOn);
     if (persist) savePrefs();
@@ -1654,7 +1654,7 @@
           const startGain = isNew ? 0.0001 : Math.max(0.0001, bgNoiseGain.gain.value);
           bgNoiseGain.gain.cancelScheduledValues(now);
           bgNoiseGain.gain.setValueAtTime(startGain, now);
-          bgNoiseGain.gain.exponentialRampToValueAtTime(Math.max(0.0002, getBgNoiseTargetGain()), now + 0.8);
+          bgNoiseGain.gain.setTargetAtTime(Math.max(0.0002, getBgNoiseTargetGain()), now, 0.55);
         };
         if (ctx.state === 'suspended') {
           ctx.resume().then(scheduleRampIn).catch(() => {});
@@ -1669,14 +1669,14 @@
       return;
     }
 
-    const offMs = Math.max(50, Number(fadeMs) || 450);
+    const offMs = Math.max(50, Number(fadeMs) || 1400);
     if (bgNoiseGain && chimeAudioCtx) {
       try {
         const now = chimeAudioCtx.currentTime;
         const curG = Math.max(0.0001, bgNoiseGain.gain.value);
         bgNoiseGain.gain.cancelScheduledValues(now);
         bgNoiseGain.gain.setValueAtTime(curG, now);
-        bgNoiseGain.gain.exponentialRampToValueAtTime(0.0001, now + offMs / 1000);
+        bgNoiseGain.gain.setTargetAtTime(0.0001, now, (offMs / 1000) * 0.25);
       } catch {}
     }
     bgNoiseStopTimer = window.setTimeout(() => {
