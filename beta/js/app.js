@@ -60,7 +60,7 @@
 
   const el = {
     launcher: $('launcherOverlay'), openBtn: $('fullscreenOpenBtn'), sub: $('launcherSub'), launcherModeBar: $('launcherModeBar'), launcherVerBar: $('launcherVerBar'),
-    analogClock: $('analogClock'), clockFace: $('clockFace'), clockHandH: $('clockHandH'), clockHandM: $('clockHandM'), clockCalArc: $('clockCalArc'), calReadout: $('calReadout'),
+    analogClock: $('analogClock'), clockFace: $('clockFace'), clockHandH: $('clockHandH'), clockHandM: $('clockHandM'), clockBreathRing: $('clockBreathRing'), clockBreathGuide: $('clockBreathGuide'), clockCalArc: $('clockCalArc'), calReadout: $('calReadout'),
     app: $('appRoot'), playerSheet: $('playerSheet'), playerCard: $('playerCard'), tapeArcSvg: /** @type {SVGSVGElement} */ (/** @type {unknown} */ ($('tapeArcSvg'))),
     aboutBtn: $('aboutToggleBtn'), aboutSheet: $('aboutSheet'), aboutBody: $('aboutBody'),
     plSheet: $('playlistSheet'), plExpandBtn: $('playlistExpandBtn'), hideInactiveBtn: $('hideInactiveBtn'), resetSessionBtn: $('resetSessionBtn'), sheetBtn: $('sheetToggleBtn'), sheetSleepFill: $('sheetSleepFill'), chevron: $('sheetToggleChevron'),
@@ -118,6 +118,16 @@
   let minimalView = false;
   let analogClockOn = false;
   let calendarOn = false;
+  let breathOn = false;
+  let breathDucking = false;
+  let breathNoiseDucking = false;
+  let breathStartedMs = 0;
+  /** @type {number[]} */
+  let breathTimers = [];
+  let fadingToPause = false;
+  /** @type {number | undefined} */
+  let playFadeTimer;
+  const PLAY_FADE_MS = 200;
   let obsidianNote = '';
   let obsidianHeading = '';
 
@@ -236,16 +246,53 @@
     applySeekSec(resolveEffectivePos(baseT, dur, radioTs), false);
   }
 
+  function getTargetAudioVolume() {
+    if (!breathDucking) return curVolume;
+    return Math.min(curVolume, bgNoiseOn ? 0.1 : 0.2);
+  }
+
+  function cancelPlayFade() {
+    clearTimeout(playFadeTimer);
+    playFadeTimer = undefined;
+    fadingToPause = false;
+  }
+
   function togglePlay() {
     if (!el.audio.src) return;
-    if (el.audio.paused) {
+    const targetVol = getTargetAudioVolume();
+    if (el.audio.paused || fadingToPause) {
+      const wasPaused = el.audio.paused;
+      cancelPlayFade();
       if (radioOn) {
         radioPausedAtMs = 0;
         syncRadioLivePos();
       }
-      el.audio.play().catch(() => {});
+      if (wasPaused) {
+        el.audio.volume = 0;
+        const p = el.audio.play();
+        if (p && typeof p.then === 'function') {
+          p.then(() => rampAudioVolume(0, targetVol, PLAY_FADE_MS))
+            .catch(() => { el.audio.volume = targetVol; });
+        } else {
+          rampAudioVolume(0, targetVol, PLAY_FADE_MS);
+        }
+      } else {
+        rampAudioVolume(el.audio.volume, targetVol, PLAY_FADE_MS);
+      }
     } else {
-      el.audio.pause();
+      cancelPlayFade();
+      if (targetVol <= 0.01) {
+        el.audio.pause();
+        return;
+      }
+      fadingToPause = true;
+      rampAudioVolume(el.audio.volume, 0, PLAY_FADE_MS);
+      playFadeTimer = window.setTimeout(() => {
+        playFadeTimer = undefined;
+        fadingToPause = false;
+        el.audio.pause();
+        el.audio.volume = getTargetAudioVolume();
+      }, PLAY_FADE_MS + 10);
     }
   }
 
@@ -305,6 +352,8 @@
    */
   function selectTrack(index, shouldPlay, randomStart = false) {
     if (index < 0 || index >= tracks.length) return;
+    cancelPlayFade();
+    el.audio.volume = getTargetAudioVolume();
     const prevIdx = curIdx;
     if (!applyingFolder && prevIdx >= 0 && prevIdx !== index) {
       saveLastTrack(tracks[prevIdx].id, el.audio.currentTime || 0);
@@ -1283,8 +1332,120 @@
     analogClockTimer = window.setInterval(updateAnalogClock, 10000);
   }
 
+  function stopBreathHaptics() {
+    for (const id of breathTimers) clearTimeout(id);
+    breathTimers = [];
+  }
+
+  function pulseHaptic(ms = 15) {
+    try { if (typeof navigator.vibrate === 'function') navigator.vibrate(ms); } catch {}
+  }
+
+  /**
+   * @param {'in' | 'out'} phase
+   * @param {boolean} [isPre]
+   */
+  function playBreathCue(phase, isPre = false) {
+    try {
+      const ctx = getSharedAudioCtx();
+      if (!ctx) return;
+      const t0 = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      const isIn = phase === 'in';
+      const fStart = isIn ? 165 : 130;
+      const fEnd = isIn ? 78 : 62;
+      const dur = isPre ? 0.07 : (isIn ? 0.105 : 0.125);
+      const peak = isPre ? 0.8 : 1.0;
+      osc.frequency.setValueAtTime(fStart, t0);
+      osc.frequency.exponentialRampToValueAtTime(fEnd, t0 + dur);
+      gain.gain.setValueAtTime(0.0001, t0);
+      gain.gain.linearRampToValueAtTime(peak, t0 + 0.006);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(t0);
+      osc.stop(t0 + dur + 0.01);
+    } catch {}
+  }
+
+  function scheduleBreathHaptics() {
+    stopBreathHaptics();
+    if (!breathOn) return;
+    pulseHaptic(20);
+    playBreathCue('in', false);
+    breathTimers.push(window.setTimeout(() => {
+      if (breathOn) {
+        pulseHaptic(10);
+        playBreathCue('out', true);
+      }
+    }, 3000));
+    breathTimers.push(window.setTimeout(() => {
+      if (breathOn) {
+        pulseHaptic(16);
+        playBreathCue('out', false);
+      }
+    }, 4000));
+    breathTimers.push(window.setTimeout(() => {
+      if (breathOn) {
+        pulseHaptic(10);
+        playBreathCue('in', true);
+      }
+    }, 9000));
+    breathTimers.push(window.setTimeout(() => {
+      if (breathOn) scheduleBreathHaptics();
+    }, 10000));
+  }
+
+  /**
+   * @param {boolean} next
+   * @param {boolean} [announce]
+   */
+  function setClockBreath(next, announce = false) {
+    breathOn = Boolean(next);
+    const ring = el.clockBreathRing;
+    const guide = el.clockBreathGuide;
+    ring?.classList.remove('breathing');
+    guide?.classList.remove('breathing');
+    if (breathOn) {
+      try { void ring?.getBoundingClientRect(); } catch {}
+      ring?.classList.add('breathing');
+      guide?.classList.add('breathing');
+    }
+    if (breathOn) {
+      breathStartedMs = Date.now();
+      const audioCap = bgNoiseOn ? 0.1 : 0.2;
+      if (curVolume > audioCap) {
+        breathDucking = true;
+        rampAudioVolume(el.audio.volume, audioCap, 450);
+      }
+      if (bgNoiseOn && bgNoiseVol > 0.5) {
+        breathNoiseDucking = true;
+        syncBgNoiseVolume(0.22);
+      }
+      scheduleBreathHaptics();
+    } else {
+      const elapsedSec = breathStartedMs > 0 ? Math.max(1, Math.round((Date.now() - breathStartedMs) / 1000)) : 0;
+      breathStartedMs = 0;
+      stopBreathHaptics();
+      if (breathDucking) {
+        breathDucking = false;
+        if (!fadingToPause) rampAudioVolume(el.audio.volume, curVolume, 1400);
+      }
+      if (breathNoiseDucking) {
+        breathNoiseDucking = false;
+        syncBgNoiseVolume(0.45);
+      }
+      if (announce && elapsedSec > 0) showSheetPulse(formatStopwatch(elapsedSec), { visMs: 5000 });
+    }
+    if (announce) showToast(breathOn ? 'Meditation: Begin' : 'Meditation: Done');
+  }
+
   function syncAmbientClockShell() {
-    el.analogClock?.classList.toggle('visible', analogClockOn || calendarOn);
+    const visible = analogClockOn || calendarOn;
+    el.analogClock?.classList.toggle('visible', visible);
+    if (!visible && breathOn) setClockBreath(false);
   }
 
   /**
@@ -1409,15 +1570,17 @@
   }
 
   function getBgNoiseTargetGain() {
-    return Math.pow(bgNoiseVol, 1.6) * 0.9;
+    const effVol = breathNoiseDucking ? Math.min(bgNoiseVol, 0.5) : bgNoiseVol;
+    return Math.pow(effVol, 1.6) * 0.9;
   }
 
-  function syncBgNoiseVolume() {
+  /** @param {number} [tau] */
+  function syncBgNoiseVolume(tau = 0.08) {
     if (!bgNoiseOn || !bgNoiseGain || !chimeAudioCtx) return;
     try {
       const now = chimeAudioCtx.currentTime;
       bgNoiseGain.gain.cancelScheduledValues(now);
-      bgNoiseGain.gain.setTargetAtTime(getBgNoiseTargetGain(), now, 0.08);
+      bgNoiseGain.gain.setTargetAtTime(getBgNoiseTargetGain(), now, tau);
     } catch {}
   }
 
@@ -1426,6 +1589,7 @@
    * @param {boolean} [persist]
    */
   function setBgNoiseVolume(nextVol, persist = true) {
+    breathNoiseDucking = false;
     bgNoiseVol = Math.round(clamp(nextVol, 0.05, 1) * 100) / 100;
     syncBgNoiseVolume();
     if (persist) savePrefs();
@@ -2034,6 +2198,7 @@
   function setVolume(val, persist = false) {
     const num = Number.isFinite(Number(val)) ? Number(val) : 1;
     curVolume = Math.round(clamp(num, 0, 1) * 100) / 100;
+    breathDucking = false;
     cancelAudioDuck();
     const pct = Math.round(curVolume * 100);
     el.volFill.style.height = pct + '%';
@@ -2358,12 +2523,32 @@
     });
 
     let analogClockDownMs = 0;
+    let analogClockHeld = false;
+    /** @type {number | undefined} */
+    let analogClockHoldTimer;
+    const cancelClockHold = () => {
+      clearTimeout(analogClockHoldTimer);
+      analogClockHoldTimer = undefined;
+    };
     el.analogClock?.addEventListener('pointerdown', (e) => {
       if (e.pointerType === 'mouse' && e.button !== 0) return;
+      if (closestEl(e.target, '.clock-cal-hit')) return;
+      getSharedAudioCtx();
       analogClockDownMs = performance.now();
+      analogClockHeld = false;
+      cancelClockHold();
+      analogClockHoldTimer = window.setTimeout(() => {
+        analogClockHoldTimer = undefined;
+        analogClockHeld = true;
+        setClockBreath(!breathOn, true);
+      }, 400);
     });
+    el.analogClock?.addEventListener('pointerup', cancelClockHold);
+    el.analogClock?.addEventListener('pointercancel', cancelClockHold);
+    el.analogClock?.addEventListener('pointerleave', cancelClockHold);
     el.analogClock?.addEventListener('click', (e) => {
       if (closestEl(e.target, '.clock-cal-hit')) return;
+      if (analogClockHeld) { analogClockHeld = false; return; }
       handleBgTap(analogClockDownMs || performance.now());
       analogClockDownMs = 0;
     });
