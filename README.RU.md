@@ -4,6 +4,11 @@
 
 Офлайн PWA-плеер без сборки для длинных миксов, подкастов и локальных папок. Откройте [`index.html`](index.html) *(редирект на последнюю выбранную версию)*, [`stable/index.html`](stable/index.html) *(Stable)* или [`beta/index.html`](beta/index.html) *(Beta с кассетным интерфейсом)*, выберите режим и перетащите папку (`.opus`, `.ogg`, `.mp3`, `.m4a`, `.wav`, `.flac`, `.aac`).
 
+<p align="center">
+  <img src="assets/demo.gif" alt="Демо Offline Tape Player Beta" width="360"><br>
+  <sub>Beta — кассетный интерфейс</sub>
+</p>
+
 ## Режимы
 
 - **Normal** — запоминает позицию каждого трека («кассета»).

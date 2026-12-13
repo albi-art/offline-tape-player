@@ -4,6 +4,11 @@
 
 Zero-build offline PWA audio player for long mixes, podcasts, and local folders. Open [`index.html`](index.html) *(auto-routes to last selected version)*, [`stable/index.html`](stable/index.html) *(Stable)*, or [`beta/index.html`](beta/index.html) *(Beta cassette deck UI)*, pick a mode, and drop a folder (`.opus`, `.ogg`, `.mp3`, `.m4a`, `.wav`, `.flac`, `.aac`).
 
+<p align="center">
+  <img src="assets/demo.gif" alt="Offline Tape Player Beta demo" width="360"><br>
+  <sub>Beta cassette deck UI</sub>
+</p>
+
 ## Modes
 
 - **Normal** — Remembers each track's position like a cassette.
