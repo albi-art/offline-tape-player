@@ -38,7 +38,8 @@
     prefs: PREFIX + 'prefs',
     init: PREFIX + 'init',
     clockOffset: PREFIX + 'clock_offset',
-    sleepTs: PREFIX + 'sleep_ts'
+    sleepTs: PREFIX + 'sleep_ts',
+    obsidian: PREFIX + 'obsidian'
   };
   const ALLOWED_EXTS = new Set(['opus', 'ogg', 'mp3', 'm4a', 'wav', 'flac', 'aac']);
 
@@ -79,6 +80,8 @@
     pastePrompt: $('pastePrompt'), pastePromptMeta: $('pastePromptMeta'),
     pasteRadioChk: /** @type {HTMLInputElement} */ ($('pasteRadioChk')), pasteApplyBtn: $('pasteApplyBtn'), pasteCancelBtn: $('pasteCancelBtn'),
     qrPopup: $('qrPopup'), qrCloseBtn: $('qrCloseBtn'), qrCanvas: /** @type {HTMLCanvasElement} */ ($('qrCanvas')), qrLinkPreview: $('qrLinkPreview'), qrCopyBtn: $('qrCopyBtn'),
+    obsPopup: $('obsPopup'), obsCloseBtn: $('obsCloseBtn'), obsForm: $('obsForm'),
+    obsNoteInput: /** @type {HTMLInputElement} */ ($('obsNoteInput')), obsHeadingInput: /** @type {HTMLInputElement} */ ($('obsHeadingInput')), obsCancelBtn: $('obsCancelBtn'),
     toast: $('toastEl'), tooltip: $('uiTooltip')
   };
 
@@ -115,6 +118,8 @@
   let minimalView = false;
   let analogClockOn = false;
   let calendarOn = false;
+  let obsidianNote = '';
+  let obsidianHeading = '';
 
   /** @type {InitSnapshot | null} */
   let initSnapshot = null;
@@ -178,6 +183,8 @@
     const initCal = calendarOn;
     setAnalogClock(analogClockOn, false);
     setCalendarScale(initCal, false);
+    loadObsidianConfig();
+    updateReelRTip();
     bindEvents();
 
     const storedInit = storage.get(KEYS.init) || '';
@@ -1761,6 +1768,7 @@
       updatePlaylistExpandUI();
     }
     syncLayout();
+    el.obsPopup?.classList.remove('open');
     el.plSheet.classList.toggle('open', !!plOpen);
     el.aboutSheet.classList.toggle('open', !!abOpen);
     el.playerSheet.classList.toggle('covered', !!plOpen || !!abOpen);
@@ -2336,9 +2344,16 @@
       onHold: () => setCalendarScale(!calendarOn, true)
     });
 
+    bindHoldAction(el.reelR, {
+      delayMs: 400,
+      holdClass: false,
+      onClick: () => openObsidianNote(),
+      onHold: () => openObsidianModal()
+    });
+
     bindHoldAction(el.cassetteWindow, {
       delayMs: 400,
-      match: (e) => !(e.target instanceof Element && e.target.closest('#seekWrap, #nowTitle, #reelL')),
+      match: (e) => !(e.target instanceof Element && e.target.closest('#seekWrap, #nowTitle, #reelL, #reelR')),
       onHold: () => setMinimalView(!minimalView, true)
     });
 
@@ -2660,6 +2675,13 @@
     el.qrPopup?.addEventListener('click', (e) => {
       if (e.target === el.qrPopup) closeQrPopup();
     });
+    el.obsCloseBtn?.addEventListener('click', closeObsidianModal);
+    el.obsCancelBtn?.addEventListener('click', closeObsidianModal);
+    el.obsForm?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      saveObsidianConfig(el.obsNoteInput?.value || '', el.obsHeadingInput?.value || '');
+      closeObsidianModal();
+    });
     el.tapeArcSvg?.addEventListener('pointerover', (e) => {
       const hit = closestEl(e.target, '.tape-arc-hit');
       if (!hit) return;
@@ -2677,6 +2699,7 @@
     });
     const isBgTarget = (/** @type {Event} */ e) =>
       el.launcher.classList.contains('hidden') && !el.qrPopup?.classList.contains('open')
+      && !el.obsPopup?.classList.contains('open')
       && !el.pastePrompt?.classList.contains('open')
       && (e.target === document.body || e.target === document.documentElement);
 
@@ -2792,6 +2815,7 @@
 
     window.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
+        if (el.obsPopup?.classList.contains('open')) { e.preventDefault(); closeObsidianModal(); return; }
         if (el.qrPopup?.classList.contains('open')) { e.preventDefault(); closeQrPopup(); return; }
         if (el.pastePrompt?.classList.contains('open')) { e.preventDefault(); closePastePrompt(); return; }
         if (el.plSheet.classList.contains('open') || el.aboutSheet.classList.contains('open')) { e.preventDefault(); setSheets(false, false); return; }
@@ -3362,6 +3386,98 @@
 
   function closeQrPopup() {
     el.qrPopup?.classList.remove('open');
+  }
+
+  let obsArmed = false;
+  /** @type {number | undefined} */
+  let obsArmTimer;
+
+  function disarmObsidianOpen() {
+    obsArmed = false;
+    clearTimeout(obsArmTimer);
+    obsArmTimer = undefined;
+  }
+
+  /**
+   * @param {string} note
+   * @param {string} [heading]
+   */
+  function buildObsidianOpenUrl(note, heading = '') {
+    const n = String(note || '').trim();
+    if (!n) return 'obsidian://open';
+    const h = String(heading || '').trim().replace(/^#+\s*/, '');
+    return `obsidian://open?file=${encodeURIComponent(h ? `${n}#${h}` : n)}`;
+  }
+
+  function loadObsidianConfig() {
+    const raw = storage.getJson(KEYS.obsidian);
+    if (isObj(raw)) {
+      obsidianNote = typeof raw.note === 'string' ? raw.note.trim() : '';
+      obsidianHeading = typeof raw.heading === 'string' ? raw.heading.trim().replace(/^#+\s*/, '') : '';
+    } else {
+      obsidianNote = '';
+      obsidianHeading = '';
+    }
+  }
+
+  function updateReelRTip() {
+    if (!el.reelR) return;
+    if (obsidianNote) {
+      const target = obsidianHeading ? `${obsidianNote} #${obsidianHeading}` : obsidianNote;
+      setTip(el.reelR, `Click: Open "${target}" · Hold: Edit`);
+    } else {
+      setTip(el.reelR, 'Click ×2: Open Obsidian · Hold: Set Note');
+    }
+  }
+
+  /**
+   * @param {string} note
+   * @param {string} [heading]
+   */
+  function saveObsidianConfig(note, heading = '') {
+    disarmObsidianOpen();
+    obsidianNote = String(note || '').trim();
+    obsidianHeading = String(heading || '').trim().replace(/^#+\s*/, '');
+    if (obsidianNote) {
+      storage.setJson(KEYS.obsidian, { note: obsidianNote, heading: obsidianHeading });
+    } else {
+      storage.del(KEYS.obsidian);
+    }
+    updateReelRTip();
+  }
+
+  function openObsidianModal() {
+    if (!el.obsPopup) return;
+    disarmObsidianOpen();
+    setSheets(false, false);
+    if (el.obsNoteInput) el.obsNoteInput.value = obsidianNote;
+    if (el.obsHeadingInput) el.obsHeadingInput.value = obsidianHeading;
+    el.obsPopup.classList.add('open');
+    el.playerSheet?.classList.add('covered');
+    window.setTimeout(() => el.obsNoteInput?.focus(), 0);
+  }
+
+  function closeObsidianModal() {
+    el.obsPopup?.classList.remove('open');
+    if (!el.plSheet.classList.contains('open') && !el.aboutSheet.classList.contains('open')) {
+      el.playerSheet?.classList.remove('covered');
+    }
+  }
+
+  function openObsidianNote() {
+    if (!obsidianNote && !obsArmed) {
+      obsArmed = true;
+      showToast('Click again to open Obsidian · Hold to set note');
+      clearTimeout(obsArmTimer);
+      obsArmTimer = window.setTimeout(disarmObsidianOpen, 2500);
+      return '';
+    }
+    disarmObsidianOpen();
+    const url = buildObsidianOpenUrl(obsidianNote, obsidianHeading);
+    const a = document.createElement('a');
+    a.href = url;
+    if (typeof a.click === 'function') a.click();
+    return url;
   }
 
   init();

@@ -342,11 +342,11 @@ button svg { flex-shrink: 0; stroke: currentColor; fill: none; stroke-width: 2; 
 .tape-motion { stroke: rgba(212, 184, 166, 0.16); stroke-width: 1; stroke-dasharray: 3 9; fill: none; }
 .tape-playhead { fill: #c4a693; opacity: 0.85; transition: fill 0.14s ease, opacity 0.14s ease; }
 .cassette-window:hover .tape-playhead, .cassette-window.dragging .tape-playhead { fill: var(--accent-hi); opacity: 1; }
-#reelL { cursor: pointer; touch-action: manipulation; }
+#reelL, #reelR { cursor: pointer; touch-action: manipulation; }
 .reel-hit-area { fill: transparent; pointer-events: all; }
 .reel-pack { fill: #221a17; stroke: #3a2d26; stroke-width: 1; transition: stroke 0.14s ease; }
 .reel-hub-outer { fill: #151110; stroke: #5a463b; stroke-width: 1.5; transition: stroke 0.14s ease; }
-#reelL:hover .reel-hub-outer { stroke: #8c6f5e; }
+#reelL:hover .reel-hub-outer, #reelR:hover .reel-hub-outer { stroke: #8c6f5e; }
 .reel-hub-tooth { fill: #9e8373; opacity: 0.65; transition: opacity 0.2s ease; }
 .player-card.playing .reel-hub-tooth { opacity: 0.9; }
 .reel-hub-hole { fill: #0d0b0b; }
@@ -503,6 +503,18 @@ button svg { flex-shrink: 0; stroke: currentColor; fill: none; stroke-width: 2; 
   display: flex; align-items: center; justify-content: center;
 }
 .qr-canvas-wrap canvas { display: block; width: 216px; height: 216px; image-rendering: pixelated; }
+.obs-sheet { height: auto; min-height: var(--player-h); justify-content: center; }
+.obs-form { width: 100%; display: flex; flex-direction: column; gap: 9px; }
+.obs-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.obs-title { font-size: 13px; font-weight: 600; color: var(--text); }
+.obs-input {
+  width: 100%; height: 34px; padding: 0 11px; border-radius: 8px;
+  background-color: var(--surface-2); border: 1px solid #2b2320; color: var(--text);
+  font-family: inherit; font-size: 13px; outline: none; transition: border-color 0.15s ease;
+}
+.obs-input::placeholder { color: #756860; }
+.obs-input:focus { border-color: var(--accent); }
+.obs-actions { display: flex; justify-content: flex-end; gap: 6px; margin-top: 2px; }
 .qr-link-row {
   width: 100%; display: flex; align-items: stretch; gap: 6px;
 }

@@ -85,7 +85,7 @@
               </g>
             </g>
 
-            <g id="reelR">
+            <g id="reelR" data-tip="Click / Hold: Obsidian Note">
               <circle class="reel-hit-area" cx="344" cy="50" r="38"/>
               <circle id="reelPackR" class="reel-pack" cx="344" cy="50" r="14"/>
               <g id="reelHubR" transform="translate(344 50)">
@@ -173,6 +173,21 @@
     </div>
     <div class="scroll-list" id="playlistEl"></div>
     <input type="file" id="folderInput" class="hidden-input" webkitdirectory directory multiple>
+  </div>
+
+  <div class="overlay-sheet obs-sheet" id="obsPopup" role="dialog" aria-label="Obsidian Note">
+    <form class="obs-form" id="obsForm">
+      <div class="obs-header">
+        <span class="obs-title">Obsidian Note</span>
+        <button type="button" class="qr-close-btn" id="obsCloseBtn" aria-label="Close">×</button>
+      </div>
+      <input type="text" class="obs-input" id="obsNoteInput" placeholder="Note name (e.g. Inbox)" autocomplete="off" spellcheck="false">
+      <input type="text" class="obs-input" id="obsHeadingInput" placeholder="Heading (optional)" autocomplete="off" spellcheck="false">
+      <div class="obs-actions">
+        <button type="button" class="paste-act-btn" id="obsCancelBtn">Cancel</button>
+        <button type="submit" class="paste-act-btn primary" id="obsSaveBtn">Save</button>
+      </div>
+    </form>
   </div>
   <div class="paste-prompt" id="pastePrompt" role="dialog" aria-label="Apply Session Hash">
     <div class="paste-prompt-top">

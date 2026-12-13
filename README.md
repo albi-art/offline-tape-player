@@ -16,7 +16,7 @@ Zero-build offline PWA audio player for long mixes, podcasts, and local folders.
 | --- | --- | --- |
 | **Play / Pause** | Play / Pause | Speed (`Slower / Normal / Faster`) |
 | **Prev / Next** | Previous / Next track | Scrub `±5s` → `±15s` *(Beta: audio preview while paused)* |
-| **Cassette Deck *(Beta)*** | Click left reel: toggle analog clock | Hold left reel: toggle calendar arc · Hold deck: cassette ↔ minimal view |
+| **Cassette Deck *(Beta)*** | Left reel: toggle analog clock · Right reel: open Obsidian note | Hold left reel: toggle calendar arc · Hold right reel: set Obsidian note & heading · Hold deck: cassette ↔ minimal view |
 | **Track Title** | — | Copy title |
 | **Current Time** | Toggle `%` ↔ `MM:SS` | Session QR & `#s=` link |
 | **Duration** | Toggle `1h20m` ↔ `01:20:00` | Toggle track **Loop (`↻`)** *(Beta)* |
@@ -38,7 +38,7 @@ Zero-build offline PWA audio player for long mixes, podcasts, and local folders.
 ## Folder Files (Optional)
 
 - **`_state.b64` / `#s=<base64url>`** — Compact JSON `{ t, a?, ts, m? }` (`t` — track offsets keyed by 32-bit FNV-1a hashes, `a` — active track, `ts` — timestamp ms, `m` — base36 inactive bitmask). Stored as plain JSON in `localStorage.tape_init`; Base64URL is generated only for `#s=` links and `_state.b64`. Priority: `#s=` → `_state.b64` → `localStorage`. Direct folder write works in Chromium (`showDirectoryPicker`); other browsers download `_state.b64`.
-- **`_about.md`** — Collapsible `#`–`###` notes; auto-opens the heading matching the active track filename (exact, case-insensitive) with clickable `MM:SS` / `HH:MM:SS` seek timestamps:
+- **`_about.md`** — Collapsible `#`–`###` notes; auto-opens the heading matching the active track filename (exact, case-insensitive) with clickable `MM:SS` / `HH:MM:SS` seek timestamps and `obsidian://` links *(Beta)*:
 
 ```markdown
 # acoustic_chill

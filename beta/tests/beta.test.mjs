@@ -220,3 +220,34 @@ test('[beta/index.html] left reel analog clock and calendar arc toggle independe
   assert.equal(api.el.analogClock.classList.contains('visible'), false);
   assert.equal(api.el.clockCalArc.classList.contains('visible'), false);
 });
+
+test('[beta/index.html] right reel Obsidian note arms on unset first click, opens app on second click, persists config, and builds URI', () => {
+  const { api, window } = loadPlayerModule('beta/index.html');
+
+  assert.equal(api.buildObsidianOpenUrl(''), 'obsidian://open');
+  assert.equal(api.buildObsidianOpenUrl('Inbox'), 'obsidian://open?file=Inbox');
+  assert.equal(api.buildObsidianOpenUrl('Daily/2026', '## Notes'), 'obsidian://open?file=Daily%2F2026%23Notes');
+
+  // Unset: first click arms with toast, second click opens Obsidian directly
+  assert.equal(api.openObsidianNote(), '');
+  assert.equal(api.el.obsPopup.classList.contains('open'), false);
+  assert.equal(api.openObsidianNote(), 'obsidian://open');
+
+  // Hold opens inline config sheet
+  api.openObsidianModal();
+  assert.equal(api.el.obsPopup.classList.contains('open'), true);
+
+  // Save persists to tape_obsidian and opens URI on single click
+  api.saveObsidianConfig('Podcasts', '# Quotes');
+  assert.deepEqual(JSON.parse(window.localStorage.getItem('tape_obsidian')), { note: 'Podcasts', heading: 'Quotes' });
+  assert.equal(api.openObsidianNote(), 'obsidian://open?file=Podcasts%23Quotes');
+
+  // Clearing removes key
+  api.saveObsidianConfig('', '');
+  assert.equal(window.localStorage.getItem('tape_obsidian'), null);
+
+  // Markdown allows obsidian:// links
+  const mdHtml = api.renderMarkdown('[Note](obsidian://open?file=Inbox) and obsidian://open?file=Log');
+  assert.ok(mdHtml.includes('href="obsidian://open?file=Inbox"'));
+  assert.ok(mdHtml.includes('href="obsidian://open?file=Log"'));
+});

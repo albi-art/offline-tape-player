@@ -8,7 +8,7 @@
   /** @param {string} h */
   function sanitizeHref(h) {
     const url = String(h || '').trim();
-    if (/^(https?:\/\/|mailto:)/i.test(url)) return url;
+    if (/^(https?:\/\/|mailto:|obsidian:\/\/)/i.test(url)) return url;
     if (/^(\.\/|\.\.\/|\/|#|[a-zA-Z0-9._-]+(\/|$))/.test(url) && !/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(url)) return url;
     return null;
   }
@@ -24,12 +24,13 @@
 
   /** @param {string} escaped */
   function linkifyPlainText(escaped) {
-    return escaped.replace(/(https?:\/\/[^\s<]+|(?<![0-9A-Za-z:_])(?:\d{1,2}:)?\d{1,2}:\d{2}(?![0-9A-Za-z:]))/g, (tok) => {
-      if (/^https?:\/\//i.test(tok)) {
+    return escaped.replace(/((?:https?|obsidian):\/\/[^\s<]+|(?<![0-9A-Za-z:_])(?:\d{1,2}:)?\d{1,2}:\d{2}(?![0-9A-Za-z:]))/g, (tok) => {
+      if (/^(?:https?|obsidian):\/\//i.test(tok)) {
         const trail = tok.match(/([.,;:!?)\]]+)$/)?.[1] || '';
         const url = trail ? tok.slice(0, -trail.length) : tok;
         const safe = sanitizeHref(url);
-        return safe ? `<a href="${safe}" target="_blank" rel="noopener noreferrer">${url}</a>${trail}` : tok;
+        const targetAttr = /^https?:\/\//i.test(url) ? ' target="_blank" rel="noopener noreferrer"' : '';
+        return safe ? `<a href="${safe}"${targetAttr}>${url}</a>${trail}` : tok;
       }
       const sec = parseTimestampSec(tok);
       return sec !== null ? `<button type="button" class="md-ts-btn" data-sec="${sec}">${tok}</button>` : tok;

@@ -108,6 +108,7 @@ export function loadPlayerModule(relPath, { nowMs = 1_700_000_000_000, rafThrows
     ...(typeof setLoop === 'function' ? { setLoop, getLoopOn: () => loopOn } : {}),
     ...(typeof getInitTrackOffset === 'function' ? { getInitTrackOffset, saveLastTrack, setInitSnapshot: (s) => { initSnapshot = s; } } : {}),
     ...(typeof setAnalogClock === 'function' ? { setAnalogClock, updateAnalogClock, setCalendarScale, renderCalendarScale } : {}),
+    ...(typeof buildObsidianOpenUrl === 'function' ? { buildObsidianOpenUrl, saveObsidianConfig, openObsidianModal, openObsidianNote } : {}),
     ...(typeof setMinimalView === 'function' ? { setMinimalView, getMinimalView: () => minimalView } : {}),
     ...(typeof renderCassetteTape === 'function' ? { renderCassetteTape, CASSETTE } : {})
   };
