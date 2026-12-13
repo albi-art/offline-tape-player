@@ -1,4 +1,4 @@
-const CACHE_NAME = 'offline-tape-player-v6';
+const CACHE_NAME = 'offline-tape-player-v7';
 const APP_SHELL = [
   './',
   './index.html',
@@ -40,9 +40,9 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
 
-  // Network-first when online (so updates & Date headers stay fresh), cache fallback when offline
+  // Network-first with ETag revalidation when online (prevents HTML/CSS cache mismatch), cache fallback when offline
   event.respondWith(
-    fetch(req)
+    fetch(req, { cache: 'no-cache' })
       .then((res) => {
         if (res && res.ok) {
           const copy = res.clone();
