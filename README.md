@@ -27,13 +27,33 @@ Zero-build offline PWA audio player for long mixes, podcasts, and local folders.
 | **Playlist Bar** | Toggle full-height playlist *(Beta)* / playlist *(Stable)* | Hold center: toggle chime *(half-hour clock + 3/5-note fade chime + `Away` toast after 15m+)* · Hold edge: Stopwatch · Drag: Sleep Timer `15m / 30m / End` *(Beta)* |
 | **Shuffle** | Toggle shuffle | — |
 | **Mode** | Toggle **Radio** | Toggle **Random+** |
-| **Volume Rail** | Drag / scroll (`±2%`) / arrows | — |
+| **Volume Rail** | Drag / scroll (`±5%`) / arrows | — |
 
 **Playlist:** active track count toggles all *(current track stays active)* · eye hides inactive *(shown only when needed)* · trash clears session *(2-step)* · click active row to seek.
 
 ## Shortcuts
 
-`Enter` pick folder · `Space` play/pause · `←/→` seek `±5s` · `↑/↓` prev/next · `Alt/Cmd+↑/↓` volume · `Cmd/Ctrl+C` QR/link · `Cmd/Ctrl+V` apply session · `Cmd/Ctrl+X` *(×2)* clear session · `Esc` close popups/sheets.
+> Letter shortcuts work in any keyboard layout *(Beta)*.
+
+| Key | Action |
+| --- | --- |
+| `Space` | Play / Pause |
+| `←` / `→` | Seek `±5s` |
+| `↑` / `↓` | Previous / Next track |
+| `Alt/Cmd` + `↑` / `↓` | Volume `±5%` |
+| `M` | Mute / Unmute *(Beta, doesn't overwrite saved volume)* |
+| `R` / `Shift+R` | Toggle **Radio** / **Random+** *(Beta)* |
+| `S` / `L` | Toggle **Shuffle** / **Loop** *(Beta)* |
+| `N` | Toggle ambient white noise *(Beta)* |
+| `C` / `Shift+C` | Toggle analog clock / calendar arc *(Beta)* |
+| `Shift+M` | Start / End **Meditation** *(Beta)* |
+| `Shift+T` / `Shift+W` | Toggle chime / **Stopwatch** *(Beta)* |
+| `P` / `I` | Toggle **Playlist** / `_about.md` *(Beta)* |
+| `O` / `Shift+I` | Open **Obsidian** note / GitHub repo *(Beta)* |
+| `Enter` / `Shift+O` | Pick folder *(Shift+O in Beta)* |
+| `Shift+S` | Save `_state.b64` *(Beta)* |
+| `Cmd/Ctrl+C` / `V` / `X` *(×2)* | Share QR & `#s=` link / Apply session / Clear session |
+| `Esc` | Close popups & sheets |
 
 ## Folder Files (Optional)
 

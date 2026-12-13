@@ -105,7 +105,7 @@
   /** @type {string | null} */
   let activeTrackId = null;
   let activeTrackOffset = 0;
-  let curSpeed = 1, curVolume = 1;
+  let curSpeed = 1, curVolume = 1, preMuteVol = 1, isMuted = false;
   let mode = MODE_NORMAL;
   let shuffleOn = false;
   let radioOn = false;
@@ -992,7 +992,7 @@
   }
 
   function savePrefs() {
-    storage.setJson(KEYS.prefs, { vol: curVolume, mode, shuffle: !!shuffleOn, loop: !!loopOn, chime: !!chimeOn, noise: !!bgNoiseOn, noiseVol: bgNoiseVol, beta: !!betaOn, minimal: !!minimalView, clock: !!analogClockOn, cal: !!calendarOn });
+    storage.setJson(KEYS.prefs, { vol: isMuted ? preMuteVol : curVolume, mode, shuffle: !!shuffleOn, loop: !!loopOn, chime: !!chimeOn, noise: !!bgNoiseOn, noiseVol: bgNoiseVol, beta: !!betaOn, minimal: !!minimalView, clock: !!analogClockOn, cal: !!calendarOn });
   }
 
   function loadPrefs() {
@@ -2448,6 +2448,7 @@
   function setVolume(val, persist = false) {
     const num = Number.isFinite(Number(val)) ? Number(val) : 1;
     curVolume = Math.round(clamp(num, 0, 1) * 100) / 100;
+    isMuted = false;
     breathDucking = false;
     clockTimerDucking = false;
     cancelAudioDuck();
@@ -2939,35 +2940,71 @@
     });
     bindKeyClick(el.durTime);
 
+    const toggleRadioMode = async () => {
+      if (mode === MODE_RADIO) {
+        const tr = curIdx >= 0 ? tracks[curIdx] : null;
+        const dur = getTrackDuration(curIdx);
+        setMode(MODE_NORMAL);
+        if (tr && el.audio.src) {
+          const baseT = progressCache[tr.id]?.t ?? activeTrackOffset ?? 0;
+          applySeekSec(clampPlaybackPos(baseT, dur, false), false);
+        }
+        showToast('Radio mode off');
+      } else {
+        await activateRadioMode();
+        showToast('Radio mode on');
+      }
+    };
+    const toggleRandomPlusMode = () => {
+      if (mode === MODE_RANDOM_PLUS) {
+        setMode(MODE_NORMAL);
+        showToast('Random+ off');
+      } else {
+        setMode(MODE_RANDOM_PLUS);
+        if (tracks.length > 0) pickRandomTrackAndPos(!el.audio.paused || !el.audio.src);
+        showToast('Random+ on');
+      }
+    };
+    const toggleChimeMode = () => {
+      chimeOn = !chimeOn;
+      savePrefs();
+      updateSleepBarUI();
+      if (chimeOn) { showToast('Chime: ON'); triggerHalfHourChime(true); }
+      else { clearSheetChime(); cancelAudioDuck(); showToast('Chime: OFF'); }
+    };
+    const toggleFullPlaylist = () => {
+      const closingExpanded = el.plSheet.classList.contains('open') && plExpanded;
+      if (closingExpanded) {
+        setSheets(false, false);
+      } else {
+        plExpanded = true;
+        updatePlaylistExpandUI();
+        setSheets(true, false);
+      }
+    };
+    const toggleMute = () => {
+      if (curVolume > 0) {
+        preMuteVol = curVolume;
+        setVolume(0, false);
+        isMuted = true;
+        showToast('Muted');
+      } else {
+        const nextVol = preMuteVol > 0 ? preMuteVol : 1;
+        setVolume(nextVol, false);
+        showToast(`Volume: ${Math.round(nextVol * 100)}%`);
+      }
+    };
+
     bindHoldAction(el.modeBtn, {
       onClick: async () => {
-        if (mode === MODE_RADIO) {
-          const tr = curIdx >= 0 ? tracks[curIdx] : null;
-          const dur = getTrackDuration(curIdx);
-          setMode(MODE_NORMAL);
-          if (tr && el.audio.src) {
-            const baseT = progressCache[tr.id]?.t ?? activeTrackOffset ?? 0;
-            applySeekSec(clampPlaybackPos(baseT, dur, false), false);
-          }
-          showToast('Radio mode off');
-        } else if (mode === MODE_RANDOM_PLUS) {
-          setMode(MODE_NORMAL);
-          showToast('Random+ off');
-        } else {
-          await activateRadioMode();
-          showToast('Radio mode on');
-        }
-      },
-      onHold: () => {
         if (mode === MODE_RANDOM_PLUS) {
           setMode(MODE_NORMAL);
           showToast('Random+ off');
         } else {
-          setMode(MODE_RANDOM_PLUS);
-          if (tracks.length > 0) pickRandomTrackAndPos(!el.audio.paused || !el.audio.src);
-          showToast('Random+ on');
+          await toggleRadioMode();
         }
-      }
+      },
+      onHold: toggleRandomPlusMode
     });
 
     el.shuffleBtn.onclick = () => {
@@ -3362,16 +3399,56 @@
         }
       }
       if ((e.altKey || e.metaKey) && !e.ctrlKey && !e.shiftKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
-        e.preventDefault(); setVolume(curVolume + (e.key === 'ArrowUp' ? 0.02 : -0.02), true); return;
+        e.preventDefault(); setVolume(curVolume + (e.key === 'ArrowUp' ? 0.05 : -0.05), true); return;
       }
       if (!el.launcher.classList.contains('hidden')) {
         if (e.key === 'Enter' && document.activeElement !== el.openBtn) { e.preventDefault(); el.openBtn.click(); }
         return;
       }
       const ae = document.activeElement;
+      if (isEditableEl(ae) || el.obsPopup?.classList.contains('open')) return;
+
+      if (!e.metaKey && !e.ctrlKey && !e.altKey) {
+        const sh = e.shiftKey;
+        if (e.code === 'KeyR') { e.preventDefault(); if (sh) toggleRandomPlusMode(); else toggleRadioMode(); return; }
+        if (e.code === 'KeyS') { e.preventDefault(); if (sh) saveFreshStateSnapshot(); else setShuffle(!shuffleOn); return; }
+        if (e.code === 'KeyO') { e.preventDefault(); if (sh) openFolder(); else openObsidianNote(); return; }
+        if (e.code === 'KeyC') {
+          e.preventDefault();
+          if (sh) {
+            if (!analogClockOn) showToast('Turn on Clock first');
+            else setCalendarScale(!calendarOn, true);
+          } else {
+            setAnalogClock(!analogClockOn, true);
+          }
+          return;
+        }
+        if (e.code === 'KeyT' && sh) { e.preventDefault(); toggleChimeMode(); return; }
+        if (e.code === 'KeyW' && sh) { e.preventDefault(); toggleStopwatch(); return; }
+        if (e.code === 'KeyM') {
+          e.preventDefault();
+          if (sh) {
+            if (!analogClockOn) setAnalogClock(true, true);
+            setClockBreath(!breathOn, true);
+          } else {
+            toggleMute();
+          }
+          return;
+        }
+        if (e.code === 'KeyI') {
+          e.preventDefault();
+          if (sh) window.open('https://github.com/albi-art/offline-tape-player', '_blank', 'noopener,noreferrer');
+          else setSheets(false, !el.aboutSheet.classList.contains('open'));
+          return;
+        }
+        if (e.code === 'KeyL' && !sh) { e.preventDefault(); setLoop(!loopOn); return; }
+        if (e.code === 'KeyP' && !sh) { e.preventDefault(); toggleFullPlaylist(); return; }
+        if (e.code === 'KeyN' && !sh) { e.preventDefault(); setBgNoise(!bgNoiseOn); return; }
+      }
+
       const tag = ae?.tagName?.toLowerCase();
       const role = ae?.getAttribute?.('role');
-      if (tag === 'button' || role === 'button' || role === 'slider' || isEditableEl(ae)) return;
+      if (tag === 'button' || role === 'button' || role === 'slider') return;
 
       if (e.code === 'Space' || e.key === ' ') { e.preventDefault(); togglePlay(); }
       else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
@@ -3481,7 +3558,7 @@
     };
     volTarget.onpointermove = (e) => { if (drag) setFromY(e); };
     volTarget.onpointerup = volTarget.onpointercancel = endDrag;
-    bindWheelSteps(volTarget, (steps) => setVolume(curVolume - steps * 0.02, true));
+    bindWheelSteps(volTarget, (steps) => setVolume(curVolume - steps * 0.05, true));
     el.volStrip.onkeydown = (e) => {
       const delta = { ArrowUp: 0.05, ArrowRight: 0.05, ArrowDown: -0.05, ArrowLeft: -0.05 }[e.key];
       if (delta !== undefined) { e.preventDefault(); setVolume(curVolume + delta, true); }
