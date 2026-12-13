@@ -4,10 +4,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { ROOT, readRepoFile, checkHtmlAssets, registerCorePlayerTests } from './harness.mjs';
 
-test('index.html, sw.js, vendor/qrcode.min.js, and manifest.webmanifest integrity', () => {
+test('index.html, stable/index.html, sw.js, assets/vendor/qrcode.min.js, and manifest.webmanifest integrity', () => {
   checkHtmlAssets('index.html');
+  checkHtmlAssets('stable/index.html');
 
-  for (const jsRel of ['sw.js', 'vendor/qrcode.min.js']) {
+  for (const jsRel of ['sw.js', 'assets/vendor/qrcode.min.js']) {
     assert.doesNotThrow(() => new Function(readRepoFile(jsRel)), `Syntax error in ${jsRel}`);
   }
 
@@ -29,4 +30,4 @@ test('index.html, sw.js, vendor/qrcode.min.js, and manifest.webmanifest integrit
   }
 });
 
-registerCorePlayerTests(test, 'index.html');
+registerCorePlayerTests(test, 'stable/index.html');

@@ -2274,7 +2274,7 @@
       if (wantBeta) return;
       betaOn = false;
       savePrefs();
-      const target = location.protocol === 'file:' ? '../index.html' : '../';
+      const target = location.protocol === 'file:' ? '../stable/index.html' : '../stable/';
       location.replace(target + location.search + location.hash);
     });
     el.folderIn.onchange = () => {
@@ -2630,7 +2630,7 @@
       const sec = Math.round((Date.now() - awaySinceMs) / 1000);
       awaySinceMs = 0;
       if (chimeOn && sec >= 900 && el.launcher.classList.contains('hidden')) {
-        showToast(`Away · ${formatCompactDuration(sec)}`);
+        showToast(`Away · ${formatCompactDuration(sec)}`, 10000);
       }
     };
     window.addEventListener('blur', markAway);
@@ -3243,13 +3243,16 @@
   // Tooltips, Toasts & QR Renderer
   // =========================================================================
 
-  /** @param {string} msg */
-  function showToast(msg) {
+  /**
+   * @param {string} msg
+   * @param {number} [durationMs]
+   */
+  function showToast(msg, durationMs = 1500) {
     if (!el.toast) return;
     el.toast.textContent = msg;
     el.toast.classList.add('show');
     clearTimeout(toastTimer);
-    toastTimer = window.setTimeout(() => el.toast.classList.remove('show'), 1500);
+    toastTimer = window.setTimeout(() => el.toast.classList.remove('show'), durationMs);
   }
 
   /** @type {HTMLElement | null} */

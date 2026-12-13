@@ -1,7 +1,9 @@
-const CACHE_NAME = 'offline-tape-player-v5';
+const CACHE_NAME = 'offline-tape-player-v6';
 const APP_SHELL = [
   './',
   './index.html',
+  './stable/',
+  './stable/index.html',
   './beta/',
   './beta/index.html',
   './beta/css/style.css',
@@ -9,11 +11,11 @@ const APP_SHELL = [
   './beta/js/markdown.js',
   './beta/js/cassette.js',
   './beta/js/app.js',
-  './vendor/qrcode.min.js',
+  './assets/vendor/qrcode.min.js',
   './manifest.webmanifest',
-  './icons/icon.svg',
-  './icons/icon-192.png',
-  './icons/icon-512.png'
+  './assets/icons/icon.svg',
+  './assets/icons/icon-192.png',
+  './assets/icons/icon-512.png'
 ];
 
 self.addEventListener('install', (event) => {

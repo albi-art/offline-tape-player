@@ -7,7 +7,7 @@ test('[beta/index.html] assets and syntax integrity', () => {
   checkHtmlAssets('beta/index.html');
 });
 
-test('index.html early redirect routes to beta/ only when tape_prefs.beta === true and preserves query + hash', () => {
+test('index.html root router directs to beta/ or stable/ based on tape_prefs.beta and preserves query + hash', () => {
   const html = readRepoFile('index.html');
   const [redirectScript] = extractInlineScripts(html);
 
@@ -31,15 +31,15 @@ test('index.html early redirect routes to beta/ only when tape_prefs.beta === tr
   );
   assert.equal(
     runRedirect({ protocol: 'https:', hash: '#s=abc', prefs: JSON.stringify({ beta: false }) }),
-    null
+    './stable/#s=abc'
   );
   assert.equal(
-    runRedirect({ protocol: 'https:', prefs: null }),
-    null
+    runRedirect({ protocol: 'file:', hash: '#s=abc', prefs: null }),
+    './stable/index.html#s=abc'
   );
   assert.equal(
     runRedirect({ protocol: 'https:', prefs: '{corrupt json' }),
-    null
+    './stable/'
   );
 });
 

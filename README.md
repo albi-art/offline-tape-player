@@ -2,7 +2,7 @@
 
 > [Русский](README.RU.md)
 
-Zero-build offline PWA audio player for long mixes, podcasts, and local folders. Open [`index.html`](index.html) *(Stable)* or [`beta/index.html`](beta/index.html) *(Beta cassette deck UI — switchable on the start screen)*, pick a mode, and drop a folder (`.opus`, `.ogg`, `.mp3`, `.m4a`, `.wav`, `.flac`, `.aac`).
+Zero-build offline PWA audio player for long mixes, podcasts, and local folders. Open [`index.html`](index.html) *(auto-routes to last selected version)*, [`stable/index.html`](stable/index.html) *(Stable)*, or [`beta/index.html`](beta/index.html) *(Beta cassette deck UI)*, pick a mode, and drop a folder (`.opus`, `.ogg`, `.mp3`, `.m4a`, `.wav`, `.flac`, `.aac`).
 
 ## Modes
 
