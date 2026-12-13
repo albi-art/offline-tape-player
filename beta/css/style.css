@@ -190,9 +190,15 @@ body.drop-active .player-card, body.drop-active .overlay-sheet { box-shadow: 0 0
 }
 .cal-readout.show { opacity: 0.85; }
 
-@media (max-height: 460px) {
+@media (max-height: 480px) {
   .ambient-widgets { display: none; }
 }
+.cassette-window.clock-in-deck .track-title { opacity: 0; pointer-events: none; }
+.analog-clock.compact {
+  position: absolute; left: 50%; top: 43%; transform: translate(-50%, -50%); z-index: 3;
+  height: clamp(58px, 66%, 76px); width: auto; aspect-ratio: 1 / 1;
+}
+.analog-clock.compact:active { transform: translate(-50%, -50%) scale(0.96); }
 
 .app {
   --toggle-h: 40px; --gap: 12px; --player-h: 186px;

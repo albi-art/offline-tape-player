@@ -60,7 +60,7 @@
 
   const el = {
     launcher: $('launcherOverlay'), openBtn: $('fullscreenOpenBtn'), sub: $('launcherSub'), launcherModeBar: $('launcherModeBar'), launcherVerBar: $('launcherVerBar'),
-    analogClock: $('analogClock'), clockFace: $('clockFace'), clockHandH: $('clockHandH'), clockHandM: $('clockHandM'), clockHandHOffset: $('clockHandHOffset'), clockHandMOffset: $('clockHandMOffset'), clockBreathRing: $('clockBreathRing'), clockBreathGuide: $('clockBreathGuide'), clockTimerDot: $('clockTimerDot'), clockCrown: $('clockCrown'), clockCalArc: $('clockCalArc'), calReadout: $('calReadout'),
+    analogClock: $('analogClock'), ambientWidgets: $('ambientWidgets'), clockFace: $('clockFace'), clockHandH: $('clockHandH'), clockHandM: $('clockHandM'), clockHandHOffset: $('clockHandHOffset'), clockHandMOffset: $('clockHandMOffset'), clockBreathRing: $('clockBreathRing'), clockBreathGuide: $('clockBreathGuide'), clockTimerDot: $('clockTimerDot'), clockCrown: $('clockCrown'), clockCalArc: $('clockCalArc'), calReadout: $('calReadout'),
     app: $('appRoot'), playerSheet: $('playerSheet'), playerCard: $('playerCard'), tapeArcSvg: /** @type {SVGSVGElement} */ (/** @type {unknown} */ ($('tapeArcSvg'))),
     aboutBtn: $('aboutToggleBtn'), aboutSheet: $('aboutSheet'), aboutBody: $('aboutBody'),
     plSheet: $('playlistSheet'), plExpandBtn: $('playlistExpandBtn'), hideInactiveBtn: $('hideInactiveBtn'), resetSessionBtn: $('resetSessionBtn'), sheetBtn: $('sheetToggleBtn'), sheetSleepFill: $('sheetSleepFill'), chevron: $('sheetToggleChevron'),
@@ -1672,11 +1672,26 @@
     }, 500);
   }
 
+  function syncCompactClockSlot() {
+    if (!el.analogClock || !el.cassetteWindow || !el.ambientWidgets) return;
+    const compact = Boolean(analogClockOn && !minimalView && window.innerHeight <= 480);
+    el.analogClock.classList.toggle('compact', compact);
+    el.cassetteWindow.classList.toggle('clock-in-deck', compact);
+    if (compact) {
+      if (el.analogClock.parentNode !== el.cassetteWindow && typeof el.cassetteWindow.appendChild === 'function') {
+        el.cassetteWindow.appendChild(el.analogClock);
+      }
+    } else if (el.analogClock.parentNode !== el.ambientWidgets && typeof el.ambientWidgets.insertBefore === 'function') {
+      el.ambientWidgets.insertBefore(el.analogClock, el.calReadout || null);
+    }
+  }
+
   function syncAmbientClockShell() {
     const visible = analogClockOn || calendarOn;
     el.analogClock?.classList.toggle('visible', visible);
     if (!analogClockOn) hideClockCrown();
     if (!visible && breathOn) setClockBreath(false);
+    syncCompactClockSlot();
   }
 
   /**
@@ -2191,6 +2206,7 @@
     el.cassetteWindow?.classList.toggle('minimal', minimalView);
     el.playerCard?.classList.toggle('minimal', minimalView);
     setTip(el.cassetteWindow, minimalView ? 'Hold: Cassette View' : 'Hold: Minimal View');
+    syncCompactClockSlot();
     if (minimalView) {
       stopReelLoop();
     } else {
@@ -2756,7 +2772,7 @@
 
     bindHoldAction(el.cassetteWindow, {
       delayMs: 400,
-      match: (e) => !(e.target instanceof Element && e.target.closest('#seekWrap, #nowTitle, #reelL, #reelR')),
+      match: (e) => !(e.target instanceof Element && e.target.closest('#seekWrap, #nowTitle, #reelL, #reelR, #analogClock')),
       onHold: () => setMinimalView(!minimalView, true)
     });
 
@@ -3322,7 +3338,7 @@
     document.addEventListener('touchmove', (e) => {
       if (bgDragId !== -1) e.preventDefault();
     }, { passive: false });
-    window.addEventListener('resize', syncLayout);
+    window.addEventListener('resize', () => { syncLayout(); syncCompactClockSlot(); });
 
     window.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
