@@ -1,0 +1,606 @@
+// @ts-check
+(() => {
+  'use strict';
+
+  const ns = /** @type {any} */ (window).TapeBeta || (/** @type {any} */ (window).TapeBeta = {});
+  const {
+    closestEl, isEditableEl, clamp, clampPlaybackPos,
+    formatTime, formatCompactDuration, copyTextToClipboard
+  } = ns.utils;
+  const { parseRawStateBase64 } = ns.session;
+  const { bindHoldAction } = ns.ui;
+  const { bindHotkeys } = ns.hotkeys;
+
+  /**
+   * Bind all DOM, audio, drag-and-drop, visibility, background-noise, and hotkey events.
+   * @param {any} ctx
+   */
+  function bindEvents(ctx) {
+    const { el, ICONS, MODES, state: s, ui } = ctx;
+    const { MODE_NORMAL, MODE_RANDOM_PLUS, MODE_RADIO } = MODES;
+    const { showToast, bindTooltips, renderQrPopup, closeQrPopup, getCurrentQrLink } = ui;
+
+    bindTooltips();
+    ctx.gestures.bindVolumeControl();
+    ctx.gestures.bindPlaySpeedMenu();
+    ctx.gestures.bindSheetSleepBar();
+    ctx.gestures.bindStepSeek(el.prevBtn, -1, ICONS.prev, ICONS.rew);
+    ctx.gestures.bindStepSeek(el.nextBtn, 1, ICONS.next, ICONS.ffwd);
+
+    el.plExpandBtn.onclick = () => { if (!s.plExpanded) ctx.setSheets(false, false); };
+    el.hideInactiveBtn.onclick = () => {
+      s.hideInactive = !s.hideInactive;
+      ctx.playlist.updateHideInactiveUI();
+      s.tracks.forEach((/** @type {any} */ _, /** @type {number} */ i) => ctx.playlist.updatePlaylistItem(i));
+    };
+    el.resetSessionBtn?.addEventListener('click', () => ctx.library.triggerSessionReset(false));
+    bindHoldAction(el.aboutBtn, {
+      onClick: () => ctx.setSheets(false, !el.aboutSheet.classList.contains('open')),
+      onHold: () => { window.open('https://github.com/albi-art/offline-tape-player', '_blank', 'noopener,noreferrer'); }
+    });
+    el.openBtn.onclick = () => ctx.library.openFolder();
+
+    const saveFreshStateSnapshot = async () => {
+      ctx.library.persistCurrentProgress();
+      const freshB64 = ctx.library.buildRawStateBase64(ctx.library.getSyncedNowMs());
+      const freshSnap = parseRawStateBase64(freshB64);
+      if (!freshSnap) { showToast('Failed to build state'); return; }
+      ctx.library.setTapeInit(freshSnap.b64, freshSnap, { autoRadio: s.radioOn });
+      const savedDirectly = await ctx.library.writeStateB64File(freshSnap.b64);
+      showToast(savedDirectly ? '_state.b64 saved' : '_state.b64 downloaded');
+    };
+    bindHoldAction(el.pickBtn, { onClick: () => ctx.library.openFolder(), onHold: saveFreshStateSnapshot });
+    el.launcherModeBar?.addEventListener('click', (/** @type {MouseEvent} */ e) => {
+      const btn = closestEl(e.target, '.launcher-mode-btn');
+      if (!btn) return;
+      const nextMode = Number(btn.getAttribute('data-mode'));
+      ctx.modes.setMode(nextMode);
+      if (nextMode === MODE_RADIO) ctx.modes.syncToRadioSnapshotTrack();
+    });
+    el.launcherVerBar?.addEventListener('click', (/** @type {MouseEvent} */ e) => {
+      const btn = closestEl(e.target, '.launcher-mode-btn');
+      if (!btn) return;
+      const wantBeta = btn.getAttribute('data-ver') === 'beta';
+      if (wantBeta) return;
+      s.betaOn = false;
+      ctx.library.savePrefs();
+      const target = location.protocol === 'file:' ? '../stable/index.html' : '../stable/';
+      location.replace(target + location.search + location.hash);
+    });
+    el.folderIn.onchange = () => {
+      s.pickingFolder = false;
+      if (el.folderIn.files?.length) ctx.library.applyFiles(el.folderIn.files, { dirHandle: null });
+      else el.sub.textContent = '!';
+    };
+    window.addEventListener('focus', () => {
+      if (s.pickingFolder) setTimeout(() => { if (!el.folderIn.files?.length) s.pickingFolder = false; }, 300);
+    });
+
+    /** @param {HTMLElement} node */
+    const bindKeyClick = (node) => {
+      node.onkeydown = (e) => {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); node.click(); }
+      };
+    };
+
+    const buildSessionLink = () => `${location.href.split('#')[0]}#s=${ctx.library.buildRawStateBase64(ctx.library.getSyncedNowMs())}`;
+    const openSessionQrPopup = () => renderQrPopup(buildSessionLink());
+
+    /** @type {number | undefined} */
+    let curCopyTimer;
+    const copyQrLink = async () => {
+      const ok = await copyTextToClipboard(getCurrentQrLink() || buildSessionLink());
+      const msg = ok ? 'Link copied' : 'Failed to copy';
+      showToast(msg);
+      if (!el.launcher.classList.contains('hidden')) el.sub.textContent = msg;
+      if (ok) {
+        el.curTime.classList.add('copied');
+        clearTimeout(curCopyTimer);
+        curCopyTimer = window.setTimeout(() => el.curTime.classList.remove('copied'), 700);
+      }
+    };
+
+    el.curTime.onpointerenter = () => { s.curTimeHovering = true; ctx.player.renderCurTime(); };
+    el.curTime.onpointerleave = () => { s.curTimeHovering = false; ctx.player.renderCurTime(); };
+    bindHoldAction(el.curTime, {
+      holdClass: false,
+      onClick: () => { s.curTimePinned = !s.curTimePinned; ctx.player.renderCurTime(); },
+      onHold: openSessionQrPopup
+    });
+    bindKeyClick(el.curTime);
+
+    /** @type {number | undefined} */
+    let titleCopyTimer;
+    bindHoldAction(el.title, {
+      holdClass: false,
+      canHold: () => s.curIdx >= 0 && Boolean(s.tracks[s.curIdx]),
+      onHold: async () => {
+        const txt = el.title.textContent || '';
+        if (!txt) return;
+        const ok = await copyTextToClipboard(txt);
+        showToast(ok ? 'Title copied' : 'Failed to copy');
+        if (ok) {
+          el.title.classList.add('copied');
+          clearTimeout(titleCopyTimer);
+          titleCopyTimer = window.setTimeout(() => el.title.classList.remove('copied'), 700);
+        }
+      }
+    });
+
+    ctx.clock.bindEvents();
+    ctx.obsidian.bindEvents();
+
+    bindHoldAction(el.cassetteWindow, {
+      delayMs: 400,
+      match: (/** @type {Event} */ e) => !(e.target instanceof Element && e.target.closest('#seekWrap, #nowTitle, #reelL, #reelR, #analogClock')),
+      onHold: () => ctx.player.setMinimalView(!s.minimalView, true)
+    });
+
+    el.durTime.onpointerenter = () => { s.durHovering = true; ctx.player.renderDuration(); };
+    el.durTime.onpointerleave = () => { s.durHovering = false; ctx.player.renderDuration(); };
+    bindHoldAction(el.durTime, {
+      holdClass: false,
+      onClick: () => { s.durPinned = !s.durPinned; ctx.player.renderDuration(); },
+      onHold: () => ctx.modes.setLoop(!s.loopOn)
+    });
+    bindKeyClick(el.durTime);
+
+    const toggleRadioMode = async () => {
+      if (s.mode === MODE_RADIO) {
+        const tr = s.curIdx >= 0 ? s.tracks[s.curIdx] : null;
+        const dur = ctx.player.getTrackDuration(s.curIdx);
+        ctx.modes.setMode(MODE_NORMAL);
+        if (tr && el.audio.src) {
+          const baseT = s.progressCache[tr.id]?.t ?? s.activeTrackOffset ?? 0;
+          ctx.player.applySeekSec(clampPlaybackPos(baseT, dur, false), false);
+        }
+        showToast('Radio mode off');
+      } else {
+        await ctx.modes.activateRadioMode();
+        showToast('Radio mode on');
+      }
+    };
+    const toggleRandomPlusMode = () => {
+      if (s.mode === MODE_RANDOM_PLUS) {
+        ctx.modes.setMode(MODE_NORMAL);
+        showToast('Random+ off');
+      } else {
+        ctx.modes.setMode(MODE_RANDOM_PLUS);
+        if (s.tracks.length > 0) ctx.player.pickRandomTrackAndPos(!el.audio.paused || !el.audio.src);
+        showToast('Random+ on');
+      }
+    };
+    const toggleChimeMode = () => {
+      s.chimeOn = !s.chimeOn;
+      ctx.library.savePrefs();
+      ctx.timers.updateSleepBarUI();
+      if (s.chimeOn) { showToast('Chime: ON'); ctx.sound.triggerHalfHourChime(true); }
+      else { ctx.sound.clearSheetChime(); ctx.sound.cancelAudioDuck(); showToast('Chime: OFF'); }
+    };
+    const toggleFullPlaylist = () => {
+      const closingExpanded = el.plSheet.classList.contains('open') && s.plExpanded;
+      if (closingExpanded) {
+        ctx.setSheets(false, false);
+      } else {
+        s.plExpanded = true;
+        ctx.playlist.updatePlaylistExpandUI();
+        ctx.setSheets(true, false);
+      }
+    };
+    const toggleMute = () => {
+      if (s.curVolume > 0) {
+        s.preMuteVol = s.curVolume;
+        ctx.player.setVolume(0, false);
+        s.isMuted = true;
+        showToast('Muted');
+      } else {
+        const nextVol = s.preMuteVol > 0 ? s.preMuteVol : 1;
+        ctx.player.setVolume(nextVol, false);
+        showToast(`Volume: ${Math.round(nextVol * 100)}%`);
+      }
+    };
+
+    bindHoldAction(el.modeBtn, {
+      onClick: async () => {
+        if (s.mode === MODE_RANDOM_PLUS) {
+          ctx.modes.setMode(MODE_NORMAL);
+          showToast('Random+ off');
+        } else {
+          await toggleRadioMode();
+        }
+      },
+      onHold: toggleRandomPlusMode
+    });
+
+    el.shuffleBtn.onclick = () => {
+      ctx.modes.setShuffle(!s.shuffleOn);
+    };
+
+    el.countBtn.onclick = () => {
+      if (s.tracks.length) ctx.playlist.setTrackActiveState(s.tracks.map((/** @type {any} */ _, /** @type {number} */ i) => i), !ctx.playlist.areAllActive());
+    };
+    el.plEl.onclick = (/** @type {MouseEvent} */ e) => {
+      const row = closestEl(e.target, '.track-item');
+      if (!row) return;
+      const idx = Number(row.getAttribute('data-idx'));
+      if (closestEl(e.target, '.active-dot-btn')) { ctx.playlist.setTrackActiveState([idx], !ctx.playlist.isTrackActive(s.tracks[idx])); return; }
+      if (idx === s.curIdx) {
+        const dur = ctx.player.getTrackDuration(s.curIdx), rect = row.getBoundingClientRect();
+        if (dur > 0 && rect.width > 0) ctx.player.applySeekSec(clamp((e.clientX - rect.left) / rect.width, 0, 1) * dur, true);
+      } else {
+        ctx.player.selectTrack(idx, true, s.mode === MODE_RANDOM_PLUS);
+      }
+    };
+
+    el.aboutBody.onclick = (/** @type {MouseEvent} */ e) => {
+      const ts = closestEl(e.target, '.md-ts-btn');
+      if (ts) {
+        const sec = Number(ts.getAttribute('data-sec'));
+        if (Number.isFinite(sec) && sec >= 0) {
+          if (s.curIdx >= 0 && el.audio.src) { ctx.player.applySeekSec(sec, true); ctx.setSheets(false, false); }
+          else ctx.player.renderCurTime(sec, 0);
+        }
+        return;
+      }
+      if (closestEl(e.target, 'a')) return;
+      const h = closestEl(e.target, '.about-heading');
+      if (h) ctx.toggleAboutHeading(h);
+    };
+    el.aboutBody.onkeydown = (/** @type {KeyboardEvent} */ e) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      const h = closestEl(e.target, '.about-heading');
+      if (h) { e.preventDefault(); ctx.toggleAboutHeading(h); }
+    };
+
+    if ('mediaSession' in navigator) {
+      /** @type {[MediaSessionAction, MediaSessionActionHandler][]} */
+      const handlers = [
+        ['play', () => el.audio.play().catch(() => {})],
+        ['pause', () => el.audio.pause()],
+        ['previoustrack', () => ctx.player.stepTrack(-1, true)],
+        ['nexttrack', () => ctx.player.stepTrack(1, true)],
+        ['seekbackward', (d) => ctx.player.applySeekSec((el.audio.currentTime || 0) - (d?.seekOffset || 15), true)],
+        ['seekforward', (d) => ctx.player.applySeekSec((el.audio.currentTime || 0) + (d?.seekOffset || 15), true)],
+        ['seekto', (d) => { if (d?.seekTime !== undefined && Number.isFinite(d.seekTime)) ctx.player.applySeekSec(d.seekTime, true); }]
+      ];
+      for (const [k, fn] of handlers) {
+        try { navigator.mediaSession.setActionHandler(k, fn); } catch {}
+      }
+    }
+
+    el.audio.onplay = () => {
+      if (s.radioOn && s.radioPausedAtMs > 0) {
+        s.radioPausedAtMs = 0;
+        ctx.modes.syncRadioLivePos();
+      }
+      ctx.player.updatePlayUI();
+      ctx.library.persistCurrentProgress();
+      if ('mediaSession' in navigator) { navigator.mediaSession.playbackState = 'playing'; ctx.player.syncMediaPosition(); }
+    };
+    el.audio.onpause = () => {
+      if (s.radioOn && !s.applyingFolder && !el.audio.ended) s.radioPausedAtMs = Date.now();
+      ctx.player.updatePlayUI();
+      ctx.library.persistCurrentProgress();
+      if (s.curIdx >= 0) ctx.playlist.updatePlaylistItem(s.curIdx);
+      if ('mediaSession' in navigator) { navigator.mediaSession.playbackState = 'paused'; ctx.player.syncMediaPosition(); }
+    };
+    el.audio.ontimeupdate = () => {
+      if (!s.seeking && el.audio.duration > 0) {
+        const ct = el.audio.currentTime || 0;
+        ctx.player.updateSeekUI((ct / el.audio.duration) * 1000);
+        ctx.player.renderCurTime(ct, el.audio.duration);
+      }
+    };
+    el.audio.onended = () => {
+      if (s.sleepEndOfTrack) {
+        const ended = s.curIdx;
+        if (ended >= 0) { ctx.library.saveLastTrack(s.tracks[ended].id, 0); ctx.playlist.updatePlaylistItem(ended); }
+        ctx.timers.finishSleepTimer({ immediate: true });
+        return;
+      }
+      if (s.radioOn || s.loopOn) return;
+      const ended = s.curIdx;
+      if (ended >= 0) { ctx.library.saveLastTrack(s.tracks[ended].id, 0); ctx.playlist.updatePlaylistItem(ended); }
+      const next = ctx.player.getNextTrackIndex(1);
+      if (next >= 0 && (s.shuffleOn || next > ended || ended + 1 < s.tracks.length)) {
+        ctx.player.selectTrack(next, true, s.mode === MODE_RANDOM_PLUS);
+      }
+    };
+
+    /** @type {number | undefined} */
+    let seekHoverTimer;
+    let seekHoverShown = false;
+    const clearSeekHover = () => {
+      clearTimeout(seekHoverTimer);
+      seekHoverTimer = undefined;
+      seekHoverShown = false;
+      el.seekWrap?.classList.remove('hovering');
+    };
+    el.seekWrap?.addEventListener('pointermove', (/** @type {PointerEvent} */ e) => {
+      if (e.pointerType === 'touch' || s.seeking) return;
+      const dur = el.audio.duration;
+      if (!Number.isFinite(dur) || dur <= 0 || !el.seekHoverMark || !el.seekHoverTime) {
+        clearSeekHover();
+        return;
+      }
+      const r = el.seekWrap.getBoundingClientRect();
+      if (r.width <= 0) return;
+      const ratio = clamp((e.clientX - r.left) / r.width, 0, 1);
+      el.seekHoverMark.style.left = `${(ratio * 100).toFixed(2)}%`;
+      el.seekHoverTime.textContent = formatTime(ratio * dur);
+      const halfW = (el.seekHoverTime.offsetWidth || 36) / 2;
+      const clampedX = clamp(ratio * r.width, halfW, Math.max(halfW, r.width - halfW));
+      el.seekHoverTime.style.left = `${clampedX.toFixed(1)}px`;
+      if (!seekHoverShown) {
+        clearTimeout(seekHoverTimer);
+        seekHoverTimer = window.setTimeout(() => {
+          seekHoverTimer = undefined;
+          if (!s.seeking) {
+            seekHoverShown = true;
+            el.seekWrap?.classList.add('hovering');
+          }
+        }, 380);
+      }
+    });
+    el.seekWrap?.addEventListener('pointerleave', clearSeekHover);
+    el.seekWrap?.addEventListener('pointercancel', clearSeekHover);
+
+    el.seekBar.oninput = () => {
+      clearSeekHover();
+      ctx.modes.exitRadioIfActive();
+      s.seeking = true;
+      el.seekWrap.classList.add('dragging');
+      el.cassetteWindow?.classList.add('dragging');
+      ctx.player.updateSeekUI(el.seekBar.value);
+      if (Number.isFinite(el.audio.duration)) ctx.player.renderCurTime((Number(el.seekBar.value) / 1000) * el.audio.duration, el.audio.duration);
+    };
+    el.seekBar.onchange = () => {
+      if (Number.isFinite(el.audio.duration)) ctx.player.applySeekSec((Number(el.seekBar.value) / 1000) * el.audio.duration, true);
+      s.seeking = false;
+      el.seekWrap.classList.remove('dragging');
+      el.cassetteWindow?.classList.remove('dragging');
+    };
+
+    /** @param {DragEvent} e */
+    const hasDraggedFiles = (e) => Array.from(e.dataTransfer?.types || []).includes('Files');
+    let dragDepth = 0;
+    window.addEventListener('dragenter', (e) => {
+      if (!hasDraggedFiles(e)) return;
+      e.preventDefault();
+      dragDepth++;
+      document.body.classList.add('drop-active');
+    });
+    window.addEventListener('dragover', (e) => {
+      if (!hasDraggedFiles(e)) return;
+      e.preventDefault();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+    });
+    window.addEventListener('dragleave', () => {
+      if (dragDepth > 0 && --dragDepth === 0) document.body.classList.remove('drop-active');
+    });
+    window.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dragDepth = 0;
+      document.body.classList.remove('drop-active');
+      if (hasDraggedFiles(e)) ctx.library.handleFileDrop(e.dataTransfer);
+    });
+
+    // Away-duration reminder toast on return (active only when chime mode is ON, >= 15m)
+    let awaySinceMs = 0;
+    const markAway = () => {
+      if (!awaySinceMs) awaySinceMs = Date.now();
+    };
+    const notifyReturnIfAway = () => {
+      if (document.hidden) return;
+      ctx.clock.onReturnFocus();
+      if (!awaySinceMs) return;
+      const sec = Math.round((Date.now() - awaySinceMs) / 1000);
+      awaySinceMs = 0;
+      if (s.chimeOn && sec >= 900 && el.launcher.classList.contains('hidden')) {
+        showToast(`Away · ${formatCompactDuration(sec)}`, 10000);
+      }
+    };
+    window.addEventListener('blur', markAway);
+    window.addEventListener('focus', notifyReturnIfAway);
+
+    ['visibilitychange', 'pagehide', 'beforeunload'].forEach((ev) => {
+      window.addEventListener(ev, () => {
+        if (ev === 'visibilitychange') {
+          if (document.hidden) {
+            markAway();
+            ctx.player.stopReelLoop();
+            ctx.clock.stopAnalogClockLoop();
+          } else {
+            notifyReturnIfAway();
+            ctx.sound.scheduleHalfHourChime();
+            ctx.timers.updateSleepBarUI();
+            ctx.clock.onTabVisible();
+            if (!el.audio.paused) ctx.player.startReelLoop();
+          }
+        }
+        if (!s.pickingFolder && (ev !== 'visibilitychange' || document.hidden)) ctx.library.persistCurrentProgress();
+      });
+    });
+    el.pasteApplyBtn.onclick = () => ctx.library.applyPendingPastePrompt();
+    el.pasteCancelBtn.onclick = () => ctx.library.closePastePrompt();
+    window.addEventListener('paste', (e) => {
+      if (isEditableEl(document.activeElement)) return;
+      const text = e.clipboardData?.getData('text/plain') || '';
+      if (text.trim()) {
+        e.preventDefault();
+        ctx.library.openPastePrompt(text);
+      }
+    });
+    el.qrCopyBtn?.addEventListener('click', copyQrLink);
+    el.qrCloseBtn?.addEventListener('click', closeQrPopup);
+    el.qrPopup?.addEventListener('click', (/** @type {MouseEvent} */ e) => {
+      if (e.target === el.qrPopup) closeQrPopup();
+    });
+    el.tapeArcSvg?.addEventListener('pointerover', (/** @type {PointerEvent} */ e) => {
+      const hit = closestEl(e.target, '.tape-arc-hit');
+      if (!hit) return;
+      el.tapeArcSvg.classList.add('hovering');
+      el.tapeArcSvg.querySelectorAll('.tape-arc-seg.hovered').forEach((/** @type {Element} */ n) => n.classList.remove('hovered'));
+      const idx = hit.getAttribute('data-idx');
+      if (idx !== null) el.tapeArcSvg.querySelector(`.tape-arc-seg[data-seg-idx="${idx}"]`)?.classList.add('hovered');
+    });
+    el.tapeArcSvg?.addEventListener('pointerout', (/** @type {PointerEvent} */ e) => {
+      const next = closestEl(e.relatedTarget, '.tape-arc-hit');
+      if (!next) {
+        el.tapeArcSvg.classList.remove('hovering');
+        el.tapeArcSvg.querySelectorAll('.tape-arc-seg.hovered').forEach((/** @type {Element} */ n) => n.classList.remove('hovered'));
+      }
+    });
+    const isBgTarget = (/** @type {Event} */ e) =>
+      el.launcher.classList.contains('hidden') && !el.qrPopup?.classList.contains('open')
+      && !el.obsPopup?.classList.contains('open')
+      && !el.pastePrompt?.classList.contains('open')
+      && (e.target === document.body || e.target === document.documentElement);
+
+    bindHoldAction(el.tapeArcSvg, {
+      holdClass: false,
+      match: (/** @type {Event} */ e) => Boolean(closestEl(e.target, '.tape-arc-hit')),
+      onHold: () => {
+        s.plExpanded = false;
+        ctx.playlist.updatePlaylistExpandUI();
+        ctx.setSheets(true, false);
+      },
+      onClick: (/** @type {MouseEvent} */ e) => {
+        const hit = closestEl(e.target, '.tape-arc-hit');
+        const idx = hit ? Number(hit.getAttribute('data-idx')) : -1;
+        if (!Number.isInteger(idx) || idx < 0 || idx >= s.tracks.length) return;
+        if (idx !== s.curIdx) ctx.player.selectTrack(idx, true, s.mode === MODE_RANDOM_PLUS);
+        else if (s.mode === MODE_RANDOM_PLUS && el.audio.src) {
+          const dur = ctx.player.getTrackDuration(s.curIdx);
+          if (dur > 0) ctx.player.applySeekSec(ctx.player.computeRandomPos(dur), true);
+        }
+      }
+    });
+
+    let bgDragId = -1;
+    /** @type {number | undefined} */
+    let bgHoldTimer;
+    let bgStartY = 0;
+    let bgStartVol = s.bgNoiseVol;
+    let bgDownMs = 0;
+    let bgWasOn = false;
+    let bgHeld = false;
+    let bgDragged = false;
+
+    /** @param {boolean} cancelled */
+    const finishBgGesture = (cancelled) => {
+      if (bgDragId === -1) return;
+      clearTimeout(bgHoldTimer);
+      bgHoldTimer = undefined;
+      const wasHeld = bgHeld;
+      const wasDragged = bgDragged;
+      const wasAlreadyOn = bgWasOn;
+      const downMs = bgDownMs;
+      const pointerId = bgDragId;
+      bgDragId = -1;
+      bgHeld = false;
+      bgDragged = false;
+      document.body.classList.remove('noise-dragging');
+      try { if (document.body.hasPointerCapture(pointerId)) document.body.releasePointerCapture(pointerId); } catch {}
+      if (cancelled) { ctx.sound.resetPulseTaps(); return; }
+      if (wasDragged) {
+        ctx.sound.resetPulseTaps();
+        ctx.library.savePrefs();
+      } else if (wasHeld) {
+        ctx.sound.resetPulseTaps();
+        if (wasAlreadyOn) ctx.sound.setBgNoise(false);
+      } else {
+        ctx.sound.handleBgTap(downMs || performance.now());
+      }
+    };
+
+    document.addEventListener('pointerdown', (e) => {
+      if ((e.pointerType === 'mouse' && e.button !== 0) || !isBgTarget(e)) return;
+      bgDragId = e.pointerId;
+      bgStartY = e.clientY;
+      bgStartVol = s.bgNoiseVol;
+      bgDownMs = performance.now();
+      bgWasOn = s.bgNoiseOn;
+      bgHeld = false;
+      bgDragged = false;
+      try { document.body.setPointerCapture(e.pointerId); } catch {}
+      clearTimeout(bgHoldTimer);
+      bgHoldTimer = window.setTimeout(() => {
+        if (bgDragId !== e.pointerId) return;
+        bgHeld = true;
+        document.body.classList.add('noise-dragging');
+        if (!s.bgNoiseOn) {
+          ctx.sound.setBgNoise(true);
+        } else {
+          showToast(`Noise: ${Math.round(s.bgNoiseVol * 100)}%`);
+        }
+      }, 280);
+    });
+    document.addEventListener('contextmenu', (e) => { if (isBgTarget(e)) e.preventDefault(); });
+
+    window.addEventListener('pointermove', (e) => {
+      if (bgDragId === -1 || e.pointerId !== bgDragId) return;
+      const dy = bgStartY - e.clientY;
+      if (!bgDragged) {
+        if (Math.abs(dy) < 8) return;
+        if (!bgHeld && !bgWasOn) return;
+        bgDragged = true;
+        bgHeld = true;
+        clearTimeout(bgHoldTimer);
+        bgHoldTimer = undefined;
+        document.body.classList.add('noise-dragging');
+        bgStartY = e.clientY;
+        bgStartVol = s.bgNoiseVol;
+      }
+      const rangePx = Math.max(180, Math.min(300, window.innerHeight * 0.35));
+      ctx.sound.setBgNoiseVolume(bgStartVol + (bgStartY - e.clientY) / rangePx, false);
+    });
+
+    window.addEventListener('pointerup', (e) => {
+      if (e.pointerId === bgDragId) finishBgGesture(false);
+    });
+    window.addEventListener('pointercancel', (e) => {
+      if (e.pointerId === bgDragId) finishBgGesture(true);
+    });
+    document.addEventListener('touchmove', (e) => {
+      if (bgDragId !== -1) e.preventDefault();
+    }, { passive: false });
+    window.addEventListener('resize', () => { ctx.player.syncLayout(); ctx.clock.syncCompactClockSlot(); });
+
+    bindHotkeys({
+      el,
+      getState: () => ({ curVolume: s.curVolume, shuffleOn: s.shuffleOn, loopOn: s.loopOn, bgNoiseOn: s.bgNoiseOn, clock: ctx.clock.getState() }),
+      actions: {
+        closeObsidianModal: () => ctx.obsidian.closeObsidianModal(),
+        closeQrPopup,
+        closePastePrompt: () => ctx.library.closePastePrompt(),
+        setSheets: ctx.setSheets,
+        openSessionQrPopup,
+        triggerSessionReset: (viaKey) => ctx.library.triggerSessionReset(viaKey),
+        openPastePrompt: (txt) => ctx.library.openPastePrompt(txt),
+        showToast,
+        setVolume: (v, p) => ctx.player.setVolume(v, p),
+        toggleRandomPlusMode,
+        toggleRadioMode,
+        saveFreshStateSnapshot,
+        setShuffle: (v) => ctx.modes.setShuffle(v),
+        openFolder: () => ctx.library.openFolder(),
+        openObsidianNote: () => ctx.obsidian.openObsidianNote(),
+        setCalendarScale: (v, p) => ctx.clock.setCalendarScale(v, p),
+        setAnalogClock: (v, p) => ctx.clock.setAnalogClock(v, p),
+        toggleChimeMode,
+        toggleStopwatch: () => ctx.timers.toggleStopwatch(),
+        setClockBreath: (v, p) => ctx.clock.setClockBreath(v, p),
+        toggleMute,
+        setLoop: (v) => ctx.modes.setLoop(v),
+        toggleFullPlaylist,
+        setBgNoise: (v) => ctx.sound.setBgNoise(v),
+        togglePlay: () => ctx.player.togglePlay(),
+        applySeekSec: (sec, p) => ctx.player.applySeekSec(sec, p),
+        stepTrack: (dir, p) => ctx.player.stepTrack(dir, p)
+      }
+    });
+  }
+
+  ns.events = { bindEvents };
+})();

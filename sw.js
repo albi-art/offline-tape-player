@@ -1,4 +1,4 @@
-const CACHE_NAME = 'offline-tape-player-v7';
+const CACHE_NAME = 'offline-tape-player-v8';
 const APP_SHELL = [
   './',
   './index.html',
@@ -6,10 +6,27 @@ const APP_SHELL = [
   './stable/index.html',
   './beta/',
   './beta/index.html',
-  './beta/css/style.css',
+  './beta/css/base.css',
+  './beta/css/clock.css',
+  './beta/css/player.css',
+  './beta/css/sheets.css',
+  './beta/css/overlays.css',
   './beta/js/utils.js',
+  './beta/js/session.js',
   './beta/js/markdown.js',
   './beta/js/cassette.js',
+  './beta/js/ui.js',
+  './beta/js/obsidian.js',
+  './beta/js/sound.js',
+  './beta/js/timers.js',
+  './beta/js/clock.js',
+  './beta/js/playlist.js',
+  './beta/js/modes.js',
+  './beta/js/player.js',
+  './beta/js/gestures.js',
+  './beta/js/library.js',
+  './beta/js/hotkeys.js',
+  './beta/js/events.js',
   './beta/js/app.js',
   './assets/vendor/qrcode.min.js',
   './manifest.webmanifest',
@@ -21,7 +38,12 @@ const APP_SHELL = [
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME)
-      .then((cache) => cache.addAll(APP_SHELL))
+      .then((cache) => Promise.all(APP_SHELL.map((url) =>
+        fetch(url, { cache: 'no-cache' }).then((res) => {
+          if (!res.ok) throw new Error(`SW precache failed: ${url} (${res.status})`);
+          return cache.put(url, res);
+        })
+      )))
       .then(() => self.skipWaiting())
   );
 });
@@ -40,16 +62,19 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
 
-  // Network-first with ETag revalidation when online (prevents HTML/CSS cache mismatch), cache fallback when offline
+  // Cache-first against the active atomic CACHE_NAME (instant load, no HTML/CSS mismatch);
+  // updates arrive atomically when CACHE_NAME is bumped in sw.js.
   event.respondWith(
-    fetch(req, { cache: 'no-cache' })
-      .then((res) => {
-        if (res && res.ok) {
-          const copy = res.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(req, copy)).catch(() => {});
-        }
-        return res;
+    caches.open(CACHE_NAME).then((cache) =>
+      cache.match(req, { ignoreSearch: true }).then((cached) => {
+        if (cached) return cached;
+        return fetch(req, { cache: 'no-cache' })
+          .then((res) => {
+            if (res && res.ok) cache.put(req, res.clone()).catch(() => {});
+            return res;
+          })
+          .catch(() => cache.match('./index.html'));
       })
-      .catch(() => caches.match(req, { ignoreSearch: true }).then((cached) => cached || caches.match('./index.html')))
+    )
   );
 });

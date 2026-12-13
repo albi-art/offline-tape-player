@@ -11,7 +11,11 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="manifest" href="../manifest.webmanifest">
-<link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/base.css">
+<link rel="stylesheet" href="css/clock.css">
+<link rel="stylesheet" href="css/player.css">
+<link rel="stylesheet" href="css/sheets.css">
+<link rel="stylesheet" href="css/overlays.css">
 </head>
 <body>
 <div class="fullscreen-launcher" id="launcherOverlay">
@@ -243,10 +247,23 @@
 </div>
 
 <audio id="audio" preload="metadata"></audio>
-<script src="../assets/vendor/qrcode.min.js"></script>
-<script src="js/utils.js"></script>
-<script src="js/markdown.js"></script>
-<script src="js/cassette.js"></script>
-<script src="js/app.js"></script>
+<script defer src="../assets/vendor/qrcode.min.js"></script>
+<script defer src="js/utils.js"></script>
+<script defer src="js/session.js"></script>
+<script defer src="js/markdown.js"></script>
+<script defer src="js/cassette.js"></script>
+<script defer src="js/ui.js"></script>
+<script defer src="js/obsidian.js"></script>
+<script defer src="js/sound.js"></script>
+<script defer src="js/timers.js"></script>
+<script defer src="js/clock.js"></script>
+<script defer src="js/playlist.js"></script>
+<script defer src="js/modes.js"></script>
+<script defer src="js/player.js"></script>
+<script defer src="js/gestures.js"></script>
+<script defer src="js/library.js"></script>
+<script defer src="js/hotkeys.js"></script>
+<script defer src="js/events.js"></script>
+<script defer src="js/app.js"></script>
 </body>
 </html>

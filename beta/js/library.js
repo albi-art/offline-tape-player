@@ -1,0 +1,651 @@
+// @ts-check
+(() => {
+  'use strict';
+
+  const ns = /** @type {any} */ (window).TapeBeta || (/** @type {any} */ (window).TapeBeta = {});
+  const {
+    isObj, clamp, round1, storage, stripUrlHash, clampPlaybackPos,
+    hashTrackName, encodeBase64Url, collectDirFiles, readEntryFiles
+  } = ns.utils;
+  const {
+    parseBase36BigInt, serializeInitSnapshot, encodeInitSnapshotB64,
+    parseRawStateBase64
+  } = ns.session;
+
+  /**
+   * Create library & session-state controller:
+   * folder loading / drag-drop, duration probing, _state.b64 read/write,
+   * prefs/last-track persistence, clock offset sync, paste prompt, and session reset.
+   * @param {any} ctx
+   */
+  function createLibraryController(ctx) {
+    const { el, KEYS, ALLOWED_EXTS, MODES, state: s, ui: { setTip, showToast } } = ctx;
+    const { MODE_NORMAL, MODE_RANDOM_PLUS, MODE_RADIO } = MODES;
+
+    /** @type {HTMLAudioElement[]} */
+    let probeAudios = [];
+    let probeRunId = 0;
+    /** @type {any} */
+    let activeDirHandle = null;
+    /** @type {any} */
+    let pendingPasteSnap = null;
+    let resetArmed = false;
+    /** @type {number | undefined} */
+    let resetArmTimer;
+
+    // =========================================================================
+    // Folder Loading & Duration Probing
+    // =========================================================================
+
+    function stopProbing() {
+      probeRunId++;
+      for (const p of probeAudios) { p.onloadedmetadata = p.onerror = null; p.src = ''; }
+      probeAudios = [];
+    }
+
+    function probeDurations() {
+      stopProbing();
+      const runId = probeRunId;
+      const queue = s.tracks.map((/** @type {any} */ _, /** @type {number} */ i) => i).filter((/** @type {number} */ i) => !(s.tracks[i].duration > 0));
+      if (!queue.length) return;
+
+      let cursor = 0;
+      const concurrency = Math.min(3, queue.length);
+      for (let w = 0; w < concurrency; w++) {
+        const p = new Audio();
+        p.preload = 'metadata';
+        probeAudios.push(p);
+        /** @type {string | null} */
+        let tmpUrl = null;
+
+        const step = () => {
+          if (runId !== probeRunId || cursor >= queue.length) { p.onloadedmetadata = p.onerror = null; p.src = ''; return; }
+          const idx = queue[cursor++];
+          const tr = s.tracks[idx];
+          tmpUrl = URL.createObjectURL(tr.file);
+
+          const done = () => {
+            p.onloadedmetadata = p.onerror = null;
+            p.src = '';
+            if (tmpUrl) { URL.revokeObjectURL(tmpUrl); tmpUrl = null; }
+            step();
+          };
+
+          p.onloadedmetadata = () => {
+            if (runId === probeRunId && Number.isFinite(p.duration) && p.duration > 0) {
+              tr.duration = round1(p.duration);
+              ctx.playlist.updatePlaylistItem(idx);
+              ctx.playlist.renderTapeArc();
+              if (idx === s.curIdx) { ctx.player.renderDuration(); ctx.player.renderCurTime(); }
+            }
+            done();
+          };
+          p.onerror = done;
+          p.src = tmpUrl;
+        };
+        step();
+      }
+    }
+
+    /** @param {string} [rawB64] */
+    async function writeStateB64File(rawB64) {
+      const payload = rawB64 || buildRawStateBase64(getSyncedNowMs());
+      if (activeDirHandle?.getFileHandle) {
+        try {
+          const fh = await activeDirHandle.getFileHandle('_state.b64', { create: true });
+          const w = await fh.createWritable();
+          await w.write(payload);
+          await w.close();
+          return true;
+        } catch {}
+      }
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([payload], { type: 'text/plain;charset=utf-8' }));
+      a.download = '_state.b64';
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      return false;
+    }
+
+    /**
+     * @param {Iterable<any>} files
+     * @param {{ folderName?: string, dirHandle?: any }} [opts]
+     */
+    async function applyFiles(files, opts = {}) {
+      /** @type {File[]} */
+      const aud = [];
+      /** @type {File | null} */
+      let stateFile = null;
+      /** @type {File | null} */
+      let aboutFile = null;
+      let folderName = opts.folderName || '';
+
+      for (const item of files) {
+        const f = 'file' in item ? item.file : item;
+        const rel = (('relPath' in item ? item.relPath : '') || f?.webkitRelativePath || '').replace(/^\/+/, '');
+        if (!folderName && rel.includes('/')) folderName = rel.slice(0, rel.indexOf('/'));
+        const fn = (f?.name || '').toLowerCase();
+        const dot = fn.lastIndexOf('.');
+        const isRoot = !rel || !rel.includes('/') || (rel.indexOf('/') === rel.lastIndexOf('/') && rel.startsWith(folderName + '/'));
+
+        if (fn === '_state.b64' && (!stateFile || isRoot)) stateFile = f;
+        else if (fn === '_about.md' && (!aboutFile || isRoot)) aboutFile = f;
+        else if (dot > 0 && ALLOWED_EXTS.has(fn.slice(dot + 1))) aud.push(f);
+      }
+
+      if (!aud.length) {
+        el.sub.textContent = '0';
+        if (el.launcher.classList.contains('hidden')) showToast('No audio files found');
+        return;
+      }
+
+      s.applyingFolder = true;
+      try {
+        activeDirHandle = opts.dirHandle || null;
+        s.aboutMdText = aboutFile ? await aboutFile.text().catch(() => null) : null;
+
+        el.audio.pause();
+        s.curIdx = -1;
+        loadLastTrack();
+        const prevLocalMask = s.initSnapshot?.m || '';
+
+        const urlSnap = consumeUrlHashSession();
+        const radioSelected = s.mode === MODE_RADIO;
+        let foundHashOrState = Boolean(urlSnap);
+        let generatedNewRadioState = false;
+
+        if (!urlSnap && stateFile) {
+          const txt = (await stateFile.text().catch(() => '')).trim();
+          const snap = parseRawStateBase64(txt);
+          if (snap) {
+            foundHashOrState = true;
+            setTapeInit(snap.b64, snap, { autoRadio: radioSelected });
+            for (const [id, off] of Object.entries(snap.tracks)) {
+              if (!radioSelected && s.activeTrackId && id === s.activeTrackId) continue;
+              s.progressCache[id] = { t: off, a: s.progressCache[id]?.a !== false };
+            }
+            if (snap.active_track && (s.radioOn || !s.activeTrackId)) {
+              saveLastTrack(snap.active_track, Number(snap.tracks[snap.active_track]) || 0);
+            }
+          }
+        }
+
+        if (!foundHashOrState && s.initSnapshot) {
+          for (const [id, off] of Object.entries(s.initSnapshot.tracks || {})) {
+            if (!s.progressCache[id]) s.progressCache[id] = { t: off, a: true };
+          }
+          if (s.initSnapshot.active_track && !s.activeTrackId) {
+            saveLastTrack(s.initSnapshot.active_track, Number(s.initSnapshot.tracks?.[s.initSnapshot.active_track]) || 0);
+          }
+        }
+
+        if (!foundHashOrState && (radioSelected || !s.initSnapshot)) {
+          const freshB64 = buildRawStateBase64(getSyncedNowMs());
+          const freshSnap = parseRawStateBase64(freshB64);
+          if (freshSnap) {
+            setTapeInit(freshSnap.b64, freshSnap, { autoRadio: radioSelected });
+            if (radioSelected) generatedNewRadioState = true;
+          }
+        }
+
+        stopProbing();
+        ctx.player.setAudioFile(null);
+        aud.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+
+        el.folderLbl.textContent = folderName;
+        el.pickBtn.classList.toggle('has-folder', Boolean(folderName));
+        setTip(el.pickBtn, (folderName ? `Select Folder · ${folderName}` : 'Select Folder') + ' · Hold: Save _state.b64');
+
+        s.trackIndexById = {};
+        s.tracks = aud.map((f, idx) => {
+          const id = hashTrackName(f.name);
+          s.trackIndexById[id] = idx;
+          return { id, name: f.name, file: f, duration: 0 };
+        });
+        const maskToApply = s.initSnapshot?.m || (!urlSnap ? prevLocalMask : '');
+        if (maskToApply) {
+          applyInactiveMask(maskToApply);
+          if (s.initSnapshot && !s.initSnapshot.m) syncMaskToTapeInit();
+        }
+
+        el.launcher.classList.add('hidden');
+        ctx.setSheets(false, false);
+        ctx.playlist.renderPlaylist();
+        probeDurations();
+        ctx.player.syncLayout();
+        if (s.bgNoiseOn) ctx.sound.setBgNoise(true, { persist: false, silent: true });
+
+        let idx = (s.activeTrackId && s.trackIndexById[s.activeTrackId] !== undefined) ? s.trackIndexById[s.activeTrackId] : -1;
+        if (idx < 0 || !ctx.playlist.isTrackActive(s.tracks[idx])) idx = ctx.player.getNextTrackIndex(1);
+
+        const keepLastPos = !s.radioOn && Boolean(s.activeTrackId && s.initSnapshot?.active_track === s.activeTrackId && idx >= 0 && s.tracks[idx]?.id === s.activeTrackId);
+        if (idx >= 0) ctx.player.selectTrack(idx, true, s.mode === MODE_RANDOM_PLUS && !keepLastPos);
+        if (!s.initSnapshot && s.tracks.length > 0) {
+          const freshB64 = buildRawStateBase64(getSyncedNowMs());
+          const freshSnap = parseRawStateBase64(freshB64);
+          if (freshSnap) setTapeInit(freshSnap.b64, freshSnap, { autoRadio: false });
+        }
+
+        if ((urlSnap || generatedNewRadioState) && s.initSnapshot) {
+          const savedDirectly = await writeStateB64File(encodeInitSnapshotB64(s.initSnapshot));
+          showToast(savedDirectly ? '_state.b64 saved' : '_state.b64 downloaded');
+        }
+      } finally {
+        setTimeout(() => { s.applyingFolder = false; }, 0);
+      }
+    }
+
+    /** @param {DataTransfer | null} dataTransfer */
+    async function handleFileDrop(dataTransfer) {
+      const items = Array.from(dataTransfer?.items || []);
+      const entries = items.map((it) => it.webkitGetAsEntry?.()).filter(Boolean);
+      const fallbackFiles = Array.from(dataTransfer?.files || []);
+      const firstItem = /** @type {any} */ (items[0]);
+      const handlePromise = (entries.length === 1 && entries[0]?.isDirectory && typeof firstItem?.getAsFileSystemHandle === 'function')
+        ? firstItem.getAsFileSystemHandle().catch(() => null)
+        : null;
+
+      /** @type {any[]} */
+      const collected = [];
+      if (entries.length) {
+        for (const entry of entries) await readEntryFiles(entry, '', collected);
+      } else {
+        collected.push(...fallbackFiles.map((file) => ({ file })));
+      }
+      if (!collected.length) return;
+
+      const dirHandle = handlePromise ? await handlePromise : null;
+      const folderName = (entries.length === 1 && entries[0]?.isDirectory) ? entries[0].name : '';
+      applyFiles(collected, {
+        folderName,
+        dirHandle: dirHandle?.kind === 'directory' ? dirHandle : null
+      });
+    }
+
+    async function openFolder() {
+      const picker = /** @type {any} */ (window).showDirectoryPicker;
+      if (typeof picker === 'function') {
+        s.pickingFolder = true;
+        try {
+          const handle = await picker({ mode: 'readwrite' });
+          s.pickingFolder = false;
+          /** @type {any[]} */
+          const collected = [];
+          await collectDirFiles(handle, '', collected);
+          applyFiles(collected, { folderName: handle.name, dirHandle: handle });
+          return;
+        } catch (err) {
+          s.pickingFolder = false;
+          if (err instanceof Error && err.name === 'AbortError') return;
+        }
+      }
+      s.pickingFolder = true;
+      el.folderIn.value = '';
+      el.folderIn.click();
+    }
+
+    // =========================================================================
+    // Session, b64 State Persistence & Clock Sync
+    // =========================================================================
+
+    function closePastePrompt() {
+      pendingPasteSnap = null;
+      el.pastePrompt?.classList.remove('open');
+    }
+
+    /**
+     * @param {any} snap
+     * @param {{ enableRadio?: boolean }} [opts]
+     */
+    function applySessionSnapshot(snap, { enableRadio = false } = {}) {
+      if (!snap) return;
+      for (const [id, off] of Object.entries(snap.tracks || {})) {
+        s.progressCache[id] = { t: off, a: s.progressCache[id]?.a !== false };
+      }
+      setTapeInit(snap.b64, snap, { autoRadio: Boolean(enableRadio) });
+      if (!enableRadio && s.mode === MODE_RADIO) {
+        ctx.modes.setMode(MODE_NORMAL);
+      }
+      const preferredId = snap.active_track || (enableRadio ? s.activeTrackId : null);
+      if (preferredId) {
+        const off = Number(snap.tracks?.[preferredId] ?? s.progressCache[preferredId]?.t ?? 0) || 0;
+        saveLastTrack(preferredId, off);
+      }
+      if (s.tracks.length > 0) {
+        applyInactiveMask(snap.m || '');
+        const targetId = (preferredId && s.trackIndexById[preferredId] !== undefined)
+          ? preferredId
+          : ((s.activeTrackId && s.trackIndexById[s.activeTrackId] !== undefined)
+            ? s.activeTrackId
+            : Object.keys(snap.tracks || {}).find((id) => s.trackIndexById[id] !== undefined));
+        const nextIdx = targetId !== undefined ? s.trackIndexById[targetId] : (s.curIdx >= 0 ? s.curIdx : 0);
+        if (nextIdx >= 0) {
+          ctx.player.selectTrack(nextIdx, !el.audio.paused || !el.audio.src, false);
+        }
+        s.tracks.forEach((/** @type {any} */ _, /** @type {number} */ i) => ctx.playlist.updatePlaylistItem(i));
+        ctx.playlist.updateCountUI();
+      }
+      showToast(enableRadio ? 'Session applied · Radio on' : 'Session applied');
+    }
+
+    /** @param {string} rawText */
+    function openPastePrompt(rawText) {
+      const snap = parseRawStateBase64(rawText);
+      if (!snap) {
+        showToast('Invalid session hash');
+        return false;
+      }
+      pendingPasteSnap = snap;
+      const trackCount = Object.keys(snap.tracks || {}).length;
+      const tsLabel = snap.ts > 0 ? new Date(snap.ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '--:--';
+      if (el.pastePromptMeta) el.pastePromptMeta.textContent = `${trackCount} tr · ${tsLabel}`;
+      if (el.pasteRadioChk) el.pasteRadioChk.checked = true;
+      el.pastePrompt?.classList.add('open');
+      return true;
+    }
+
+    function applyPendingPastePrompt() {
+      const snap = pendingPasteSnap;
+      const enableRadio = Boolean(el.pasteRadioChk?.checked);
+      closePastePrompt();
+      applySessionSnapshot(snap, { enableRadio });
+    }
+
+    function buildInactiveMask() {
+      let mask = 0n;
+      for (let i = 0; i < s.tracks.length; i++) {
+        if (!ctx.playlist.isTrackActive(s.tracks[i])) mask |= 1n << BigInt(i);
+      }
+      return mask > 0n ? mask.toString(36) : '';
+    }
+
+    /** @param {string} maskStr */
+    function applyInactiveMask(maskStr) {
+      const mask = parseBase36BigInt(maskStr);
+      for (let i = 0; i < s.tracks.length; i++) {
+        const id = s.tracks[i].id;
+        const isInactive = ((mask >> BigInt(i)) & 1n) === 1n;
+        if (isInactive && i !== s.curIdx) {
+          s.progressCache[id] = { t: s.progressCache[id]?.t || 0, a: false };
+        } else if (s.progressCache[id]) {
+          s.progressCache[id].a = true;
+        }
+      }
+    }
+
+    function syncMaskToTapeInit() {
+      if (!s.initSnapshot) return;
+      s.initSnapshot.m = buildInactiveMask() || undefined;
+      storage.setJson(KEYS.init, serializeInitSnapshot(s.initSnapshot));
+    }
+
+    function buildRawStateBase64(ts = getSyncedNowMs()) {
+      /** @type {Record<string, number>} */
+      const map = {};
+      for (const [id, v] of Object.entries(s.progressCache)) {
+        if (!v || !Number.isFinite(v.t)) continue;
+        map[id] = round1(Math.max(0, v.t));
+      }
+      let curTrackId = s.activeTrackId || null;
+      if (s.curIdx >= 0 && s.tracks[s.curIdx]) {
+        curTrackId = s.tracks[s.curIdx].id;
+        if (el.audio.src && Number.isFinite(el.audio.currentTime)) {
+          map[curTrackId] = round1(Math.max(0, el.audio.currentTime));
+        }
+      }
+      const m = buildInactiveMask();
+      /** @type {Record<string, any>} */
+      const payload = { t: map, ts: Math.round(ts) };
+      if (curTrackId) payload.a = curTrackId;
+      if (m) payload.m = m;
+      return encodeBase64Url(JSON.stringify(payload));
+    }
+
+    /**
+     * @param {string} rawOrB64
+     * @param {any} [parsedSnapshot]
+     * @param {{ autoRadio?: boolean }} [opts]
+     */
+    function setTapeInit(rawOrB64, parsedSnapshot, { autoRadio = false } = {}) {
+      const snap = parsedSnapshot || parseRawStateBase64(rawOrB64);
+      if (!snap) {
+        s.initSnapshot = null;
+        storage.del(KEYS.init);
+        return;
+      }
+      s.initSnapshot = { ts: snap.ts, active_track: snap.active_track || null, tracks: snap.tracks, m: snap.m };
+      storage.setJson(KEYS.init, serializeInitSnapshot(s.initSnapshot));
+      if (autoRadio && s.mode !== MODE_RADIO) {
+        ctx.modes.setMode(MODE_RADIO);
+      }
+    }
+
+    function consumeUrlHashSession() {
+      if (!location.hash.startsWith('#s=')) return null;
+      const snap = parseRawStateBase64(location.hash);
+      stripUrlHash();
+      if (!snap) return null;
+      setTapeInit(snap.b64, snap, { autoRadio: true });
+      for (const [id, off] of Object.entries(snap.tracks)) {
+        s.progressCache[id] = { t: off, a: s.progressCache[id]?.a !== false };
+      }
+      if (snap.active_track) {
+        const off = Number(snap.tracks[snap.active_track]) || 0;
+        saveLastTrack(snap.active_track, off);
+      }
+      return snap;
+    }
+
+    /**
+     * @param {string | null} id
+     * @param {number} offsetSec
+     */
+    function saveLastTrack(id, offsetSec) {
+      if (!id) {
+        s.activeTrackId = null;
+        s.activeTrackOffset = 0;
+        storage.del(KEYS.last);
+        return;
+      }
+      const off = round1(Math.max(0, Number(offsetSec) || 0));
+      s.activeTrackId = id;
+      s.activeTrackOffset = off;
+      if (!s.progressCache[id]) s.progressCache[id] = { t: off, a: true };
+      else s.progressCache[id].t = off;
+      storage.setJson(KEYS.last, [id, off]);
+    }
+
+    function loadLastTrack() {
+      const raw = storage.getJson(KEYS.last);
+      if (Array.isArray(raw) && typeof raw[0] === 'string') {
+        s.activeTrackId = raw[0];
+        s.activeTrackOffset = Math.max(0, Number(raw[1]) || 0);
+        if (s.activeTrackId) {
+          s.progressCache[s.activeTrackId] = { t: s.activeTrackOffset, a: true };
+        }
+      } else {
+        s.activeTrackId = null;
+        s.activeTrackOffset = 0;
+      }
+    }
+
+    function savePrefs() {
+      const cs = ctx.clock.getState();
+      storage.setJson(KEYS.prefs, {
+        vol: s.isMuted ? s.preMuteVol : s.curVolume,
+        mode: s.mode,
+        shuffle: !!s.shuffleOn,
+        loop: !!s.loopOn,
+        chime: !!s.chimeOn,
+        noise: !!s.bgNoiseOn,
+        noiseVol: s.bgNoiseVol,
+        beta: !!s.betaOn,
+        minimal: !!s.minimalView,
+        clock: !!cs.analogClockOn,
+        cal: !!cs.calendarOn
+      });
+    }
+
+    function loadPrefs() {
+      const p = storage.getJson(KEYS.prefs);
+      if (!isObj(p)) return;
+      s.curVolume = Number.isFinite(Number(p.vol)) ? Number(p.vol) : 1;
+      if ([MODE_NORMAL, MODE_RANDOM_PLUS, MODE_RADIO].includes(Number(p.mode))) {
+        s.mode = Number(p.mode);
+      }
+      s.shuffleOn = Boolean(p.shuffle);
+      s.loopOn = Boolean(p.loop);
+      s.radioOn = s.mode === MODE_RADIO;
+      s.chimeOn = Boolean(p.chime);
+      s.bgNoiseOn = Boolean(p.noise);
+      if (Number.isFinite(Number(p.noiseVol))) s.bgNoiseVol = clamp(Number(p.noiseVol), 0.05, 1);
+      s.minimalView = Boolean(p.minimal);
+      s.initClockPref = Boolean(p.clock);
+      s.initCalPref = Boolean(p.cal);
+    }
+
+    function loadServerClockOffset() {
+      const raw = storage.get(KEYS.clockOffset);
+      if (raw === null) return;
+      const saved = Number(raw);
+      if (Number.isFinite(saved)) s.serverClockOffsetMs = Math.round(saved);
+    }
+
+    /** @param {number} val */
+    function saveServerClockOffset(val) {
+      if (!Number.isFinite(val)) return;
+      s.serverClockOffsetMs = Math.round(val);
+      storage.set(KEYS.clockOffset, String(s.serverClockOffsetMs));
+    }
+
+    async function syncServerClockOffset() {
+      if (navigator.onLine === false || !['http:', 'https:'].includes(location.protocol)) return;
+      try {
+        const baseUrl = location.href.split('#')[0];
+        const t0 = performance.now();
+        let res = await fetch(baseUrl, { method: 'HEAD', cache: 'no-store' });
+        let t1 = performance.now();
+        let hdr = res.headers.get('Date');
+        let parsed = hdr ? Date.parse(hdr) : NaN;
+        if (!Number.isFinite(parsed)) {
+          res = await fetch(baseUrl, { method: 'GET', cache: 'no-store' });
+          t1 = performance.now();
+          hdr = res.headers.get('Date');
+          parsed = hdr ? Date.parse(hdr) : NaN;
+        }
+        if (!Number.isFinite(parsed)) return;
+        const estimatedServerNow = parsed + (t1 - t0) / 2;
+        saveServerClockOffset(estimatedServerNow - Date.now());
+      } catch {}
+    }
+
+    function getSyncedNowMs() {
+      return Date.now() + s.serverClockOffsetMs;
+    }
+
+    function getRadioRefTs() {
+      return s.initSnapshot && s.initSnapshot.ts > 0 ? s.initSnapshot.ts : null;
+    }
+
+    /** @param {any} track */
+    function getInitTrackOffset(track) {
+      if (!track) return 0;
+      if (s.initSnapshot) {
+        if (s.initSnapshot.tracks && Object.hasOwn(s.initSnapshot.tracks, track.id)) {
+          return Math.max(0, Number(s.initSnapshot.tracks[track.id]) || 0);
+        }
+        return 0;
+      }
+      if (s.progressCache[track.id] && Number.isFinite(s.progressCache[track.id].t)) {
+        return Math.max(0, s.progressCache[track.id].t);
+      }
+      return 0;
+    }
+
+    /**
+     * @param {number} savedTime
+     * @param {number} duration
+     * @param {number | null} [refTs]
+     */
+    function resolveEffectivePos(savedTime, duration, refTs) {
+      const baseT = Math.max(0, Number(savedTime) || 0);
+      const ts = refTs !== undefined ? refTs : getRadioRefTs();
+      const isRadio = Boolean(s.radioOn && ts !== null && ts > 0);
+      const computedShift = isRadio && ts !== null ? Math.max(0, (getSyncedNowMs() - ts) / 1000) : 0;
+      return clampPlaybackPos(baseT + computedShift, Number(duration), isRadio);
+    }
+
+    function disarmSessionReset() {
+      resetArmed = false;
+      clearTimeout(resetArmTimer);
+      resetArmTimer = undefined;
+      if (el.resetSessionBtn) {
+        el.resetSessionBtn.classList.remove('armed');
+        setTip(el.resetSessionBtn, 'Reset Session (Cmd/Ctrl+X)');
+      }
+    }
+
+    function resetSession() {
+      disarmSessionReset();
+      s.progressCache = {};
+      saveLastTrack(null, 0);
+      setTapeInit('', null);
+      stripUrlHash();
+      if (s.mode === MODE_RADIO) ctx.modes.setMode(MODE_NORMAL);
+      if (s.curIdx >= 0 && s.tracks[s.curIdx] && el.audio.src) {
+        ctx.player.applySeekSec(0, false);
+      }
+      s.tracks.forEach((/** @type {any} */ _, /** @type {number} */ i) => ctx.playlist.updatePlaylistItem(i));
+      ctx.playlist.updateCountUI();
+      showToast('Session cleared');
+    }
+
+    function triggerSessionReset(viaKey = false) {
+      if (resetArmed) {
+        resetSession();
+        return;
+      }
+      resetArmed = true;
+      if (el.resetSessionBtn) {
+        el.resetSessionBtn.classList.add('armed');
+        setTip(el.resetSessionBtn, 'Click again to clear session');
+      }
+      showToast(viaKey ? 'Press Cmd/Ctrl+X again to clear' : 'Click again to clear session');
+      clearTimeout(resetArmTimer);
+      resetArmTimer = window.setTimeout(disarmSessionReset, 2500);
+    }
+
+    function persistCurrentProgress() {
+      if (s.curIdx >= 0 && s.tracks[s.curIdx] && el.audio.src && Number.isFinite(el.audio.currentTime)) {
+        saveLastTrack(s.tracks[s.curIdx].id, el.audio.currentTime);
+      }
+    }
+
+    return {
+      writeStateB64File,
+      applyFiles,
+      handleFileDrop,
+      openFolder,
+      closePastePrompt,
+      openPastePrompt,
+      applyPendingPastePrompt,
+      syncMaskToTapeInit,
+      buildRawStateBase64,
+      setTapeInit,
+      saveLastTrack,
+      loadLastTrack,
+      savePrefs,
+      loadPrefs,
+      loadServerClockOffset,
+      syncServerClockOffset,
+      getSyncedNowMs,
+      getRadioRefTs,
+      getInitTrackOffset,
+      resolveEffectivePos,
+      triggerSessionReset,
+      persistCurrentProgress
+    };
+  }
+
+  ns.library = { createLibraryController };
+})();

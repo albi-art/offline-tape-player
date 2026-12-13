@@ -1,0 +1,338 @@
+// @ts-check
+(() => {
+  'use strict';
+
+  const ns = /** @type {any} */ (window).TapeBeta || (/** @type {any} */ (window).TapeBeta = {});
+  const { closestEl, clamp } = ns.utils;
+  const { bindWheelSteps } = ns.ui;
+
+  /**
+   * Create gesture & input helpers for player controls:
+   * volume drag/wheel/keys, play-hold speed menu, sheet sleep/chime/stopwatch bar, and prev/next hold-seek.
+   * @param {any} ctx
+   */
+  function createGesturesController(ctx) {
+    const { el, ICONS, state: s, ui: { setTip, showToast } } = ctx;
+
+    function bindVolumeControl() {
+      const volTarget = el.volRail || el.volStrip;
+      let drag = false;
+      /** @param {PointerEvent} e */
+      const setFromY = (e) => {
+        const r = el.volStrip.getBoundingClientRect();
+        if (r.height > 0) ctx.player.setVolume((r.bottom - e.clientY) / r.height, false);
+      };
+      /** @param {PointerEvent} e */
+      const endDrag = (e) => {
+        if (!drag) return;
+        drag = false;
+        el.volStrip.classList.remove('dragging');
+        try { if (e) volTarget.releasePointerCapture(e.pointerId); } catch {}
+        ctx.player.setVolume(s.curVolume, true);
+      };
+
+      volTarget.onpointerdown = (/** @type {PointerEvent} */ e) => {
+        if (e.button) return;
+        e.preventDefault();
+        drag = true;
+        el.volStrip.classList.add('dragging');
+        try { volTarget.setPointerCapture(e.pointerId); } catch {}
+        setFromY(e);
+      };
+      volTarget.onpointermove = (/** @type {PointerEvent} */ e) => { if (drag) setFromY(e); };
+      volTarget.onpointerup = volTarget.onpointercancel = endDrag;
+      bindWheelSteps(volTarget, (/** @type {number} */ steps) => ctx.player.setVolume(s.curVolume - steps * 0.05, true));
+      el.volStrip.onkeydown = (/** @type {KeyboardEvent} */ e) => {
+        const delta = /** @type {Record<string, number>} */ ({ ArrowUp: 0.05, ArrowRight: 0.05, ArrowDown: -0.05, ArrowLeft: -0.05 })[e.key];
+        if (delta !== undefined) { e.preventDefault(); ctx.player.setVolume(s.curVolume + delta, true); }
+        else if (e.key === 'Home' || e.key === 'End') { e.preventDefault(); ctx.player.setVolume(e.key === 'End' ? 1 : 0, true); }
+      };
+    }
+
+    function bindPlaySpeedMenu() {
+      /** @type {number | undefined} */
+      let timer;
+      let holdId = -1;
+      let holding = false, movedToMenu = false, suppressClick = false;
+      /** @type {HTMLElement | null} */
+      let hov = null;
+      /** @param {PointerEvent} e */
+      const speedOptAt = (e) => {
+        const opt = closestEl(document.elementFromPoint(e.clientX, e.clientY), '.speed-opt');
+        return (opt && el.speedMenu.contains(opt)) ? opt : null;
+      };
+      const close = () => {
+        el.speedMenu.classList.remove('open');
+        el.playBtn.classList.remove('holding');
+        hov?.classList.remove('hover-opt');
+        hov = null;
+      };
+
+      el.playBtn.onpointerdown = (/** @type {PointerEvent} */ e) => {
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
+        holdId = e.pointerId;
+        holding = false;
+        movedToMenu = false;
+        suppressClick = false;
+        try { el.playBtn.setPointerCapture(e.pointerId); } catch {}
+        clearTimeout(timer);
+        timer = window.setTimeout(() => {
+          if (holdId !== e.pointerId) return;
+          holding = true;
+          suppressClick = true;
+          el.speedMenu.classList.add('open');
+          el.playBtn.classList.add('holding');
+        }, 280);
+      };
+      el.playBtn.oncontextmenu = (/** @type {Event} */ e) => e.preventDefault();
+      window.addEventListener('pointermove', (e) => {
+        if (!holding || e.pointerId !== holdId) return;
+        const opt = speedOptAt(e);
+        if (opt) movedToMenu = true;
+        if (opt !== hov) { hov?.classList.remove('hover-opt'); hov = opt; hov?.classList.add('hover-opt'); }
+      });
+      window.addEventListener('touchmove', (e) => {
+        if (holding) e.preventDefault();
+      }, { passive: false });
+      const endHold = (/** @type {PointerEvent | null} */ e) => {
+        if (e && e.pointerId !== holdId) return;
+        clearTimeout(timer);
+        const pid = holdId;
+        holdId = -1;
+        try { if (pid !== -1 && el.playBtn.hasPointerCapture(pid)) el.playBtn.releasePointerCapture(pid); } catch {}
+        if (!holding) return;
+        holding = false;
+        const opt = e ? speedOptAt(e) : null;
+        if (opt) {
+          ctx.player.setSpeed(opt.getAttribute('data-speed'));
+          close();
+        } else if (movedToMenu || !e) {
+          close();
+        } else {
+          el.playBtn.classList.remove('holding');
+        }
+        movedToMenu = false;
+        setTimeout(() => { suppressClick = false; }, 0);
+      };
+      window.addEventListener('pointerup', endHold);
+      window.addEventListener('pointercancel', (e) => { if (e.pointerId === holdId) endHold(null); });
+
+      el.playBtn.onclick = () => {
+        if (suppressClick) { suppressClick = false; return; }
+        el.speedMenu.classList.contains('open') ? close() : ctx.player.togglePlay();
+      };
+      el.speedMenu.onclick = (/** @type {MouseEvent} */ e) => {
+        const opt = closestEl(e.target, '.speed-opt');
+        if (opt) { ctx.player.setSpeed(opt.getAttribute('data-speed')); close(); }
+      };
+      document.addEventListener('pointerdown', (e) => {
+        if (el.speedMenu.classList.contains('open') && !(e.target instanceof Node && el.playWrap.contains(e.target))) close();
+      });
+    }
+
+    function bindSheetSleepBar() {
+      if (!el.sheetBtn || !el.sheetSleepFill) return;
+      let dragId = -1;
+      /** @type {number | undefined} */
+      let holdTimer;
+      let startX = 0;
+      let startEdge = false;
+      let held = false;
+      let dragged = false;
+      let previewPreset = '0';
+
+      const presetMeta = (/** @type {number} */ ratio) => {
+        if (ratio < 0.1) return { key: '0', pct: 0, label: 'Off' };
+        if (ratio < 0.42) return { key: '15', pct: 33.33, label: '15m' };
+        if (ratio < 0.74) return { key: '30', pct: 66.67, label: '30m' };
+        return { key: 'end', pct: 100, label: 'End' };
+      };
+
+      const restoreChevron = () => {
+        if (ctx.timers.isStopwatchRunning()) {
+          ctx.timers.renderStopwatchRunning();
+          return;
+        }
+        if (!el.sheetBtn.classList.contains('chime')) {
+          el.chevron.innerHTML = (el.plSheet.classList.contains('open') && s.plExpanded) ? ICONS.down : ICONS.up;
+        }
+      };
+
+      const finish = (/** @type {boolean} */ cancelled) => {
+        if (dragId === -1) return;
+        clearTimeout(holdTimer);
+        holdTimer = undefined;
+        const pid = dragId;
+        const wasHeld = held;
+        const wasEdge = startEdge;
+        const wasDragged = dragged;
+        const chosen = previewPreset;
+        dragId = -1;
+        held = false;
+        startEdge = false;
+        dragged = false;
+        el.sheetBtn.classList.remove('holding', 'sleep-dragging');
+        try { if (el.sheetBtn.hasPointerCapture(pid)) el.sheetBtn.releasePointerCapture(pid); } catch {}
+        restoreChevron();
+        if (cancelled) { ctx.timers.updateSleepBarUI(); return; }
+        if (wasDragged) {
+          ctx.timers.setSleepTimer(chosen);
+        } else if (wasHeld) {
+          if (wasEdge) {
+            ctx.timers.toggleStopwatch();
+          } else {
+            s.chimeOn = !s.chimeOn;
+            ctx.library.savePrefs();
+            ctx.timers.updateSleepBarUI();
+            if (s.chimeOn) { showToast('Chime: ON'); ctx.sound.triggerHalfHourChime(true); }
+            else { ctx.sound.clearSheetChime(); ctx.sound.cancelAudioDuck(); showToast('Chime: OFF'); }
+          }
+        } else {
+          const closingExpanded = el.plSheet.classList.contains('open') && s.plExpanded;
+          if (closingExpanded) {
+            ctx.setSheets(false, false);
+          } else {
+            s.plExpanded = true;
+            ctx.playlist.updatePlaylistExpandUI();
+            ctx.setSheets(true, false);
+          }
+        }
+      };
+
+      el.sheetBtn.addEventListener('pointerdown', (/** @type {PointerEvent} */ e) => {
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
+        dragId = e.pointerId;
+        startX = e.clientX;
+        const r = el.sheetBtn.getBoundingClientRect();
+        const startRatio = r.width > 0 ? (e.clientX - r.left) / r.width : 0.5;
+        startEdge = startRatio < 0.25 || startRatio > 0.75;
+        held = false;
+        dragged = false;
+        previewPreset = s.sleepEndOfTrack ? 'end' : (s.sleepEndMs > 0 ? s.sleepPreset : '0');
+        el.sheetBtn.classList.add('holding');
+        try { el.sheetBtn.setPointerCapture(e.pointerId); } catch {}
+        clearTimeout(holdTimer);
+        holdTimer = window.setTimeout(() => {
+          if (dragId !== e.pointerId || dragged) return;
+          held = true;
+          el.sheetBtn.classList.remove('holding');
+        }, 280);
+      });
+
+      const updateEdgeHover = (/** @type {PointerEvent} */ e) => {
+        if (dragId !== -1 || e.pointerType !== 'mouse') return;
+        const r = el.sheetBtn.getBoundingClientRect();
+        const ratio = r.width > 0 ? (e.clientX - r.left) / r.width : 0.5;
+        const left = ratio < 0.25;
+        const right = ratio > 0.75;
+        const wasEdge = el.sheetBtn.classList.contains('edge-left') || el.sheetBtn.classList.contains('edge-right');
+        el.sheetBtn.classList.toggle('edge-left', left);
+        el.sheetBtn.classList.toggle('edge-right', right);
+        if (left || right) {
+          setTip(el.sheetBtn, ctx.timers.isStopwatchRunning() ? 'Hold Edge: Stop Stopwatch' : 'Hold Edge: Start Stopwatch');
+        } else if (wasEdge) {
+          ctx.timers.updateSleepBarUI();
+        }
+      };
+      const clearEdgeHover = () => {
+        if (!el.sheetBtn.classList.contains('edge-left') && !el.sheetBtn.classList.contains('edge-right')) return;
+        el.sheetBtn.classList.remove('edge-left', 'edge-right');
+        ctx.timers.updateSleepBarUI();
+      };
+
+      el.sheetBtn.addEventListener('pointerenter', updateEdgeHover);
+      el.sheetBtn.addEventListener('pointerleave', clearEdgeHover);
+      el.sheetBtn.addEventListener('pointermove', (/** @type {PointerEvent} */ e) => {
+        if (dragId === -1) { updateEdgeHover(e); return; }
+        if (e.pointerId !== dragId) return;
+        if (!dragged) {
+          if (Math.abs(e.clientX - startX) < 10) return;
+          dragged = true;
+          held = false;
+          clearTimeout(holdTimer);
+          holdTimer = undefined;
+          el.sheetBtn.classList.remove('holding');
+          el.sheetBtn.classList.add('sleep-dragging');
+        }
+        const r = el.sheetBtn.getBoundingClientRect();
+        const ratio = r.width > 0 ? clamp((e.clientX - r.left) / r.width, 0, 1) : 0;
+        const m = presetMeta(ratio);
+        previewPreset = m.key;
+        el.sheetSleepFill.style.width = `${m.pct}%`;
+        el.chevron.innerHTML = `<span class="sheet-sleep-label">${m.label}</span>`;
+      });
+
+      el.sheetBtn.addEventListener('pointerup', (/** @type {PointerEvent} */ e) => { if (e.pointerId === dragId) finish(false); });
+      el.sheetBtn.addEventListener('pointercancel', (/** @type {PointerEvent} */ e) => { if (e.pointerId === dragId) finish(true); });
+      el.sheetBtn.addEventListener('contextmenu', (/** @type {Event} */ e) => e.preventDefault());
+      el.sheetBtn.addEventListener('keydown', (/** @type {KeyboardEvent} */ e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          ctx.setSheets(!el.plSheet.classList.contains('open'), false);
+        }
+      });
+    }
+
+    /**
+     * @param {HTMLElement} btn
+     * @param {number} dir
+     * @param {string} idleSvg
+     * @param {string} seekSvg
+     */
+    function bindStepSeek(btn, dir, idleSvg, seekSvg) {
+      /** @type {number | undefined} */
+      let timer;
+      /** @type {number | undefined} */
+      let iv;
+      let holding = false, ticks = 0, wasPausedBeforeHold = false;
+      btn.innerHTML = idleSvg;
+
+      const step = () => {
+        if (!el.audio.src) return;
+        ctx.modes.exitRadioIfActive();
+        ticks++;
+        ctx.player.applySeekSec((el.audio.currentTime || 0) + dir * (ticks > 10 ? 15 : 5), false);
+      };
+      btn.onpointerdown = (e) => {
+        if (e.button) return;
+        holding = false; ticks = 0; wasPausedBeforeHold = false;
+        clearTimeout(timer); clearInterval(iv);
+        timer = window.setTimeout(() => {
+          holding = true; btn.classList.add('holding'); btn.innerHTML = seekSvg;
+          step();
+          if (el.audio.src && el.audio.paused) {
+            wasPausedBeforeHold = true;
+            el.audio.play().catch(() => {});
+          }
+          iv = window.setInterval(step, 150);
+        }, 280);
+      };
+      /** @param {boolean} fire */
+      const end = (fire) => {
+        clearTimeout(timer); clearInterval(iv);
+        btn.classList.remove('holding'); btn.innerHTML = idleSvg;
+        if (holding) {
+          holding = false;
+          if (wasPausedBeforeHold) {
+            wasPausedBeforeHold = false;
+            el.audio.pause();
+          }
+          if (s.curIdx >= 0) { ctx.library.saveLastTrack(s.tracks[s.curIdx].id, el.audio.currentTime); ctx.playlist.updatePlaylistItem(s.curIdx); }
+        } else if (fire) {
+          ctx.player.stepTrack(dir, !el.audio.paused);
+        }
+      };
+      btn.onpointerup = () => end(true);
+      btn.onpointerleave = btn.onpointercancel = () => end(false);
+    }
+
+    return {
+      bindVolumeControl,
+      bindPlaySpeedMenu,
+      bindSheetSleepBar,
+      bindStepSeek
+    };
+  }
+
+  ns.gestures = { createGesturesController };
+})();

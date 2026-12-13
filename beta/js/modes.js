@@ -1,0 +1,173 @@
+// @ts-check
+(() => {
+  'use strict';
+
+  const ns = /** @type {any} */ (window).TapeBeta || (/** @type {any} */ (window).TapeBeta = {});
+  const { encodeInitSnapshotB64, parseRawStateBase64 } = ns.session;
+
+  // 0 = normal, 1 = random+, 2 = radio (loop + synced timestamp drift)
+  const MODE_NORMAL = 0;
+  const MODE_RANDOM_PLUS = 1;
+  const MODE_RADIO = 2;
+
+  /**
+   * Create playback modes controller: Normal / Random+ / Radio, Shuffle, Loop,
+   * and Radio live-position / snapshot syncing.
+   * @param {any} ctx
+   */
+  function createModesController(ctx) {
+    const { el, ICONS, state: s, ui: { setTip, showToast } } = ctx;
+
+    function syncAudioLoopToRadio() {
+      el.audio.loop = (s.radioOn || s.loopOn) && !s.sleepEndOfTrack;
+    }
+
+    /**
+     * @param {boolean} next
+     * @param {boolean} [persist]
+     */
+    function setLoop(next, persist = true) {
+      s.loopOn = Boolean(next);
+      syncAudioLoopToRadio();
+      ctx.player.renderDuration();
+      if (persist) {
+        ctx.library.savePrefs();
+        showToast(s.loopOn ? 'Loop: ON' : 'Loop: OFF');
+      }
+    }
+
+    function updateModeAndShuffleUI() {
+      const isRndPlus = s.mode === MODE_RANDOM_PLUS;
+      const isRadio = s.mode === MODE_RADIO;
+      el.modeBtn.classList.toggle('active-toggle', isRadio);
+      el.modeBtn.classList.toggle('random-plus-mode', isRndPlus);
+      el.modeBtn.setAttribute('aria-pressed', String(s.mode !== MODE_NORMAL));
+      el.modeBtn.innerHTML = isRndPlus ? ICONS.dice : ICONS.radio;
+
+      /** @type {Record<number, string>} */
+      const titles = {
+        [MODE_NORMAL]: 'Mode 0: Off · Click: Radio · Hold: Random+',
+        [MODE_RANDOM_PLUS]: 'Mode 1: Random+ · Click: Off · Hold: Off',
+        [MODE_RADIO]: 'Mode 2: Radio · Click: Off · Hold: Random+'
+      };
+      setTip(el.modeBtn, titles[s.mode] || titles[MODE_NORMAL]);
+
+      el.shuffleBtn.classList.toggle('active-toggle', s.shuffleOn);
+      el.shuffleBtn.setAttribute('aria-pressed', String(s.shuffleOn));
+      setTip(el.shuffleBtn, s.shuffleOn ? 'Shuffle: ON' : 'Shuffle: OFF');
+
+      if (el.launcherModeBar) {
+        el.launcherModeBar.querySelectorAll('.launcher-mode-btn').forEach((/** @type {Element} */ btn) => {
+          const active = Number(btn.getAttribute('data-mode')) === s.mode;
+          btn.classList.toggle('active', active);
+          btn.setAttribute('aria-pressed', String(active));
+        });
+      }
+    }
+
+    /** @param {number} nextMode */
+    function setMode(nextMode) {
+      const prevMode = s.mode;
+      s.mode = [MODE_NORMAL, MODE_RANDOM_PLUS, MODE_RADIO].includes(nextMode) ? nextMode : MODE_NORMAL;
+      if (s.mode === MODE_RANDOM_PLUS && prevMode !== MODE_RANDOM_PLUS) {
+        s.shuffleOn = true;
+      } else if (prevMode === MODE_RANDOM_PLUS && s.mode !== MODE_RANDOM_PLUS) {
+        s.shuffleOn = false;
+      }
+      if (s.mode === MODE_RADIO && prevMode !== MODE_RADIO) {
+        s.loopOn = true;
+      } else if (prevMode === MODE_RADIO && s.mode !== MODE_RADIO) {
+        s.loopOn = false;
+      }
+      s.radioOn = s.mode === MODE_RADIO;
+      if (s.radioOn && s.curSpeed !== 1) ctx.player.setSpeed(1);
+      syncAudioLoopToRadio();
+      ctx.library.savePrefs();
+      updateModeAndShuffleUI();
+      ctx.playlist.updateHideInactiveUI();
+      ctx.player.renderDuration();
+    }
+
+    /** @param {boolean} nextShuffle */
+    function setShuffle(nextShuffle) {
+      s.shuffleOn = Boolean(nextShuffle);
+      ctx.library.savePrefs();
+      updateModeAndShuffleUI();
+    }
+
+    function exitRadioIfActive() {
+      if (s.radioOn) setMode(MODE_NORMAL);
+    }
+
+    function syncRadioLivePos() {
+      if (!s.radioOn || !el.audio.src) return;
+      const tr = s.curIdx >= 0 ? s.tracks[s.curIdx] : null;
+      const radioTs = ctx.library.getRadioRefTs();
+      if (!tr || radioTs === null) return;
+      const baseT = ctx.library.getInitTrackOffset(tr);
+      const dur = ctx.player.getTrackDuration(s.curIdx);
+      ctx.player.applySeekSec(ctx.library.resolveEffectivePos(baseT, dur, radioTs), false);
+    }
+
+    /** @param {boolean | null} [shouldPlay] */
+    function syncToRadioSnapshotTrack(shouldPlay = null) {
+      const snapActiveId = s.initSnapshot?.active_track || null;
+      const radioTs = ctx.library.getRadioRefTs();
+      if (!snapActiveId || radioTs === null) return false;
+
+      const targetIdx = s.trackIndexById[snapActiveId];
+      if (targetIdx === undefined || targetIdx < 0 || !s.tracks[targetIdx]) return false;
+
+      const playNow = shouldPlay !== null ? shouldPlay : (!el.audio.paused || !el.audio.src);
+      if (targetIdx !== s.curIdx) {
+        ctx.player.selectTrack(targetIdx, playNow, false);
+      } else if (el.audio.src) {
+        const baseT = ctx.library.getInitTrackOffset(s.tracks[targetIdx]);
+        const dur = ctx.player.getTrackDuration(targetIdx);
+        ctx.player.applySeekSec(ctx.library.resolveEffectivePos(baseT, dur, radioTs), false);
+        if (playNow && el.audio.paused) el.audio.play().catch(() => {});
+      }
+      return true;
+    }
+
+    async function activateRadioMode() {
+      const wasUninitialized = !s.initSnapshot;
+      if (!s.initSnapshot) {
+        const rawB64 = ctx.library.buildRawStateBase64(ctx.library.getSyncedNowMs());
+        ctx.library.setTapeInit(rawB64, parseRawStateBase64(rawB64));
+      }
+      setMode(MODE_RADIO);
+
+      const tr = s.curIdx >= 0 ? s.tracks[s.curIdx] : null;
+      const radioTs = ctx.library.getRadioRefTs();
+      if (tr && el.audio.src && radioTs !== null) {
+        const baseT = ctx.library.getInitTrackOffset(tr);
+        const dur = ctx.player.getTrackDuration(s.curIdx);
+        ctx.player.applySeekSec(ctx.library.resolveEffectivePos(baseT, dur, radioTs), false);
+        if (el.audio.paused) el.audio.play().catch(() => {});
+      } else {
+        const synced = syncToRadioSnapshotTrack(true);
+        if (!synced && el.audio.src && el.audio.paused) el.audio.play().catch(() => {});
+      }
+
+      if (wasUninitialized && s.tracks.length > 0 && s.initSnapshot) {
+        const savedDirectly = await ctx.library.writeStateB64File(encodeInitSnapshotB64(s.initSnapshot));
+        showToast(savedDirectly ? '_state.b64 saved' : '_state.b64 downloaded');
+      }
+    }
+
+    return {
+      syncAudioLoopToRadio,
+      setLoop,
+      updateModeAndShuffleUI,
+      setMode,
+      setShuffle,
+      exitRadioIfActive,
+      syncRadioLivePos,
+      syncToRadioSnapshotTrack,
+      activateRadioMode
+    };
+  }
+
+  ns.modes = { MODE_NORMAL, MODE_RANDOM_PLUS, MODE_RADIO, createModesController };
+})();
