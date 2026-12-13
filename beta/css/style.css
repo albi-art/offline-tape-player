@@ -358,6 +358,23 @@ button svg { flex-shrink: 0; stroke: currentColor; fill: none; stroke-width: 2; 
 }
 .seek-track { display: none; }
 .seek-fill { display: none; }
+.seek-hover-mark {
+  position: absolute; bottom: 8px; left: 0; width: 1.5px; height: 10px;
+  border-radius: 1px; background-color: var(--accent-hi);
+  transform: translateX(-50%); pointer-events: none; opacity: 0; transition: opacity 0.1s ease; z-index: 3;
+}
+.cassette-window.minimal .seek-hover-mark { bottom: 0; height: 10px; }
+.seek-hover-time {
+  position: absolute; bottom: calc(100% + 2px); left: 0;
+  transform: translateX(-50%); pointer-events: none; z-index: 5;
+  padding: 2px 6px; border-radius: 5px;
+  background-color: #1c1715; border: 1px solid #352b26; color: var(--accent-hi);
+  font-family: var(--mono); font-size: 10.5px; line-height: 1.25; white-space: nowrap;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.55);
+  opacity: 0; transition: opacity 0.1s ease;
+}
+.seek-wrap.hovering:not(.dragging) .seek-hover-mark { opacity: 0.65; }
+.seek-wrap.hovering:not(.dragging) .seek-hover-time { opacity: 0.96; }
 .seek-input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: ew-resize; z-index: 2; }
 
 .time-row { display: flex; justify-content: space-between; font-size: 11px; line-height: 1.1; font-family: var(--mono); color: var(--muted); margin-top: -2px; }

@@ -105,8 +105,10 @@
             <circle class="guide-roller" cx="52" cy="108" r="2.8"/>
             <circle class="guide-roller" cx="388" cy="108" r="2.8"/>
           </svg>
-          <div class="seek-wrap" id="seekWrap" data-tip="Drag Tape to Seek">
+          <div class="seek-wrap" id="seekWrap" data-tip="">
             <div class="seek-track"><div class="seek-fill" id="seekFill"></div></div>
+            <div class="seek-hover-mark" id="seekHoverMark" aria-hidden="true"></div>
+            <div class="seek-hover-time" id="seekHoverTime" aria-hidden="true"></div>
             <input type="range" class="seek-input" id="seekBar" min="0" max="1000" value="0" aria-label="Seek">
           </div>
         </div>

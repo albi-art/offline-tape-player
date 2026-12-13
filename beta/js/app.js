@@ -66,7 +66,7 @@
     modeBtn: $('modeBtn'),
     volRail: $('volumeRail'), volStrip: $('volumeStrip'), volFill: $('volumeFill'),
     shuffleBtn: $('shuffleBtn'),
-    audio: /** @type {HTMLAudioElement} */ ($('audio')), seekWrap: $('seekWrap'), seekFill: $('seekFill'), seekBar: /** @type {HTMLInputElement} */ ($('seekBar')),
+    audio: /** @type {HTMLAudioElement} */ ($('audio')), seekWrap: $('seekWrap'), seekFill: $('seekFill'), seekHoverMark: $('seekHoverMark'), seekHoverTime: $('seekHoverTime'), seekBar: /** @type {HTMLInputElement} */ ($('seekBar')),
     cassetteWindow: $('cassetteWindow'), reelL: $('reelL'), reelR: $('reelR'), reelPackL: $('reelPackL'), reelPackR: $('reelPackR'),
     reelHubL: $('reelHubL'), reelHubR: $('reelHubR'),
     tapeStrandL: $('tapeStrandL'), tapeStrandR: $('tapeStrandR'),
@@ -2521,7 +2521,46 @@
       }
     };
 
+    /** @type {number | undefined} */
+    let seekHoverTimer;
+    let seekHoverShown = false;
+    const clearSeekHover = () => {
+      clearTimeout(seekHoverTimer);
+      seekHoverTimer = undefined;
+      seekHoverShown = false;
+      el.seekWrap?.classList.remove('hovering');
+    };
+    el.seekWrap?.addEventListener('pointermove', (e) => {
+      if (e.pointerType === 'touch' || seeking) return;
+      const dur = el.audio.duration;
+      if (!Number.isFinite(dur) || dur <= 0 || !el.seekHoverMark || !el.seekHoverTime) {
+        clearSeekHover();
+        return;
+      }
+      const r = el.seekWrap.getBoundingClientRect();
+      if (r.width <= 0) return;
+      const ratio = clamp((e.clientX - r.left) / r.width, 0, 1);
+      el.seekHoverMark.style.left = `${(ratio * 100).toFixed(2)}%`;
+      el.seekHoverTime.textContent = formatTime(ratio * dur);
+      const halfW = (el.seekHoverTime.offsetWidth || 36) / 2;
+      const clampedX = clamp(ratio * r.width, halfW, Math.max(halfW, r.width - halfW));
+      el.seekHoverTime.style.left = `${clampedX.toFixed(1)}px`;
+      if (!seekHoverShown) {
+        clearTimeout(seekHoverTimer);
+        seekHoverTimer = window.setTimeout(() => {
+          seekHoverTimer = undefined;
+          if (!seeking) {
+            seekHoverShown = true;
+            el.seekWrap?.classList.add('hovering');
+          }
+        }, 380);
+      }
+    });
+    el.seekWrap?.addEventListener('pointerleave', clearSeekHover);
+    el.seekWrap?.addEventListener('pointercancel', clearSeekHover);
+
     el.seekBar.oninput = () => {
+      clearSeekHover();
       exitRadioIfActive();
       seeking = true;
       el.seekWrap.classList.add('dragging');
