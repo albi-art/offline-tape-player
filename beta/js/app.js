@@ -60,7 +60,7 @@
 
   const el = {
     launcher: $('launcherOverlay'), openBtn: $('fullscreenOpenBtn'), sub: $('launcherSub'), launcherModeBar: $('launcherModeBar'), launcherVerBar: $('launcherVerBar'),
-    analogClock: $('analogClock'), clockFace: $('clockFace'), clockHandH: $('clockHandH'), clockHandM: $('clockHandM'), clockBreathRing: $('clockBreathRing'), clockBreathGuide: $('clockBreathGuide'), clockCalArc: $('clockCalArc'), calReadout: $('calReadout'),
+    analogClock: $('analogClock'), clockFace: $('clockFace'), clockHandH: $('clockHandH'), clockHandM: $('clockHandM'), clockHandHOffset: $('clockHandHOffset'), clockHandMOffset: $('clockHandMOffset'), clockBreathRing: $('clockBreathRing'), clockBreathGuide: $('clockBreathGuide'), clockTimerDot: $('clockTimerDot'), clockCrown: $('clockCrown'), clockCalArc: $('clockCalArc'), calReadout: $('calReadout'),
     app: $('appRoot'), playerSheet: $('playerSheet'), playerCard: $('playerCard'), tapeArcSvg: /** @type {SVGSVGElement} */ (/** @type {unknown} */ ($('tapeArcSvg'))),
     aboutBtn: $('aboutToggleBtn'), aboutSheet: $('aboutSheet'), aboutBody: $('aboutBody'),
     plSheet: $('playlistSheet'), plExpandBtn: $('playlistExpandBtn'), hideInactiveBtn: $('hideInactiveBtn'), resetSessionBtn: $('resetSessionBtn'), sheetBtn: $('sheetToggleBtn'), sheetSleepFill: $('sheetSleepFill'), chevron: $('sheetToggleChevron'),
@@ -124,6 +124,25 @@
   let breathStartedMs = 0;
   /** @type {number[]} */
   let breathTimers = [];
+  const CLOCK_TIMER_PRESETS = [0, 1, 2, 5, 10, 15, 20, 30, 40, 60];
+  let clockTimerPresetIdx = 0;
+  let clockTimerEndMs = 0;
+  let clockTimerRinging = false;
+  let clockTimerDucking = false;
+  let clockTimerNoiseDucking = false;
+  let clockHandPreviewing = false;
+  /** @type {number | undefined} */
+  let clockTimerTickId;
+  /** @type {number | undefined} */
+  let clockTimerAlarmInterval;
+  /** @type {number | undefined} */
+  let clockTimerAlarmStopTimer;
+  /** @type {number | undefined} */
+  let clockCrownHideTimer;
+  /** @type {number | undefined} */
+  let clockCrownWheelTimer;
+  /** @type {Notification | null} */
+  let clockTimerNotification = null;
   let fadingToPause = false;
   /** @type {number | undefined} */
   let playFadeTimer;
@@ -247,8 +266,10 @@
   }
 
   function getTargetAudioVolume() {
-    if (!breathDucking) return curVolume;
-    return Math.min(curVolume, bgNoiseOn ? 0.1 : 0.2);
+    let target = curVolume;
+    if (breathDucking) target = Math.min(target, bgNoiseOn ? 0.1 : 0.2);
+    if (clockTimerDucking) target = Math.min(target, 0.15);
+    return target;
   }
 
   function cancelPlayFade() {
@@ -1314,6 +1335,7 @@
   let renderedCalKey = '';
 
   function updateAnalogClock(date = new Date()) {
+    if (clockHandPreviewing) return;
     const m = date.getMinutes() + date.getSeconds() / 60;
     const h = (date.getHours() % 12) + m / 60;
     el.clockHandH?.setAttribute('transform', `rotate(${(h * 30).toFixed(1)} 60 60)`);
@@ -1408,6 +1430,8 @@
     const guide = el.clockBreathGuide;
     ring?.classList.remove('breathing');
     guide?.classList.remove('breathing');
+    el.clockFace?.classList.toggle('breathing', breathOn);
+    el.analogClock?.classList.toggle('breathing', breathOn);
     if (breathOn) {
       try { void ring?.getBoundingClientRect(); } catch {}
       ring?.classList.add('breathing');
@@ -1442,9 +1466,216 @@
     if (announce) showToast(breathOn ? 'Meditation: Begin' : 'Meditation: Done');
   }
 
+  function playClockTimerTone() {
+    try {
+      const ctx = getSharedAudioCtx();
+      if (!ctx) return;
+      const now = ctx.currentTime;
+      const notes = [659.25, 493.88, 830.61]; // E5 -> B4 -> G#5 soft warm chime
+      notes.forEach((f, i) => {
+        const t = now + i * 0.26;
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(f, t);
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.linearRampToValueAtTime(0.26, t + 0.035);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 1.15);
+        osc.connect(g);
+        g.connect(ctx.destination);
+        osc.start(t);
+        osc.stop(t + 1.2);
+      });
+    } catch {}
+  }
+
+  /** @param {number} [ms] */
+  function showClockCrown(ms = 2500) {
+    if (!analogClockOn || !el.clockCrown) return;
+    clearTimeout(clockCrownHideTimer);
+    clockCrownHideTimer = undefined;
+    el.clockCrown.classList.add('shown');
+    if (ms > 0 && !clockTimerRinging) {
+      clockCrownHideTimer = window.setTimeout(() => {
+        clockCrownHideTimer = undefined;
+        if (!clockTimerRinging && !el.clockCrown?.classList.contains('dragging')) {
+          el.clockCrown?.classList.remove('shown');
+        }
+      }, ms);
+    }
+  }
+
+  function hideClockCrown() {
+    clearTimeout(clockCrownHideTimer);
+    clockCrownHideTimer = undefined;
+    el.clockCrown?.classList.remove('shown');
+  }
+
+  /** @param {number} mins */
+  function previewClockMinuteOffset(mins) {
+    if (!el.clockHandMOffset) return;
+    clockHandPreviewing = true;
+    el.clockHandMOffset.classList.add('winding');
+    el.clockHandHOffset?.classList.add('winding');
+    el.clockHandMOffset.style.transform = `rotate(${mins * 6}deg)`;
+    if (el.clockHandHOffset) el.clockHandHOffset.style.transform = `rotate(${mins * 0.5}deg)`;
+  }
+
+  function restoreClockMinuteHand() {
+    clearTimeout(clockCrownWheelTimer);
+    clockCrownWheelTimer = undefined;
+    el.clockHandMOffset?.classList.remove('winding');
+    el.clockHandHOffset?.classList.remove('winding');
+    if (el.clockHandMOffset) el.clockHandMOffset.style.transform = 'rotate(0deg)';
+    if (el.clockHandHOffset) el.clockHandHOffset.style.transform = 'rotate(0deg)';
+    if (!clockHandPreviewing) return;
+    clockHandPreviewing = false;
+    updateAnalogClock();
+  }
+
+  function updateClockTimerVisual() {
+    const crown = el.clockCrown;
+    const dot = el.clockTimerDot;
+    if (clockTimerRinging) {
+      crown?.classList.add('shown', 'active', 'ringing');
+      dot?.classList.remove('active');
+      dot?.classList.add('ringing');
+      return;
+    }
+    crown?.classList.remove('ringing');
+    dot?.classList.remove('ringing');
+    if (clockTimerEndMs <= 0) {
+      crown?.classList.remove('active');
+      dot?.classList.remove('active');
+      return;
+    }
+    crown?.classList.add('active');
+    dot?.classList.add('active');
+  }
+
+  function closeClockTimerNotification() {
+    try { clockTimerNotification?.close(); } catch {}
+    clockTimerNotification = null;
+  }
+
+  function showClockTimerNotification() {
+    if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+    closeClockTimerNotification();
+    /** @type {NotificationOptions} */
+    const opts = {
+      body: 'Timer finished',
+      tag: 'tape-clock-timer'
+    };
+    if (location.protocol === 'http:' || location.protocol === 'https:') {
+      try { opts.icon = new URL('../assets/icons/icon-192.png', location.href).href; } catch {}
+    }
+    try {
+      const n = new Notification('Offline Tape Player', opts);
+      n.onclick = () => {
+        try { window.focus(); } catch {}
+        stopClockTimerAlarm(true);
+        n.close();
+      };
+      clockTimerNotification = n;
+    } catch {
+      try {
+        navigator.serviceWorker?.ready?.then((reg) => reg.showNotification('Offline Tape Player', opts)).catch(() => {});
+      } catch {}
+    }
+  }
+
+  function stopClockTimerAlarm(restoreAudio = true) {
+    const wasRinging = clockTimerRinging;
+    clockTimerRinging = false;
+    clearInterval(clockTimerAlarmInterval);
+    clockTimerAlarmInterval = undefined;
+    clearTimeout(clockTimerAlarmStopTimer);
+    clockTimerAlarmStopTimer = undefined;
+    closeClockTimerNotification();
+    if (restoreAudio) {
+      if (clockTimerDucking) {
+        clockTimerDucking = false;
+        if (!fadingToPause) rampAudioVolume(el.audio.volume, getTargetAudioVolume(), 1400);
+      }
+      if (clockTimerNoiseDucking) {
+        clockTimerNoiseDucking = false;
+        syncBgNoiseVolume(0.45);
+      }
+    }
+    updateClockTimerVisual();
+    if (wasRinging) hideClockCrown();
+  }
+
+  function triggerClockTimerAlarm() {
+    clearInterval(clockTimerTickId);
+    clockTimerTickId = undefined;
+    clockTimerEndMs = 0;
+    clockTimerPresetIdx = 0;
+    clockTimerRinging = true;
+    if (curVolume > 0.15) {
+      clockTimerDucking = true;
+      rampAudioVolume(el.audio.volume, getTargetAudioVolume(), 450);
+    }
+    if (bgNoiseOn && bgNoiseVol > 0.3) {
+      clockTimerNoiseDucking = true;
+      syncBgNoiseVolume(0.22);
+    }
+    updateClockTimerVisual();
+    showClockTimerNotification();
+    const ringOnce = () => {
+      if (!clockTimerRinging) return;
+      pulseHaptic(22);
+      playClockTimerTone();
+    };
+    ringOnce();
+    clockTimerAlarmInterval = window.setInterval(ringOnce, 2600);
+    clockTimerAlarmStopTimer = window.setTimeout(() => stopClockTimerAlarm(true), 10000);
+  }
+
+  /** @param {boolean} [announce] */
+  function clearClockTimer(announce = false) {
+    clearInterval(clockTimerTickId);
+    clockTimerTickId = undefined;
+    clockTimerEndMs = 0;
+    clockTimerPresetIdx = 0;
+    stopClockTimerAlarm(true);
+    updateClockTimerVisual();
+    if (announce) showToast('Timer: Off');
+  }
+
+  /** @param {number} mins */
+  function startClockTimer(mins) {
+    stopClockTimerAlarm(true);
+    clearInterval(clockTimerTickId);
+    clockTimerTickId = undefined;
+    const m = Number(mins) || 0;
+    if (m <= 0) {
+      clearClockTimer(true);
+      return;
+    }
+    clockTimerEndMs = Date.now() + m * 60 * 1000;
+    clockTimerPresetIdx = Math.max(0, CLOCK_TIMER_PRESETS.indexOf(m));
+    try {
+      if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
+        Notification.requestPermission().catch(() => {});
+      }
+    } catch {}
+    if (el.clockTimerDot) {
+      const targetDate = new Date(clockTimerEndMs);
+      const deg = (targetDate.getMinutes() + targetDate.getSeconds() / 60) * 6;
+      el.clockTimerDot.style.transform = `rotate(${deg.toFixed(1)}deg)`;
+    }
+    updateClockTimerVisual();
+    clockTimerTickId = window.setInterval(() => {
+      if (clockTimerEndMs <= 0) return;
+      if (Date.now() >= clockTimerEndMs) triggerClockTimerAlarm();
+    }, 500);
+  }
+
   function syncAmbientClockShell() {
     const visible = analogClockOn || calendarOn;
     el.analogClock?.classList.toggle('visible', visible);
+    if (!analogClockOn) hideClockCrown();
     if (!visible && breathOn) setClockBreath(false);
   }
 
@@ -1553,7 +1784,7 @@
    * @param {boolean} [persist]
    */
   function setCalendarScale(next, persist = true) {
-    calendarOn = Boolean(next);
+    calendarOn = Boolean(next) && analogClockOn;
     el.clockCalArc?.classList.toggle('visible', calendarOn);
     syncAmbientClockShell();
     if (calendarOn) renderCalendarScale();
@@ -1570,7 +1801,9 @@
   }
 
   function getBgNoiseTargetGain() {
-    const effVol = breathNoiseDucking ? Math.min(bgNoiseVol, 0.5) : bgNoiseVol;
+    let effVol = bgNoiseVol;
+    if (breathNoiseDucking) effVol = Math.min(effVol, 0.5);
+    if (clockTimerNoiseDucking) effVol = Math.min(effVol, 0.3);
     return Math.pow(effVol, 1.6) * 0.9;
   }
 
@@ -1590,6 +1823,7 @@
    */
   function setBgNoiseVolume(nextVol, persist = true) {
     breathNoiseDucking = false;
+    clockTimerNoiseDucking = false;
     bgNoiseVol = Math.round(clamp(nextVol, 0.05, 1) * 100) / 100;
     syncBgNoiseVolume();
     if (persist) savePrefs();
@@ -2199,6 +2433,7 @@
     const num = Number.isFinite(Number(val)) ? Number(val) : 1;
     curVolume = Math.round(clamp(num, 0, 1) * 100) / 100;
     breathDucking = false;
+    clockTimerDucking = false;
     cancelAudioDuck();
     const pct = Math.round(curVolume * 100);
     el.volFill.style.height = pct + '%';
@@ -2506,7 +2741,10 @@
       delayMs: 400,
       holdClass: false,
       onClick: () => setAnalogClock(!analogClockOn, true),
-      onHold: () => setCalendarScale(!calendarOn, true)
+      onHold: () => {
+        if (!analogClockOn) { showToast('Turn on Clock first'); return; }
+        setCalendarScale(!calendarOn, true);
+      }
     });
 
     bindHoldAction(el.reelR, {
@@ -2532,11 +2770,12 @@
     };
     el.analogClock?.addEventListener('pointerdown', (e) => {
       if (e.pointerType === 'mouse' && e.button !== 0) return;
-      if (closestEl(e.target, '.clock-cal-hit')) return;
+      if (closestEl(e.target, '.clock-cal-hit, .clock-crown')) return;
       getSharedAudioCtx();
       analogClockDownMs = performance.now();
       analogClockHeld = false;
       cancelClockHold();
+      if (clockTimerRinging) return;
       analogClockHoldTimer = window.setTimeout(() => {
         analogClockHoldTimer = undefined;
         analogClockHeld = true;
@@ -2547,11 +2786,94 @@
     el.analogClock?.addEventListener('pointercancel', cancelClockHold);
     el.analogClock?.addEventListener('pointerleave', cancelClockHold);
     el.analogClock?.addEventListener('click', (e) => {
-      if (closestEl(e.target, '.clock-cal-hit')) return;
+      if (closestEl(e.target, '.clock-cal-hit, .clock-crown')) return;
+      if (clockTimerRinging) {
+        stopClockTimerAlarm(true);
+        analogClockDownMs = 0;
+        return;
+      }
       if (analogClockHeld) { analogClockHeld = false; return; }
+      showClockCrown(2500);
       handleBgTap(analogClockDownMs || performance.now());
       analogClockDownMs = 0;
     });
+
+    let crownPointerId = -1;
+    let crownStartY = 0;
+    let crownStartIdx = 0;
+    let crownCurIdx = 0;
+    let crownDragged = false;
+    const previewCrownIdx = (/** @type {number} */ idx) => {
+      crownCurIdx = clamp(idx, 0, CLOCK_TIMER_PRESETS.length - 1);
+      const mins = CLOCK_TIMER_PRESETS[crownCurIdx];
+      pulseHaptic(8);
+      previewClockMinuteOffset(mins);
+      showSheetPulse(mins > 0 ? `${mins}m` : 'Off', { visMs: 2500, counting: mins === 0 });
+    };
+    el.clockCrown?.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      e.stopPropagation();
+      getSharedAudioCtx();
+      clearTimeout(clockCrownHideTimer);
+      clockCrownHideTimer = undefined;
+      crownPointerId = e.pointerId;
+      crownStartY = e.clientY;
+      crownStartIdx = clockTimerEndMs > 0 ? clockTimerPresetIdx : 0;
+      crownCurIdx = crownStartIdx;
+      crownDragged = false;
+      el.clockCrown.classList.add('dragging');
+      try { el.clockCrown.setPointerCapture(e.pointerId); } catch {}
+    });
+    el.clockCrown?.addEventListener('pointermove', (e) => {
+      if (e.pointerId !== crownPointerId) return;
+      const dy = e.clientY - crownStartY;
+      if (!crownDragged && Math.abs(dy) < 10) return;
+      crownDragged = true;
+      const step = Math.round(dy / 16);
+      const nextIdx = clamp(crownStartIdx + step, 0, CLOCK_TIMER_PRESETS.length - 1);
+      if (nextIdx !== crownCurIdx) previewCrownIdx(nextIdx);
+    });
+    const finishCrownDrag = (/** @type {PointerEvent} */ e, /** @type {boolean} */ cancelled) => {
+      if (e.pointerId !== crownPointerId) return;
+      crownPointerId = -1;
+      el.clockCrown?.classList.remove('dragging');
+      try { el.clockCrown?.releasePointerCapture(e.pointerId); } catch {}
+      restoreClockMinuteHand();
+      if (cancelled) {
+        updateClockTimerVisual();
+        showClockCrown(2500);
+        return;
+      }
+      if (!crownDragged) {
+        if (clockTimerRinging) stopClockTimerAlarm(true);
+        else if (clockTimerEndMs > 0) { clearClockTimer(true); showClockCrown(2500); }
+        else showClockCrown(2500);
+        return;
+      }
+      const mins = CLOCK_TIMER_PRESETS[crownCurIdx];
+      if (mins > 0) startClockTimer(mins);
+      else clearClockTimer(true);
+      showClockCrown(2500);
+    };
+    el.clockCrown?.addEventListener('pointerup', (e) => finishCrownDrag(e, false));
+    el.clockCrown?.addEventListener('pointercancel', (e) => finishCrownDrag(e, true));
+    el.clockCrown?.addEventListener('click', (e) => e.stopPropagation());
+    el.clockCrown?.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      getSharedAudioCtx();
+      showClockCrown(2500);
+      const baseIdx = clockTimerEndMs > 0 ? clockTimerPresetIdx : 0;
+      const dir = e.deltaY > 0 ? 1 : -1;
+      const nextIdx = clamp(baseIdx + dir, 0, CLOCK_TIMER_PRESETS.length - 1);
+      if (nextIdx === baseIdx) return;
+      previewCrownIdx(nextIdx);
+      clearTimeout(clockCrownWheelTimer);
+      clockCrownWheelTimer = window.setTimeout(restoreClockMinuteHand, 650);
+      const mins = CLOCK_TIMER_PRESETS[nextIdx];
+      if (mins > 0) startClockTimer(mins);
+      else clearClockTimer(true);
+    }, { passive: false });
 
     /** @type {number | undefined} */
     let calTapHoverTimer;
@@ -2811,7 +3133,9 @@
       if (!awaySinceMs) awaySinceMs = Date.now();
     };
     const notifyReturnIfAway = () => {
-      if (!awaySinceMs || document.hidden) return;
+      if (document.hidden) return;
+      if (clockTimerRinging) stopClockTimerAlarm(true);
+      if (!awaySinceMs) return;
       const sec = Math.round((Date.now() - awaySinceMs) / 1000);
       awaySinceMs = 0;
       if (chimeOn && sec >= 900 && el.launcher.classList.contains('hidden')) {
@@ -2834,6 +3158,8 @@
             updateSleepBarUI();
             if (analogClockOn) startAnalogClockLoop();
             if (calendarOn) renderCalendarScale();
+            if (clockTimerEndMs > 0 && Date.now() >= clockTimerEndMs) triggerClockTimerAlarm();
+            else if (clockTimerEndMs > 0) updateClockTimerVisual();
             if (!el.audio.paused) startReelLoop();
           }
         }

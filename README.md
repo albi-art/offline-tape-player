@@ -16,7 +16,7 @@ Zero-build offline PWA audio player for long mixes, podcasts, and local folders.
 | --- | --- | --- |
 | **Play / Pause** | Play / Pause *(Beta: soft fade)* | Speed (`Slower / Normal / Faster`) |
 | **Prev / Next** | Previous / Next track | Scrub `±5s` → `±15s` *(Beta: audio preview while paused)* |
-| **Cassette Deck *(Beta)*** | Left reel: toggle analog clock *(hold clock: 4–6s Meditation with heartbeat cues, auto-ducking & duration on finish)* · Right reel: open Obsidian note · Seek bar: dwell hover shows timestamp | Hold left reel: toggle calendar arc · Hold right reel: set Obsidian note & heading · Hold deck: cassette ↔ minimal view |
+| **Cassette Deck *(Beta)*** | Left reel: toggle analog clock *(click clock: crown timer `1–60m` with dial marker & 10s chime · hold clock: 4–6s Meditation)* · Right reel: open Obsidian note · Seek bar: dwell hover shows timestamp | Hold left reel: toggle calendar arc *(with clock on)* · Hold right reel: set Obsidian note & heading · Hold deck: cassette ↔ minimal view |
 | **Track Title** | — | Copy title |
 | **Current Time** | Toggle `%` ↔ `MM:SS` | Session QR & `#s=` link |
 | **Duration** | Toggle `1h20m` ↔ `01:20:00` | Toggle track **Loop (`↻`)** *(Beta)* |

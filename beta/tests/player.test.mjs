@@ -210,15 +210,12 @@ test('[beta/index.html] left reel analog clock and calendar arc toggle independe
   assert.equal(api.el.analogClock.classList.contains('visible'), false);
   assert.equal(JSON.parse(window.localStorage.getItem('tape_prefs')).cal, false);
 
-  // Calendar can still be shown alone via hold
+  // Calendar cannot be enabled when clock is hidden
   api.setCalendarScale(true, true);
   assert.equal(api.el.clockFace.classList.contains('visible'), false);
-  assert.equal(api.el.clockCalArc.classList.contains('visible'), true);
-  assert.equal(api.el.analogClock.classList.contains('visible'), true);
-
-  api.setCalendarScale(false, true);
-  assert.equal(api.el.analogClock.classList.contains('visible'), false);
   assert.equal(api.el.clockCalArc.classList.contains('visible'), false);
+  assert.equal(api.el.analogClock.classList.contains('visible'), false);
+  assert.equal(JSON.parse(window.localStorage.getItem('tape_prefs')).cal, false);
 });
 
 test('[beta/index.html] right reel Obsidian note arms on unset first click, opens app on second click, persists config, and builds URI', () => {

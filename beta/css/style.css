@@ -110,8 +110,9 @@ body.drop-active .player-card, body.drop-active .overlay-sheet { box-shadow: 0 0
 .analog-clock.visible { display: block; }
 .analog-clock:active { transform: scale(0.97); }
 .analog-clock svg { width: 100%; height: 100%; display: block; overflow: visible; }
-.clock-dots { opacity: 0.3; transition: opacity 0.2s ease; }
+.clock-dots { opacity: 0.3; transition: opacity 0.6s ease; }
 .analog-clock:hover .clock-dots { opacity: 0.85; }
+.analog-clock.breathing .clock-dots { opacity: 0; }
 .clock-face { display: none; opacity: 0.3; transition: opacity 0.2s ease; }
 .clock-face.visible { display: block; }
 .analog-clock:hover .clock-face { opacity: 0.85; }
@@ -139,6 +140,28 @@ body.drop-active .player-card, body.drop-active .overlay-sheet { box-shadow: 0 0
   0%, 100% { transform: translateY(0px); opacity: 0.45; }
   40% { transform: translateY(-72px); opacity: 0.92; }
 }
+@keyframes clockTimerRing {
+  0%, 100% { opacity: 0.25; }
+  50% { opacity: 0.9; }
+}
+@keyframes clockTimerDotPulse {
+  0%, 100% { opacity: 0.2; }
+  50% { opacity: 0.78; }
+}
+.clock-timer-dot {
+  fill: var(--accent-hi); opacity: 0; pointer-events: none;
+  transform-origin: 60px 60px; transition: opacity 0.3s ease;
+}
+.clock-timer-dot.active { animation: clockTimerDotPulse 2.4s ease-in-out infinite; }
+.clock-timer-dot.ringing { animation: clockTimerRing 0.9s ease-in-out infinite; }
+.clock-crown { opacity: 0; pointer-events: none; cursor: ns-resize; touch-action: none; transition: opacity 0.75s ease; }
+.clock-crown.shown { opacity: 0.55; pointer-events: auto; transition: opacity 0.2s ease; }
+.clock-crown.shown:hover, .clock-crown.dragging { opacity: 0.92; pointer-events: auto; }
+.clock-crown.ringing { opacity: 0.95; pointer-events: auto; animation: clockTimerRing 1.3s ease-in-out infinite; }
+.clock-crown-hit { fill: transparent; stroke: none; pointer-events: all; }
+.clock-crown-body { fill: #2a211d; stroke: #8c6f5e; stroke-width: 1; transition: stroke 0.15s ease, fill 0.15s ease; }
+.clock-crown.active .clock-crown-body, .clock-crown.dragging .clock-crown-body, .clock-crown:hover .clock-crown-body { stroke: var(--accent-hi); fill: #3a2d26; }
+.clock-crown-knurl { stroke: #6e5a4f; stroke-width: 0.8; stroke-linecap: round; pointer-events: none; }
 .clock-cal-arc { display: none; }
 .clock-cal-arc.visible { display: block; }
 .clock-cal-other { fill: none; stroke: var(--accent-hi); stroke-width: 1.5; stroke-linecap: round; opacity: 0; pointer-events: none; transition: opacity 0.2s ease; }
@@ -148,8 +171,18 @@ body.drop-active .player-card, body.drop-active .overlay-sheet { box-shadow: 0 0
 .clock-cal-seg.today { opacity: 0.55; }
 .clock-cal-seg.hovered { opacity: 0.9; }
 .clock-cal-hit { fill: none; stroke: transparent; stroke-width: 12; pointer-events: stroke; cursor: pointer; }
-.clock-hand-h { stroke: #9e887a; stroke-width: 2.3; stroke-linecap: round; }
-.clock-hand-m { stroke: var(--accent-hi); stroke-width: 1.5; stroke-linecap: round; }
+.clock-hand-offset { transform-origin: 60px 60px; transition: transform 1.8s cubic-bezier(0.22, 1, 0.36, 1); }
+.clock-hand-offset.winding { transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1); }
+.clock-hand-h {
+  stroke: #9e887a; stroke-width: 2.3; stroke-linecap: round;
+  stroke-dasharray: 30 60; stroke-dashoffset: 0; transition: stroke-dashoffset 0.75s ease;
+}
+.clock-hand-m {
+  stroke: var(--accent-hi); stroke-width: 1.5; stroke-linecap: round;
+  stroke-dasharray: 42 60; stroke-dashoffset: 0; transition: stroke-dashoffset 0.75s ease;
+}
+.clock-face.breathing .clock-hand-h { stroke-dashoffset: -29.9; }
+.clock-face.breathing .clock-hand-m { stroke-dashoffset: -34; }
 
 .cal-readout {
   height: 18px; line-height: 18px; font-family: var(--mono); font-size: 11px; letter-spacing: 0.06em;
