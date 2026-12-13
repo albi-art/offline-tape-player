@@ -175,8 +175,9 @@
     renderCurTime(0, 0);
     renderCassetteTape(0);
     setMinimalView(minimalView, false);
+    const initCal = calendarOn;
     setAnalogClock(analogClockOn, false);
-    setCalendarScale(calendarOn, false);
+    setCalendarScale(initCal, false);
     bindEvents();
 
     const storedInit = storage.get(KEYS.init) || '';
@@ -1286,6 +1287,11 @@
   function setAnalogClock(next, persist = true) {
     analogClockOn = Boolean(next);
     el.clockFace?.classList.toggle('visible', analogClockOn);
+    if (!analogClockOn && calendarOn) {
+      calendarOn = false;
+      el.clockCalArc?.classList.remove('visible');
+      showCalReadout('');
+    }
     syncAmbientClockShell();
     if (analogClockOn) startAnalogClockLoop();
     else stopAnalogClockLoop();

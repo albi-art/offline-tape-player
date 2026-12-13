@@ -198,14 +198,23 @@ test('[beta/index.html] left reel analog clock and calendar arc toggle independe
   assert.equal(api.el.clockHandM.getAttribute('transform'), 'rotate(180.0 60 60)');
   assert.equal(api.el.clockHandH.getAttribute('transform'), 'rotate(105.0 60 60)');
 
-  // Calendar works independently even when clock is turned off
+  // Turning calendar on with clock enabled, then hiding clock also hides calendar
+  api.setCalendarScale(true, true);
+  assert.equal(api.el.clockCalArc.classList.contains('visible'), true);
+  assert.equal(JSON.parse(window.localStorage.getItem('tape_prefs')).cal, true);
+  assert.ok(api.el.clockCalArc.innerHTML.includes('clock-cal-seg today'));
+
   api.setAnalogClock(false, true);
+  assert.equal(api.el.clockFace.classList.contains('visible'), false);
+  assert.equal(api.el.clockCalArc.classList.contains('visible'), false);
+  assert.equal(api.el.analogClock.classList.contains('visible'), false);
+  assert.equal(JSON.parse(window.localStorage.getItem('tape_prefs')).cal, false);
+
+  // Calendar can still be shown alone via hold
   api.setCalendarScale(true, true);
   assert.equal(api.el.clockFace.classList.contains('visible'), false);
   assert.equal(api.el.clockCalArc.classList.contains('visible'), true);
   assert.equal(api.el.analogClock.classList.contains('visible'), true);
-  assert.equal(JSON.parse(window.localStorage.getItem('tape_prefs')).cal, true);
-  assert.ok(api.el.clockCalArc.innerHTML.includes('clock-cal-seg today'));
 
   api.setCalendarScale(false, true);
   assert.equal(api.el.analogClock.classList.contains('visible'), false);
