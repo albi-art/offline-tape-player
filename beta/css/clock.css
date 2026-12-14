@@ -88,8 +88,14 @@
 .clock-cal-arc { display: none; opacity: 1; transition: opacity 0.6s ease; }
 .clock-cal-arc.visible { display: block; }
 .analog-clock.breathing .clock-cal-arc { opacity: 0; pointer-events: none; }
-.clock-cal-seg { fill: none; stroke: var(--accent-hi); stroke-width: 1.8; stroke-linecap: round; opacity: 0.14; pointer-events: none; transition: opacity 0.14s ease; }
+.clock-cal-seg { fill: none; stroke: var(--accent-hi); stroke-width: 1.8; stroke-linecap: round; opacity: 0.14; pointer-events: stroke; cursor: pointer; transition: opacity 0.14s ease; }
 .clock-cal-seg.today { opacity: 0.55; }
+.clock-cal-day {
+  fill: var(--accent-hi); font-family: var(--mono); font-size: 48px; font-weight: 300;
+  opacity: 0; pointer-events: none; transition: opacity 0.16s ease;
+}
+.clock-cal-day.show { opacity: 0.92; }
+.analog-clock.cal-day-visible .clock-face { opacity: 0; }
 .clock-hand-offset { transform-origin: 60px 60px; transition: transform 1.8s cubic-bezier(0.22, 1, 0.36, 1); }
 .clock-hand-offset.winding { transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1); }
 .clock-hand-h {
@@ -108,17 +114,11 @@
   display: flex; align-items: center; justify-content: center;
   margin-bottom: -4px;
 }
-.cal-readout, .weather-readout {
+.weather-readout {
   height: 18px; line-height: 18px; font-family: var(--mono); font-size: 11px; letter-spacing: 0.06em;
   color: var(--accent-hi); opacity: 0; transition: opacity 0.16s ease;
 }
-.cal-readout {
-  position: absolute; left: 50%; bottom: 0; transform: translateX(-50%);
-  white-space: nowrap; pointer-events: none;
-  transition: opacity 0.16s ease, transform 0.16s ease;
-}
-.weather-readout.show + .cal-readout { transform: translate(-50%, -18px); }
-.cal-readout.show, .weather-readout.show { opacity: 0.85; }
+.weather-readout.show { opacity: 0.85; }
 .weather-readout { display: inline-flex; align-items: flex-start; justify-content: center; gap: 8px; pointer-events: none; }
 .weather-readout.show { pointer-events: auto; }
 .weather-temp-val {
