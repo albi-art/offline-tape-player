@@ -597,6 +597,7 @@
       };
       el.clockCrown?.addEventListener('pointerdown', (e) => {
         if (e.pointerType === 'mouse' && e.button !== 0) return;
+        e.preventDefault();
         e.stopPropagation();
         getSharedAudioCtx();
         clearTimeout(clockCrownHideTimer);
@@ -609,8 +610,8 @@
         el.clockCrown.classList.add('dragging');
         try { el.clockCrown.setPointerCapture(e.pointerId); } catch {}
       });
-      el.clockCrown?.addEventListener('pointermove', (e) => {
-        if (e.pointerId !== crownPointerId) return;
+      window.addEventListener('pointermove', (e) => {
+        if (crownPointerId === -1 || e.pointerId !== crownPointerId) return;
         const dy = e.clientY - crownStartY;
         if (!crownDragged && Math.abs(dy) < 10) return;
         crownDragged = true;
@@ -618,11 +619,14 @@
         const nextIdx = clamp(crownStartIdx + step, 0, CLOCK_TIMER_PRESETS.length - 1);
         if (nextIdx !== crownCurIdx) previewCrownIdx(nextIdx);
       });
+      window.addEventListener('touchmove', (e) => {
+        if (crownPointerId !== -1) e.preventDefault();
+      }, { passive: false });
       const finishCrownDrag = (/** @type {PointerEvent} */ e, /** @type {boolean} */ cancelled) => {
-        if (e.pointerId !== crownPointerId) return;
+        if (crownPointerId === -1 || e.pointerId !== crownPointerId) return;
         crownPointerId = -1;
         el.clockCrown?.classList.remove('dragging');
-        try { el.clockCrown?.releasePointerCapture(e.pointerId); } catch {}
+        try { if (el.clockCrown?.hasPointerCapture?.(e.pointerId)) el.clockCrown.releasePointerCapture(e.pointerId); } catch {}
         restoreClockMinuteHand();
         if (cancelled) {
           updateClockTimerVisual();
@@ -640,8 +644,8 @@
         else clearClockTimer(true);
         showClockCrown(2500);
       };
-      el.clockCrown?.addEventListener('pointerup', (e) => finishCrownDrag(e, false));
-      el.clockCrown?.addEventListener('pointercancel', (e) => finishCrownDrag(e, true));
+      window.addEventListener('pointerup', (e) => finishCrownDrag(e, false));
+      window.addEventListener('pointercancel', (e) => finishCrownDrag(e, true));
       el.clockCrown?.addEventListener('click', (e) => e.stopPropagation());
       el.clockCrown?.addEventListener('wheel', (e) => {
         e.preventDefault();

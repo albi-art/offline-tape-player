@@ -7,7 +7,7 @@
 .analog-clock {
   display: none; width: clamp(124px, 26vh, 188px); height: clamp(124px, 26vh, 188px);
   padding: 0; background: transparent; border-radius: 50%;
-  pointer-events: auto; cursor: pointer; touch-action: manipulation;
+  pointer-events: auto; cursor: pointer; touch-action: none;
   transition: transform 0.2s ease;
 }
 .analog-clock.visible { display: block; }
