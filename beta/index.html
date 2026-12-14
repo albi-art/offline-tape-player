@@ -50,7 +50,6 @@
 <div class="ambient-widgets" id="ambientWidgets">
   <div class="clock-top-readouts">
     <div class="weather-readout" id="weatherReadout" aria-live="polite"></div>
-    <div class="cal-readout" id="calReadout" aria-live="polite"></div>
   </div>
   <button type="button" class="analog-clock" id="analogClock" aria-label="Show Clock">
     <svg viewBox="0 0 120 120" aria-hidden="true">
@@ -69,6 +68,7 @@
         <circle class="clock-dot" cx="12" cy="60" r="1.9"/>
       </g>
       <circle class="clock-timer-dot" id="clockTimerDot" cx="60" cy="12" r="2.7"/>
+      <text class="clock-cal-day" id="clockCalDay" x="60" y="72" text-anchor="middle" aria-live="polite"></text>
       <g class="clock-face" id="clockFace">
         <g class="clock-hand-offset" id="clockHandHOffset">
           <line class="clock-hand-h" id="clockHandH" x1="60" y1="60" x2="60" y2="30"/>

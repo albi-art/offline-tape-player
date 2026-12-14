@@ -54,7 +54,7 @@
     /** @type {number | undefined} */
     let analogClockTimer;
     /** @type {number | undefined} */
-    let calReadoutTimer;
+    let calDayTimer;
     let renderedCalKey = '';
 
     function updateAnalogClock(date = new Date()) {
@@ -163,7 +163,7 @@
         guide?.classList.add('breathing');
       }
       if (breathOn) {
-        showCalReadout('');
+        hideCalDay();
         ctx.weather?.showWeatherReadout('');
         breathStartedMs = Date.now();
         const audioCap = bgNoiseOn ? 0.1 : 0.2;
@@ -438,7 +438,7 @@
       if (!analogClockOn && calendarOn) {
         calendarOn = false;
         el.clockCalArc?.classList.remove('visible');
-        showCalReadout('');
+        hideCalDay();
       }
       syncAmbientClockShell();
       if (analogClockOn) startAnalogClockLoop();
@@ -446,19 +446,24 @@
       if (persist) savePrefs();
     }
 
-    /** @param {string} text @param {number} [autoHideMs] */
-    function showCalReadout(text, autoHideMs = 0) {
-      if (!el.calReadout) return;
-      clearTimeout(calReadoutTimer);
-      calReadoutTimer = undefined;
-      el.calReadout.textContent = text;
-      el.calReadout.classList.toggle('show', Boolean(text));
-      if (autoHideMs > 0 && text) {
-        calReadoutTimer = window.setTimeout(() => {
-          calReadoutTimer = undefined;
-          el.calReadout?.classList.remove('show');
-        }, autoHideMs);
+    /** @param {number|string} day @param {number} [autoHideMs] */
+    function showCalDay(day, autoHideMs = 2500) {
+      if (!el.clockCalDay || !el.analogClock) return;
+      clearTimeout(calDayTimer);
+      calDayTimer = undefined;
+      el.clockCalDay.textContent = String(day);
+      el.clockCalDay.classList.add('show');
+      el.analogClock.classList.add('cal-day-visible');
+      if (autoHideMs > 0) {
+        calDayTimer = window.setTimeout(hideCalDay, autoHideMs);
       }
+    }
+
+    function hideCalDay() {
+      clearTimeout(calDayTimer);
+      calDayTimer = undefined;
+      el.clockCalDay?.classList.remove('show');
+      el.analogClock?.classList.remove('cal-day-visible');
     }
 
     function renderCalendarScale(date = new Date()) {
@@ -502,7 +507,7 @@
         const [x2, y2] = pt(a2);
         const segD = `M ${x1.toFixed(2)} ${y1.toFixed(2)} A ${R} ${R} 0 0 1 ${x2.toFixed(2)} ${y2.toFixed(2)}`;
         const cls = d === today ? 'clock-cal-seg today' : 'clock-cal-seg';
-        parts.push(`<path class="${cls}" d="${segD}"/>`);
+        parts.push(`<path class="${cls}" data-day="${d}" d="${segD}"/>`);
       }
       el.clockCalArc.innerHTML = parts.join('');
     }
@@ -516,7 +521,7 @@
       el.clockCalArc?.classList.toggle('visible', calendarOn);
       syncAmbientClockShell();
       if (calendarOn) renderCalendarScale();
-      else showCalReadout('');
+      else hideCalDay();
       if (persist) savePrefs();
     }
 
@@ -567,11 +572,15 @@
         showClockCrown(2500);
         ctx.weather?.refreshIfStale();
         if (!breathOn) ctx.weather?.flashWeatherReadout(2500);
-        if (calendarOn && !breathOn) {
-          showCalReadout(String(new Date().getDate()), 2500);
-        }
         handleBgTap(analogClockDownMs || performance.now());
         analogClockDownMs = 0;
+      });
+      el.clockCalArc?.addEventListener('click', (e) => {
+        const segment = closestEl(e.target, '.clock-cal-seg');
+        if (!segment || breathOn) return;
+        e.stopPropagation();
+        const day = Number(segment.getAttribute('data-day'));
+        if (Number.isInteger(day) && day > 0) showCalDay(day, 2500);
       });
 
       let crownPointerId = -1;
