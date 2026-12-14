@@ -218,7 +218,7 @@
     let userRequestedReload = false;
     let reloaded = false;
     let lastCheckMs = Date.now();
-    const CHECK_COOLDOWN_MS = 60_000;
+    const CHECK_COOLDOWN_MS = 15_000;
 
     const triggerReload = () => {
       if (reloaded) return;
@@ -243,6 +243,16 @@
       onUpdateReady?.(applyUpdate);
     };
 
+    /** @param {ServiceWorker | null | undefined} sw */
+    const watchInstalling = (sw) => {
+      if (!sw) return;
+      sw.addEventListener('statechange', () => {
+        if (sw.state === 'installed' && navigator.serviceWorker.controller) {
+          notifyReady(sw);
+        }
+      });
+    };
+
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (userRequestedReload) triggerReload();
     });
@@ -250,16 +260,9 @@
     navigator.serviceWorker.register('../sw.js', { scope: '../', updateViaCache: 'none' })
       .then((reg) => {
         if (reg.waiting && navigator.serviceWorker.controller) notifyReady(reg.waiting);
+        else if (reg.installing) watchInstalling(reg.installing);
 
-        reg.addEventListener('updatefound', () => {
-          const installing = reg.installing;
-          if (!installing) return;
-          installing.addEventListener('statechange', () => {
-            if (installing.state === 'installed' && navigator.serviceWorker.controller) {
-              notifyReady(reg.waiting || installing);
-            }
-          });
-        });
+        reg.addEventListener('updatefound', () => watchInstalling(reg.installing));
 
         const checkUpdate = () => {
           const now = Date.now();
@@ -268,6 +271,7 @@
           reg.update().catch(() => {});
         };
         window.addEventListener('online', checkUpdate);
+        window.addEventListener('focus', checkUpdate);
         document.addEventListener('visibilitychange', () => {
           if (document.visibilityState === 'visible') checkUpdate();
         });
