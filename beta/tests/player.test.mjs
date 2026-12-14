@@ -527,3 +527,66 @@ test('[beta/index.html] Radio sync preserves ms precision, ignores <2s HTTP Date
   lib.persistCurrentProgress();
   assert.equal(libState.progressCache.t1.t, 42.5);
 });
+
+test('[beta/index.html] registerOfflineServiceWorker detects updates and triggers SKIP_WAITING + reload on user click', async () => {
+  const { window } = loadPlayerModule('beta/index.html');
+  let reloaded = 0;
+  window.location.reload = () => { reloaded++; };
+
+  const swListeners = new Map();
+  const regListeners = new Map();
+  const posted = [];
+  const waitingSw = {
+    state: 'installed',
+    postMessage: (msg) => posted.push(msg),
+    addEventListener: () => {}
+  };
+  const fakeReg = {
+    waiting: null,
+    installing: null,
+    update: () => Promise.resolve(),
+    addEventListener: (type, fn) => {
+      if (!regListeners.has(type)) regListeners.set(type, []);
+      regListeners.get(type).push(fn);
+    }
+  };
+  window.navigator.serviceWorker = {
+    controller: {},
+    register: async () => fakeReg,
+    addEventListener: (type, fn) => {
+      if (!swListeners.has(type)) swListeners.set(type, []);
+      swListeners.get(type).push(fn);
+    }
+  };
+
+  let applyFn = null;
+  window.TapeBeta.utils.registerOfflineServiceWorker({
+    onUpdateReady: (fn) => { applyFn = fn; }
+  });
+  await new Promise((r) => setImmediate(r));
+  assert.equal(applyFn, null);
+
+  // Simulate new SW installing -> installed
+  let stateChangeCb = null;
+  fakeReg.installing = {
+    state: 'installing',
+    postMessage: (msg) => posted.push(msg),
+    addEventListener: (type, fn) => { if (type === 'statechange') stateChangeCb = fn; }
+  };
+  for (const fn of regListeners.get('updatefound') || []) fn();
+  fakeReg.installing.state = 'installed';
+  fakeReg.waiting = waitingSw;
+  stateChangeCb();
+  assert.equal(typeof applyFn, 'function');
+
+  // Unprompted controllerchange does not force-reload mid-playback
+  for (const fn of swListeners.get('controllerchange') || []) fn();
+  assert.equal(reloaded, 0);
+
+  // User clicks Update -> posts SKIP_WAITING, then controllerchange reloads page once
+  applyFn();
+  assert.equal(posted.length, 1);
+  assert.equal(posted[0].type, 'SKIP_WAITING');
+  for (const fn of swListeners.get('controllerchange') || []) fn();
+  assert.equal(reloaded, 1);
+});

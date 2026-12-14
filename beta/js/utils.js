@@ -207,10 +207,72 @@
     return avg > 0 ? Math.round(60000 / avg) : 0;
   }
 
-  function registerOfflineServiceWorker() {
+  /**
+   * @param {{ onUpdateReady?: (applyUpdate: () => void) => void }} [opts]
+   */
+  function registerOfflineServiceWorker({ onUpdateReady } = {}) {
     if (!('serviceWorker' in navigator)) return;
     if (!['http:', 'https:'].includes(location.protocol)) return;
-    navigator.serviceWorker.register('../sw.js', { scope: '../', updateViaCache: 'none' }).catch(() => {});
+
+    let waitingWorker = /** @type {ServiceWorker | null} */ (null);
+    let userRequestedReload = false;
+    let reloaded = false;
+    let lastCheckMs = Date.now();
+    const CHECK_COOLDOWN_MS = 60_000;
+
+    const triggerReload = () => {
+      if (reloaded) return;
+      reloaded = true;
+      location.reload();
+    };
+
+    const applyUpdate = () => {
+      userRequestedReload = true;
+      if (waitingWorker) {
+        waitingWorker.postMessage({ type: 'SKIP_WAITING' });
+        window.setTimeout(triggerReload, 1500);
+      } else {
+        triggerReload();
+      }
+    };
+
+    /** @param {ServiceWorker | null | undefined} sw */
+    const notifyReady = (sw) => {
+      if (!sw) return;
+      waitingWorker = sw;
+      onUpdateReady?.(applyUpdate);
+    };
+
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (userRequestedReload) triggerReload();
+    });
+
+    navigator.serviceWorker.register('../sw.js', { scope: '../', updateViaCache: 'none' })
+      .then((reg) => {
+        if (reg.waiting && navigator.serviceWorker.controller) notifyReady(reg.waiting);
+
+        reg.addEventListener('updatefound', () => {
+          const installing = reg.installing;
+          if (!installing) return;
+          installing.addEventListener('statechange', () => {
+            if (installing.state === 'installed' && navigator.serviceWorker.controller) {
+              notifyReady(reg.waiting || installing);
+            }
+          });
+        });
+
+        const checkUpdate = () => {
+          const now = Date.now();
+          if (now - lastCheckMs < CHECK_COOLDOWN_MS) return;
+          lastCheckMs = now;
+          reg.update().catch(() => {});
+        };
+        window.addEventListener('online', checkUpdate);
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'visible') checkUpdate();
+        });
+      })
+      .catch(() => {});
   }
 
   const ns = /** @type {any} */ (window).TapeBeta = /** @type {any} */ (window).TapeBeta || {};

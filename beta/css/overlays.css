@@ -138,6 +138,23 @@
 }
 .ui-tooltip.show { opacity: 1; transform: translate3d(0, 0, 0); }
 
+.sw-update-btn {
+  position: fixed; top: calc(16px + env(safe-area-inset-top, 0px)); right: 16px; z-index: 220;
+  display: inline-flex; align-items: center; gap: 6px;
+  height: 30px; padding: 0 11px; border-radius: 999px;
+  background-color: #241e1c; border: 1px solid var(--accent); color: var(--accent-hi);
+  font-size: 12px; font-weight: 600; white-space: nowrap;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.6);
+  opacity: 0; pointer-events: none; transform: translateY(-6px);
+  transition: opacity 0.18s ease, transform 0.18s ease, background-color 0.15s ease;
+  touch-action: manipulation;
+}
+.sw-update-btn svg { width: 13px; height: 13px; }
+.sw-update-btn.show { opacity: 1; pointer-events: auto; transform: translateY(0); }
+.sw-update-btn:hover { background-color: #2f2622; }
+.sw-update-btn:active { background-color: var(--accent); color: #f3ece6; }
+.sw-update-btn:disabled { opacity: 0.65; pointer-events: none; }
+
 .paste-prompt {
   display: none; position: absolute; left: 0; right: 0; bottom: calc(var(--toggle-h) + var(--gap)); z-index: 50;
   background-color: var(--surface); border: 1px solid #3c312b; border-radius: 14px;

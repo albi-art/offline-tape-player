@@ -1,4 +1,4 @@
-const CACHE_NAME = 'offline-tape-player-v31';
+const CACHE_NAME = 'offline-tape-player-v32';
 const APP_SHELL = [
   './',
   './index.html',
@@ -45,8 +45,11 @@ self.addEventListener('install', (event) => {
           return cache.put(url, res);
         })
       )))
-      .then(() => self.skipWaiting())
   );
+});
+
+self.addEventListener('message', (event) => {
+  if (event.data?.type === 'SKIP_WAITING') self.skipWaiting();
 });
 
 self.addEventListener('activate', (event) => {

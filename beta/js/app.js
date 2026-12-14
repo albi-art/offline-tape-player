@@ -94,7 +94,7 @@
     obsNoteInput: /** @type {HTMLInputElement} */ ($('obsNoteInput')), obsHeadingInput: /** @type {HTMLInputElement} */ ($('obsHeadingInput')), obsCancelBtn: $('obsCancelBtn'),
     weatherPopup: $('weatherPopup'), weatherCloseBtn: $('weatherCloseBtn'), weatherUnitBtn: $('weatherUnitBtn'), weatherForm: $('weatherForm'),
     weatherLocInput: /** @type {HTMLInputElement} */ ($('weatherLocInput')), weatherRecent: $('weatherRecent'), weatherCancelBtn: $('weatherCancelBtn'), weatherSaveBtn: /** @type {HTMLButtonElement} */ ($('weatherSaveBtn')),
-    toast: $('toastEl'), tooltip: $('uiTooltip')
+    toast: $('toastEl'), tooltip: $('uiTooltip'), swUpdateBtn: $('swUpdateBtn')
   };
 
   /** @type {Track[]} */
@@ -293,7 +293,19 @@
       triggerHalfHourChime(true, fh, rv);
     });
     window.addEventListener('online', syncServerClockOffset);
-    registerOfflineServiceWorker();
+    registerOfflineServiceWorker({
+      onUpdateReady: (applyUpdate) => {
+        const btn = el.swUpdateBtn;
+        if (!btn) return;
+        btn.classList.add('show');
+        btn.onclick = () => {
+          btn.disabled = true;
+          const lbl = btn.querySelector('span');
+          if (lbl) lbl.textContent = 'Updating...';
+          applyUpdate();
+        };
+      }
+    });
   }
 
   // =========================================================================
