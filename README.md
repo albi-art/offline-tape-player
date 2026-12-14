@@ -21,7 +21,7 @@ Zero-build offline PWA audio player for long mixes, podcasts, and local folders.
 | --- | --- | --- |
 | **Play / Pause** | Play / Pause *(Beta: soft fade)* | Speed (`Slower / Normal / Faster`) |
 | **Prev / Next** | Previous / Next track | Scrub `±5s` → `±15s` *(Beta: audio preview while paused)* |
-| **Cassette Deck *(Beta)*** | Left reel: toggle analog clock *(click clock: crown timer `1–60m` with dial marker & 10s chime · hold clock: 4–6s Meditation)* · Right reel: open Obsidian note · Seek bar: dwell hover shows timestamp | Hold left reel: toggle calendar arc *(with clock on)* · Hold right reel: set Obsidian note & heading · Hold deck: cassette ↔ minimal view |
+| **Cassette Deck *(Beta)*** | Left reel: toggle analog clock *(click clock: crown timer `1–60m` with dial marker & 10s chime · 12h rain ring — clear when dry, arcs only for real rain `≥50%` & `≥0.3mm/h` with hour-hand break · 6 o'clock drop with orbiting wind-source dot — hollow `3–4 m/s`, solid `≥4 m/s` · drop stays subtle when rain ≤30m away, click to toggle & toast `sunrise° · city · peak°` (+ TZ delta), hold `400ms` for city & `°C/°F` · hold clock: 4–6s Meditation)* · Right reel: open Obsidian note · Seek bar: dwell hover shows timestamp | Hold left reel: toggle calendar arc *(with clock on)* · Hold right reel: set Obsidian note & heading · Hold deck: cassette ↔ minimal view |
 | **Track Title** | — | Copy title |
 | **Current Time** | Toggle `%` ↔ `MM:SS` | Session QR & `#s=` link |
 | **Duration** | Toggle `1h20m` ↔ `01:20:00` | Toggle track **Loop (`↻`)** *(Beta)* |
@@ -29,7 +29,7 @@ Zero-build offline PWA audio player for long mixes, podcasts, and local folders.
 | **Background** | Show clock *(Beta: 10 rhythmic taps → `♥ BPM` pulse meter, ~±1–2 BPM)* | Toggle ambient white noise *(soft fade; drag up/down: noise volume)* |
 | **About (`i`)** | Toggle `_about.md` | Open GitHub repo |
 | **Folder** | Pick folder | Save `_state.b64` |
-| **Playlist Bar** | Toggle full-height playlist *(Beta)* / playlist *(Stable)* | Hold center: toggle chime *(half-hour clock + 3/5-note fade chime + `Away` toast after 15m+)* · Hold edge: Stopwatch · Drag: Sleep Timer `15m / 30m / End` *(Beta)* |
+| **Playlist Bar** | Toggle full-height playlist *(Beta)* / playlist *(Stable)* | Hold center: toggle chime *(half-hour clock + 3/5-note fade chime + 30m rain voice alert when weather is on + `Away` toast after 15m+)* · Hold edge: Stopwatch · Drag: Sleep Timer `15m / 30m / End` *(Beta)* |
 | **Shuffle** | Toggle shuffle | — |
 | **Mode** | Toggle **Radio** | Toggle **Random+** |
 | **Volume Rail** | Drag / scroll (`±5%`) / arrows | — |

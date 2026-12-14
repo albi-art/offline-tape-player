@@ -248,3 +248,154 @@ test('[beta/index.html] right reel Obsidian note arms on unset first click, open
   assert.ok(mdHtml.includes('href="obsidian://open?file=Inbox"'));
   assert.ok(mdHtml.includes('href="obsidian://open?file=Log"'));
 });
+
+test('[beta/index.html] weather rain ring classifies rain codes, groups 12h spans, and renders SVG arcs', () => {
+  const { window } = loadPlayerModule('beta/index.html');
+  const w = window.TapeBeta.weather;
+
+  assert.equal(w.isRainCode(0), false);
+  assert.equal(w.isRainCode(3), false);
+  assert.equal(w.isRainCode(73), false); // snow ignored
+  assert.equal(w.isRainCode(51), false); // light drizzle ignored
+  assert.equal(w.isRainCode(61), true);  // rain
+  assert.equal(w.isRainCode(80), true);  // showers
+  assert.equal(w.isRainCode(95), true);  // storm
+
+  const times = [
+    '2026-12-14T12:00', '2026-12-14T13:00', '2026-12-14T14:00', '2026-12-14T15:00',
+    '2026-12-14T16:00', '2026-12-14T17:00'
+  ];
+  const codes = [0, 3, 61, 63, 2, 80];
+  const rainHours = [...w.extractRainHours(times, codes)];
+  assert.deepEqual(rainHours, [14, 15, 17]);
+  const filteredRain = [...w.extractRainHours(times, codes, '', [0, 0, 35, 60, 0, 50], [0, 0, 1.0, 0.1, 0, 0.8])];
+  assert.deepEqual(filteredRain, [17]);
+
+  const spans = [...w.groupRainSpans(rainHours)].map((s) => ({ ...s }));
+  assert.deepEqual(spans, [
+    { startHour: 14, count: 2, label: '14:00–16:00' },
+    { startHour: 17, count: 1, label: '17:00–18:00' }
+  ]);
+
+  const svg = w.renderRainRingMarkup(rainHours);
+  assert.ok(!svg.includes('class="clock-rain-base"'));
+  assert.equal((svg.match(/class="clock-rain-seg"/g) || []).length, 2);
+
+  assert.match(w.buildGeocodeUrl('Novosibirsk'), /geocoding-api\.open-meteo\.com\/v1\/search\?name=Novosibirsk/);
+  assert.match(w.buildForecastUrl(55.04, 82.93), /hourly=weather_code,apparent_temperature,precipitation_probability,precipitation&daily=sunrise,sunset&wind_speed_unit=ms&forecast_days=2/);
+
+  const dayTimes = ['2026-12-14T06:00', '2026-12-14T12:00', '2026-12-14T15:00', '2026-12-14T18:00', '2026-12-14T19:00'];
+  const dayTemps = [18.2, 26.7, 30.5, 24.4, 21.8];
+  const pair = [...w.extractDayTemps('2026-12-14T10:00', dayTimes, dayTemps, ['2026-12-14T06:15'], ['2026-12-14T18:05'])];
+  assert.deepEqual(pair, [18, 31]);
+
+  assert.equal(w.toDisplayTemp(0, 'F'), 32);
+  assert.equal(w.toDisplayTemp(30, 'F'), 86);
+  assert.equal(w.formatCompactTempTrio([18, 31]), '18° · 31°');
+  assert.equal(w.formatCompactTempTrio([0, 30], 'F'), '32° · 86°');
+  assert.equal(w.formatCompactTempTrio([-12, -7]), '-12° · -7°');
+  assert.equal(w.formatTzMismatch(25200, 25200), '');
+  assert.equal(w.formatTzMismatch(0, 25200), '-7h TZ');
+  assert.equal(w.formatTzMismatch(32400, 25200), '+2h TZ');
+
+  const breakSvg = w.renderRainRingMarkup(Array.from({ length: 12 }, (_, i) => i), 45, 45, 5.2);
+  assert.ok(!breakSvg.includes('class="clock-rain-base"'));
+  assert.ok(breakSvg.includes('<path class="clock-rain-seg"'));
+  assert.ok(!breakSvg.includes('<circle class="clock-rain-seg"'));
+  assert.ok(!breakSvg.includes('class="clock-rain-temp"'));
+  assert.ok(breakSvg.includes('class="clock-rain-wind"'));
+  const breezeSvg = w.renderRainRingMarkup([], 45, 45, 3.2);
+  assert.ok(breezeSvg.includes('class="clock-rain-wind light"'));
+  const calmSvg = w.renderRainRingMarkup([], 45, 45, 2.5);
+  assert.ok(!calmSvg.includes('class="clock-rain-wind'));
+
+  assert.equal(w.getNowIsoAtOffset(Date.UTC(2026, 11, 14, 4, 15), 25200), '2026-12-14T11:15');
+
+  // 30-minute rain lead alert triggers only when rain starts next hour (not if already raining)
+  assert.equal(w.isRainStartingIn30Min([14, 15], new Date(2026, 11, 14, 13, 30)), true);
+  assert.equal(w.isRainStartingIn30Min([14, 15], new Date(2026, 11, 14, 14, 30)), false);
+  assert.equal(w.isRainStartingIn30Min([0], new Date(2026, 11, 14, 23, 30)), true);
+
+  // Ambient drop stays visible when raining now or starting within 30 minutes
+  assert.equal(w.isRainImminent([14], new Date(2026, 11, 14, 13, 25)), false);
+  assert.equal(w.isRainImminent([14], new Date(2026, 11, 14, 13, 30)), true);
+  assert.equal(w.isRainImminent([14], new Date(2026, 11, 14, 14, 10)), true);
+});
+
+test('[beta/index.html] session QR copy button closes dialog and second Cmd/Ctrl+C copies and closes', async () => {
+  const { api, window } = loadPlayerModule('beta/index.html');
+  window.Element = class Element {};
+  window.HTMLElement = class HTMLElement extends window.Element {};
+  const listeners = new Map();
+  window.addEventListener = (type, fn) => {
+    if (!listeners.has(type)) listeners.set(type, []);
+    listeners.get(type).push(fn);
+  };
+  let copiedText = '';
+  window.navigator.clipboard = {
+    writeText: async (text) => { copiedText = text; }
+  };
+
+  let qrLink = '';
+  const qrPopup = api.el.qrPopup;
+  const qrCopyListeners = [];
+  api.el.qrCopyBtn.addEventListener = (type, fn) => {
+    if (type === 'click') qrCopyListeners.push(fn);
+  };
+
+  const noop = () => {};
+  const ctx = {
+    el: api.el,
+    ICONS: { prev: '', rew: '', next: '', ffwd: '' },
+    MODES: { MODE_NORMAL: 0, MODE_RANDOM_PLUS: 1, MODE_RADIO: 2 },
+    state: { curVolume: 1, shuffleOn: false, loopOn: false, bgNoiseOn: false, bgNoiseVol: 0.5, tracks: [], curIdx: -1, mode: 0 },
+    ui: {
+      showToast: noop,
+      bindTooltips: noop,
+      renderQrPopup: (link) => { qrLink = link; qrPopup.classList.add('open'); },
+      closeQrPopup: () => { qrPopup.classList.remove('open'); },
+      getCurrentQrLink: () => qrLink
+    },
+    gestures: { bindVolumeControl: noop, bindPlaySpeedMenu: noop, bindSheetSleepBar: noop, bindStepSeek: noop },
+    library: { buildRawStateBase64: () => 'abc123', getSyncedNowMs: () => 1000, persistCurrentProgress: noop },
+    clock: { bindEvents: noop, getState: () => ({ analogClockOn: false, calendarOn: false, breathOn: false }), syncCompactClockSlot: noop },
+    obsidian: { bindEvents: noop, closeObsidianModal: noop, openObsidianNote: noop },
+    weather: { bindEvents: noop, closeWeatherModal: noop },
+    player: { renderCurTime: noop, renderDuration: noop, syncLayout: noop },
+    playlist: { updateHideInactiveUI: noop, updatePlaylistItem: noop },
+    modes: { setMode: noop, setShuffle: noop, setLoop: noop },
+    timers: { updateSleepBarUI: noop },
+    sound: { setBgNoise: noop, setBgNoiseVolume: noop },
+    setSheets: noop
+  };
+
+  window.TapeBeta.events.bindEvents(ctx);
+  const dispatchKey = (ev) => {
+    for (const fn of listeners.get('keydown') || []) fn({ preventDefault: noop, ...ev });
+  };
+
+  // 1st Cmd+C opens QR popup without copying yet
+  dispatchKey({ code: 'KeyC', metaKey: true, ctrlKey: false, altKey: false, shiftKey: false, repeat: false });
+  assert.equal(qrPopup.classList.contains('open'), true);
+  assert.equal(copiedText, '');
+
+  // Key repeat does not accidentally copy & close
+  dispatchKey({ code: 'KeyC', metaKey: true, ctrlKey: false, altKey: false, shiftKey: false, repeat: true });
+  assert.equal(qrPopup.classList.contains('open'), true);
+  assert.equal(copiedText, '');
+
+  // 2nd Cmd+C copies link and closes QR popup
+  dispatchKey({ code: 'KeyC', metaKey: true, ctrlKey: false, altKey: false, shiftKey: false, repeat: false });
+  await new Promise((r) => setImmediate(r));
+  assert.equal(copiedText, 'https://example.com/#s=abc123');
+  assert.equal(qrPopup.classList.contains('open'), false);
+
+  // Clicking Copy button copies link and closes QR popup
+  copiedText = '';
+  dispatchKey({ code: 'KeyC', metaKey: false, ctrlKey: true, altKey: false, shiftKey: false, repeat: false });
+  assert.equal(qrPopup.classList.contains('open'), true);
+  assert.equal(qrCopyListeners.length, 1);
+  await qrCopyListeners[0]();
+  assert.equal(copiedText, 'https://example.com/#s=abc123');
+  assert.equal(qrPopup.classList.contains('open'), false);
+});

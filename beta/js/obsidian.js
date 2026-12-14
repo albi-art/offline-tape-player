@@ -78,6 +78,7 @@
       if (!el.obsPopup) return;
       disarmObsidianOpen();
       setSheets(false, false);
+      el.weatherPopup?.classList.remove('open');
       if (el.obsNoteInput) el.obsNoteInput.value = obsidianNote;
       if (el.obsHeadingInput) el.obsHeadingInput.value = obsidianHeading;
       el.obsPopup.classList.add('open');
@@ -87,7 +88,9 @@
 
     function closeObsidianModal() {
       el.obsPopup?.classList.remove('open');
-      if (!el.plSheet.classList.contains('open') && !el.aboutSheet.classList.contains('open')) {
+      if (!el.plSheet.classList.contains('open')
+        && !el.aboutSheet.classList.contains('open')
+        && !el.weatherPopup?.classList.contains('open')) {
         el.playerSheet?.classList.remove('covered');
       }
     }

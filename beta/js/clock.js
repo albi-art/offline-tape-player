@@ -63,6 +63,7 @@
       const h = (date.getHours() % 12) + m / 60;
       el.clockHandH?.setAttribute('transform', `rotate(${(h * 30).toFixed(1)} 60 60)`);
       el.clockHandM?.setAttribute('transform', `rotate(${(m * 6).toFixed(1)} 60 60)`);
+      ctx.weather?.syncRainSoon?.(date);
     }
 
     function stopAnalogClockLoop() {
@@ -163,6 +164,7 @@
       }
       if (breathOn) {
         showCalReadout('');
+        ctx.weather?.showWeatherReadout('');
         breathStartedMs = Date.now();
         const audioCap = bgNoiseOn ? 0.1 : 0.2;
         if (curVolume > audioCap) {
@@ -220,11 +222,13 @@
       clearTimeout(clockCrownHideTimer);
       clockCrownHideTimer = undefined;
       el.clockCrown.classList.add('shown');
+      if (!breathOn) el.clockRainArc?.classList.add('shown');
       if (ms > 0 && !clockTimerRinging) {
         clockCrownHideTimer = window.setTimeout(() => {
           clockCrownHideTimer = undefined;
           if (!clockTimerRinging && !el.clockCrown?.classList.contains('dragging')) {
             el.clockCrown?.classList.remove('shown');
+            el.clockRainArc?.classList.remove('shown');
           }
         }, ms);
       }
@@ -234,6 +238,8 @@
       clearTimeout(clockCrownHideTimer);
       clockCrownHideTimer = undefined;
       el.clockCrown?.classList.remove('shown');
+      el.clockRainArc?.classList.remove('shown');
+      ctx.weather?.showWeatherReadout('');
     }
 
     /** @param {number} mins */
@@ -556,7 +562,7 @@
       };
       el.analogClock?.addEventListener('pointerdown', (e) => {
         if (e.pointerType === 'mouse' && e.button !== 0) return;
-        if (closestEl(e.target, '.clock-cal-hit, .clock-crown')) return;
+        if (closestEl(e.target, '.clock-cal-hit, .clock-crown, .clock-rain-hit, .clock-rain-drop-hit')) return;
         getSharedAudioCtx();
         analogClockDownMs = performance.now();
         analogClockHeld = false;
@@ -572,7 +578,7 @@
       el.analogClock?.addEventListener('pointercancel', cancelClockHold);
       el.analogClock?.addEventListener('pointerleave', cancelClockHold);
       el.analogClock?.addEventListener('click', (e) => {
-        if (closestEl(e.target, '.clock-cal-hit, .clock-crown')) return;
+        if (closestEl(e.target, '.clock-cal-hit, .clock-crown, .clock-rain-hit, .clock-rain-drop-hit')) return;
         if (clockTimerRinging) {
           stopClockTimerAlarm(true);
           analogClockDownMs = 0;
@@ -580,6 +586,8 @@
         }
         if (analogClockHeld) { analogClockHeld = false; return; }
         showClockCrown(2500);
+        ctx.weather?.refreshIfStale();
+        if (!breathOn) ctx.weather?.flashWeatherReadout(2500);
         if (calendarOn && !breathOn) {
           const now = new Date();
           let label = String(now.getDate());
@@ -745,6 +753,7 @@
       renderCalendarScale,
       setCalendarScale,
       setClockBreath,
+      showClockCrown,
       syncCompactClockSlot,
       stopClockTimerAlarm,
       onTabVisible: () => {

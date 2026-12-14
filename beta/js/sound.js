@@ -36,6 +36,8 @@
     let duckRestoreTimer;
     /** @type {number | undefined} */
     let chimeSoundTimer;
+    /** @type {number[]} */
+    let rainVoiceTimers = [];
     /** @type {AudioContext | null} */
     let chimeAudioCtx = null;
     /** @type {AudioBufferSourceNode | null} */
@@ -52,6 +54,29 @@
     let pulseTaps = [];
     let pulseCooldownUntil = 0;
 
+    function clearRainVoice() {
+      for (const id of rainVoiceTimers) clearTimeout(id);
+      rainVoiceTimers = [];
+      try { window.speechSynthesis?.cancel?.(); } catch {}
+    }
+
+    function speakRainWarning() {
+      clearRainVoice();
+      if (typeof window.speechSynthesis === 'undefined' || typeof SpeechSynthesisUtterance === 'undefined') return;
+      const vol = clamp(s.curVolume > 0.01 ? s.curVolume : 0.7, 0.25, 1);
+      [0, 800, 1600].forEach((delay) => {
+        rainVoiceTimers.push(window.setTimeout(() => {
+          try {
+            const u = new SpeechSynthesisUtterance('Rain');
+            u.lang = 'en-US';
+            u.rate = 0.85;
+            u.volume = vol;
+            window.speechSynthesis.speak(u);
+          } catch {}
+        }, delay));
+      });
+    }
+
     function cancelAudioDuck() {
       clearInterval(duckTimer);
       duckTimer = undefined;
@@ -59,6 +84,7 @@
       duckRestoreTimer = undefined;
       clearTimeout(chimeSoundTimer);
       chimeSoundTimer = undefined;
+      clearRainVoice();
       el.audio.volume = s.curVolume;
     }
 
@@ -275,13 +301,17 @@
       } catch {}
     }
 
-    /** @param {boolean} isFullHour */
-    function runChimeAudioSequence(isFullHour) {
+    /**
+     * @param {boolean} isFullHour
+     * @param {{ rainVoice?: boolean }} [opts]
+     */
+    function runChimeAudioSequence(isFullHour, { rainVoice = false } = {}) {
       clearTimeout(duckRestoreTimer);
       clearTimeout(chimeSoundTimer);
+      clearRainVoice();
       const isPlayingMusic = Boolean(el.audio.src && !el.audio.paused && s.curVolume > 0.01);
       const fadeOutMs = isPlayingMusic ? 1400 : 0;
-      const chimeTailMs = isFullHour ? 3800 : 2500;
+      const chimeTailMs = rainVoice ? 4800 : (isFullHour ? 3800 : 2500);
 
       if (isPlayingMusic) {
         rampAudioVolume(el.audio.volume, 0, fadeOutMs);
@@ -295,6 +325,9 @@
           el.audio.volume = 0;
         }
         playChimeSound(isFullHour);
+        if (rainVoice) {
+          rainVoiceTimers.push(window.setTimeout(speakRainWarning, 1500));
+        }
       }, fadeOutMs + 80);
 
       if (isPlayingMusic) {
@@ -402,8 +435,9 @@
     /**
      * @param {boolean} [force]
      * @param {boolean | null} [forceFullHour]
+     * @param {boolean | null} [forceRainVoice]
      */
-    function triggerHalfHourChime(force = false, forceFullHour = null) {
+    function triggerHalfHourChime(force = false, forceFullHour = null, forceRainVoice = null) {
       if (!force && !s.chimeOn) return;
       if (!el.launcher.classList.contains('hidden')) return;
       const now = new Date();
@@ -412,8 +446,11 @@
       if (forceFullHour === true) displayDate.setMinutes(0, 0, 0);
       else if (forceFullHour === false) displayDate.setMinutes(30, 0, 0);
       const visMs = isFullHour ? 8200 : 7000;
+      const rainVoice = forceRainVoice !== null
+        ? Boolean(forceRainVoice)
+        : Boolean(!force && !isFullHour && s.chimeOn && ctx.weather?.shouldAnnounceRainSoon(displayDate));
       showSheetClock(displayDate, visMs);
-      runChimeAudioSequence(isFullHour);
+      runChimeAudioSequence(isFullHour, { rainVoice });
     }
 
     function scheduleHalfHourChime() {

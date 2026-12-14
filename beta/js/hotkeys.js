@@ -15,13 +15,20 @@
     window.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
         if (el.obsPopup?.classList.contains('open')) { e.preventDefault(); actions.closeObsidianModal(); return; }
+        if (el.weatherPopup?.classList.contains('open')) { e.preventDefault(); actions.closeWeatherModal(); return; }
         if (el.qrPopup?.classList.contains('open')) { e.preventDefault(); actions.closeQrPopup(); return; }
         if (el.pastePrompt?.classList.contains('open')) { e.preventDefault(); actions.closePastePrompt(); return; }
         if (el.plSheet.classList.contains('open') || el.aboutSheet.classList.contains('open')) { e.preventDefault(); actions.setSheets(false, false); return; }
       }
       const isMod = (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey;
       if (isMod && !isEditableEl(document.activeElement)) {
-        if (e.code === 'KeyC') { e.preventDefault(); actions.openSessionQrPopup(); return; }
+        if (e.code === 'KeyC') {
+          e.preventDefault();
+          if (e.repeat) return;
+          if (el.qrPopup?.classList.contains('open')) actions.copyQrLink();
+          else actions.openSessionQrPopup();
+          return;
+        }
         if (e.code === 'KeyX') { e.preventDefault(); actions.triggerSessionReset(true); return; }
         if (e.code === 'KeyV') {
           if (navigator.clipboard?.readText) {
@@ -43,7 +50,7 @@
         return;
       }
       const ae = document.activeElement;
-      if (isEditableEl(ae) || el.obsPopup?.classList.contains('open')) return;
+      if (isEditableEl(ae) || el.obsPopup?.classList.contains('open') || el.weatherPopup?.classList.contains('open')) return;
 
       if (!e.metaKey && !e.ctrlKey && !e.altKey) {
         const sh = e.shiftKey;
