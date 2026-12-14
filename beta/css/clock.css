@@ -1,11 +1,11 @@
 .ambient-widgets {
   position: fixed; top: calc(16px + env(safe-area-inset-top, 0px)); left: 16px; right: 16px;
-  bottom: calc(304px + env(safe-area-inset-bottom, 0px)); z-index: 5;
+  bottom: calc(324px + env(safe-area-inset-bottom, 0px)); z-index: 5;
   display: flex; flex-direction: column; align-items: center; justify-content: center;
   gap: 8px; pointer-events: none;
 }
 .analog-clock {
-  display: none; width: clamp(124px, 26vh, 188px); height: clamp(124px, 26vh, 188px);
+  display: none; width: clamp(80px, 26vh, 188px); height: clamp(80px, 26vh, 188px);
   padding: 0; background: transparent; border-radius: 50%;
   pointer-events: auto; cursor: pointer; touch-action: none;
   transition: transform 0.2s ease;
@@ -87,9 +87,13 @@
 .clock-rain-arc.shown:hover .clock-rain-wind { opacity: 0.45; }
 .clock-cal-arc { display: none; opacity: 1; transition: opacity 0.6s ease; }
 .clock-cal-arc.visible { display: block; }
-.analog-clock.breathing .clock-cal-arc { opacity: 0; pointer-events: none; }
-.clock-cal-seg { fill: none; stroke: var(--accent-hi); stroke-width: 1.8; stroke-linecap: round; opacity: 0.14; pointer-events: stroke; cursor: pointer; transition: opacity 0.14s ease; }
+.analog-clock.breathing .clock-cal-arc,
+.analog-clock.breathing .clock-cal-hit { opacity: 0; pointer-events: none; }
+.clock-cal-seg { fill: none; stroke: var(--accent-hi); stroke-width: 1.8; stroke-linecap: round; opacity: 0.14; pointer-events: none; transition: opacity 0.14s ease; }
 .clock-cal-seg.today { opacity: 0.55; }
+.clock-cal-hit { fill: none; stroke: transparent; stroke-width: 16; stroke-linecap: round; pointer-events: stroke; cursor: pointer; }
+.clock-cal-arc:hover .clock-cal-seg { opacity: 0.34; }
+.clock-cal-arc:hover .clock-cal-seg.today { opacity: 0.85; }
 .clock-cal-day {
   fill: var(--accent-hi); font-family: var(--mono); font-size: 48px; font-weight: 300;
   opacity: 0; pointer-events: none; transition: opacity 0.16s ease;
@@ -129,12 +133,20 @@
 }
 .weather-temp-neg { opacity: 0.42; }
 
-@media (max-height: 480px) {
+@media (max-height: 560px) {
+  .ambient-widgets {
+    top: calc(6px + env(safe-area-inset-top, 0px));
+    bottom: calc(312px + env(safe-area-inset-bottom, 0px));
+    justify-content: flex-start;
+    gap: 4px;
+  }
+}
+@media (max-height: 410px) {
   .ambient-widgets { display: none; }
 }
 .cassette-window.clock-in-deck .track-title { opacity: 0; pointer-events: none; }
 .analog-clock.compact {
-  position: absolute; left: 50%; top: 43%; transform: translate(-50%, -50%); z-index: 3;
-  height: clamp(58px, 66%, 76px); width: auto; aspect-ratio: 1 / 1;
+  position: absolute; left: 50%; top: 34%; transform: translate(-50%, -50%); z-index: 5;
+  height: clamp(54px, 62%, 72px); width: auto; aspect-ratio: 1 / 1;
 }
 .analog-clock.compact:active { transform: translate(-50%, -50%) scale(0.96); }

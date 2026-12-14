@@ -408,7 +408,7 @@
     function syncCompactClockSlot() {
       if (!el.analogClock || !el.cassetteWindow || !el.ambientWidgets) return;
       const { minimalView } = getState();
-      const compact = Boolean(analogClockOn && !minimalView && window.innerHeight <= 480);
+      const compact = Boolean(analogClockOn && !minimalView && window.innerHeight <= 410);
       el.analogClock.classList.toggle('compact', compact);
       el.cassetteWindow.classList.toggle('clock-in-deck', compact);
       if (compact) {
@@ -509,6 +509,15 @@
         const cls = d === today ? 'clock-cal-seg today' : 'clock-cal-seg';
         parts.push(`<path class="${cls}" data-day="${d}" d="${segD}"/>`);
       }
+      if (activeWeekDays.length > 0) {
+        const hitA1 = (activeWeekDays[0] - 1) * stepDeg;
+        const hitA2 = activeWeekDays[activeWeekDays.length - 1] * stepDeg;
+        const [hx1, hy1] = pt(hitA1);
+        const [hx2, hy2] = pt(hitA2);
+        const largeArc = (hitA2 - hitA1) > 180 ? 1 : 0;
+        const hitD = `M ${hx1.toFixed(2)} ${hy1.toFixed(2)} A ${R} ${R} 0 ${largeArc} 1 ${hx2.toFixed(2)} ${hy2.toFixed(2)}`;
+        parts.push(`<path class="clock-cal-hit" d="${hitD}"/>`);
+      }
       el.clockCalArc.innerHTML = parts.join('');
     }
 
@@ -546,7 +555,7 @@
       };
       el.analogClock?.addEventListener('pointerdown', (e) => {
         if (e.pointerType === 'mouse' && e.button !== 0) return;
-        if (closestEl(e.target, '.clock-crown, .clock-rain-drop-hit')) return;
+        if (closestEl(e.target, '.clock-cal-hit, .clock-crown, .clock-rain-drop-hit')) return;
         getSharedAudioCtx();
         analogClockDownMs = performance.now();
         analogClockHeld = false;
@@ -562,7 +571,7 @@
       el.analogClock?.addEventListener('pointercancel', cancelClockHold);
       el.analogClock?.addEventListener('pointerleave', cancelClockHold);
       el.analogClock?.addEventListener('click', (e) => {
-        if (closestEl(e.target, '.clock-crown, .clock-rain-drop-hit')) return;
+        if (closestEl(e.target, '.clock-cal-hit, .clock-crown, .clock-rain-drop-hit')) return;
         if (clockTimerRinging) {
           stopClockTimerAlarm(true);
           analogClockDownMs = 0;
@@ -576,8 +585,8 @@
         analogClockDownMs = 0;
       });
       el.clockCalArc?.addEventListener('click', (e) => {
-        const segment = closestEl(e.target, '.clock-cal-seg');
-        if (!segment || breathOn) return;
+        const hit = closestEl(e.target, '.clock-cal-hit');
+        if (!hit || breathOn || clockTimerRinging) return;
         e.stopPropagation();
         showCalDay(new Date().getDate(), 2500);
       });
@@ -607,6 +616,7 @@
         if (e.pointerType === 'mouse' && e.button !== 0) return;
         e.preventDefault();
         e.stopPropagation();
+        hideCalDay();
         getSharedAudioCtx();
         clearTimeout(clockCrownHideTimer);
         clockCrownHideTimer = undefined;
@@ -675,6 +685,7 @@
       el.clockCrown?.addEventListener('wheel', (e) => {
         e.preventDefault();
         e.stopPropagation();
+        hideCalDay();
         getSharedAudioCtx();
         showClockCrown(2500);
         const baseIdx = clockTimerEndMs > 0 ? clockTimerPresetIdx : 0;
