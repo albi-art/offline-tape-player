@@ -579,8 +579,7 @@
         const segment = closestEl(e.target, '.clock-cal-seg');
         if (!segment || breathOn) return;
         e.stopPropagation();
-        const day = Number(segment.getAttribute('data-day'));
-        if (Number.isInteger(day) && day > 0) showCalDay(day, 2500);
+        showCalDay(new Date().getDate(), 2500);
       });
 
       let crownPointerId = -1;
