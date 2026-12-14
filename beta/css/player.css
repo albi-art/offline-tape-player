@@ -99,7 +99,7 @@
 .seek-input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: ew-resize; z-index: 2; }
 
 .time-row { display: flex; justify-content: space-between; font-size: 11px; line-height: 1.1; font-family: var(--mono); color: var(--muted); margin-top: -2px; }
-.cur-toggle, .dur-toggle { cursor: pointer; user-select: none; opacity: 0.18; transition: opacity 0.18s ease, color 0.15s ease; }
+.cur-toggle, .dur-toggle { cursor: pointer; user-select: none; opacity: 0.5; transition: opacity 0.18s ease, color 0.15s ease; }
 .cassette-window:hover + .time-row .cur-toggle,
 .cassette-window:hover + .time-row .dur-toggle,
 .cassette-window.dragging + .time-row .cur-toggle,

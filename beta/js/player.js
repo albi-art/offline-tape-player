@@ -257,7 +257,7 @@
 
     function renderDuration() {
       const d = getTrackDuration(s.curIdx);
-      el.durTime.classList.toggle('pinned', s.durPinned || s.loopOn);
+      el.durTime.classList.toggle('pinned', s.durPinned);
       const timeStr = d > 0 ? ((s.durHovering || s.durPinned) ? formatTime(d) : formatCompactDuration(d)) : '--';
       el.durTime.textContent = s.loopOn ? `↻ ${timeStr}` : timeStr;
       const tipBase = d > 0 ? formatTime(d) : 'Duration';

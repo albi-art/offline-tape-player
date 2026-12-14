@@ -122,12 +122,17 @@
 .about-status { color: var(--muted); font-size: 13px; }
 
 .sheet-header-row {
-  display: flex; align-items: center; gap: 6px; flex-shrink: 0; margin: -6px 0 8px;
+  position: relative;
+  display: flex; align-items: center; gap: 6px; flex-shrink: 0; margin: -6px 0 8px; min-height: 22px;
 }
 .sheet-expand-bar {
-  height: 22px; flex: 1; min-width: 0; border-radius: 7px;
+  position: absolute; left: 50%; transform: translateX(-50%);
+  width: min(140px, calc(100% - 140px)); height: 22px; border-radius: 7px;
   background: transparent; color: #7c7068; display: flex; align-items: center; justify-content: center;
 }
+.sheet-header-row > #resetSessionBtn { margin-left: auto; }
+.sheet-header-row > .count-btn,
+.sheet-header-row > .hide-inactive-btn { position: relative; z-index: 1; }
 .sheet-expand-bar:hover { background-color: var(--surface-2); color: #c2b8af; }
 .sheet-expand-bar svg { width: 13px; height: 13px; }
 .overlay-sheet.expanded .sheet-expand-bar {

@@ -595,7 +595,16 @@
       let crownStartIdx = 0;
       let crownCurIdx = 0;
       let crownDragged = false;
+      let crownCancelArmed = false;
+      /** @type {number | undefined} */
+      let crownCancelArmTimer;
+      const disarmCrownCancel = () => {
+        crownCancelArmed = false;
+        clearTimeout(crownCancelArmTimer);
+        crownCancelArmTimer = undefined;
+      };
       const previewCrownIdx = (/** @type {number} */ idx) => {
+        disarmCrownCancel();
         crownCurIdx = clamp(idx, 0, CLOCK_TIMER_PRESETS.length - 1);
         const mins = CLOCK_TIMER_PRESETS[crownCurIdx];
         pulseHaptic(8);
@@ -641,11 +650,28 @@
           return;
         }
         if (!crownDragged) {
-          if (clockTimerRinging) stopClockTimerAlarm(true);
-          else if (clockTimerEndMs > 0) { clearClockTimer(true); showClockCrown(2500); }
-          else showClockCrown(2500);
+          if (clockTimerRinging) {
+            disarmCrownCancel();
+            stopClockTimerAlarm(true);
+          } else if (clockTimerEndMs > 0) {
+            if (crownCancelArmed) {
+              disarmCrownCancel();
+              clearClockTimer(true);
+              showClockCrown(2500);
+            } else {
+              crownCancelArmed = true;
+              showClockCrown(2500);
+              showToast('Tap crown again to cancel timer');
+              clearTimeout(crownCancelArmTimer);
+              crownCancelArmTimer = window.setTimeout(disarmCrownCancel, 2500);
+            }
+          } else {
+            disarmCrownCancel();
+            showClockCrown(2500);
+          }
           return;
         }
+        disarmCrownCancel();
         const mins = CLOCK_TIMER_PRESETS[crownCurIdx];
         if (mins > 0) startClockTimer(mins);
         else clearClockTimer(true);
