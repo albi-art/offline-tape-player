@@ -64,27 +64,6 @@
 .clock-crown-hit { fill: transparent; stroke: none; pointer-events: all; }
 .clock-crown-body { fill: #2a211d; stroke: #8c6f5e; stroke-width: 1; }
 .clock-crown-knurl { stroke: #6e5a4f; stroke-width: 0.8; stroke-linecap: round; pointer-events: none; }
-.clock-rain-arc { opacity: 0; pointer-events: none; transition: opacity 0.75s ease; }
-.clock-rain-arc.shown { opacity: 1; transition: opacity 0.2s ease; }
-.clock-rain-arc.rain-soon { opacity: 1; }
-.clock-rain-arc.rain-soon:not(.shown) .clock-rain-seg,
-.clock-rain-arc.rain-soon:not(.shown) .clock-rain-wind { opacity: 0; }
-.analog-clock.breathing .clock-rain-arc { opacity: 0; pointer-events: none; }
-.clock-rain-drop-hit { fill: transparent; stroke: none; pointer-events: none; cursor: pointer; }
-.clock-rain-arc.shown .clock-rain-drop-hit,
-.clock-rain-arc.rain-soon .clock-rain-drop-hit { pointer-events: all; }
-.analog-clock.breathing .clock-rain-drop-hit { pointer-events: none; }
-.clock-rain-seg { fill: none; stroke: var(--accent-hi); stroke-width: 2.4; stroke-linecap: round; opacity: 0.22; pointer-events: none; transition: opacity 0.2s ease; }
-.clock-rain-arc.shown:hover .clock-rain-seg { opacity: 0.48; }
-.clock-rain-drop { fill: none; stroke: var(--accent-hi); stroke-width: 1.1; stroke-linejoin: round; opacity: 0.32; pointer-events: none; transition: opacity 0.2s ease, fill 0.2s ease; }
-.clock-rain-arc.off .clock-rain-drop { stroke-dasharray: 1.5 1.8; opacity: 0.24; }
-.clock-rain-drop.active { fill: var(--accent-hi); opacity: 0.42; }
-.clock-rain-arc.rain-soon:not(.shown) .clock-rain-drop { opacity: 0.1; }
-.clock-rain-arc.shown:hover .clock-rain-drop,
-.clock-rain-arc.rain-soon:hover .clock-rain-drop { opacity: 0.72; }
-.clock-rain-wind { fill: var(--accent-hi); stroke: none; opacity: 0.1; pointer-events: none; transition: opacity 0.2s ease; }
-.clock-rain-wind.light { fill: none; stroke: var(--accent-hi); stroke-width: 0.6; }
-.clock-rain-arc.shown:hover .clock-rain-wind { opacity: 0.45; }
 .clock-cal-arc { display: none; opacity: 1; transition: opacity 0.6s ease; }
 .clock-cal-arc.visible { display: block; }
 .analog-clock.breathing .clock-cal-arc,
@@ -112,26 +91,6 @@
 }
 .clock-face.breathing .clock-hand-h { stroke-dashoffset: -29.9; }
 .clock-face.breathing .clock-hand-m { stroke-dashoffset: -34; }
-
-.clock-top-readouts {
-  position: relative; width: 100%; height: 18px;
-  display: flex; align-items: center; justify-content: center;
-  margin-bottom: -4px;
-}
-.weather-readout {
-  height: 18px; line-height: 18px; font-family: var(--mono); font-size: 11px; letter-spacing: 0.06em;
-  color: var(--accent-hi); opacity: 0; transition: opacity 0.16s ease;
-}
-.weather-readout.show { opacity: 0.85; }
-.weather-readout { display: inline-flex; align-items: flex-start; justify-content: center; gap: 8px; pointer-events: none; }
-.weather-readout.show { pointer-events: auto; }
-.weather-temp-val {
-  display: inline-block; padding: 2px 3px; cursor: default;
-  color: var(--accent-hi);
-  transform: translateY(var(--arc-y, 0px)) rotate(var(--arc-rot, 0deg));
-  transform-origin: center bottom;
-}
-.weather-temp-neg { opacity: 0.42; }
 
 @media (max-height: 560px) {
   .ambient-widgets {

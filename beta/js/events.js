@@ -141,7 +141,6 @@
 
     ctx.clock.bindEvents();
     ctx.obsidian.bindEvents();
-    ctx.weather.bindEvents();
 
     bindHoldAction(el.cassetteWindow, {
       delayMs: 400,
@@ -470,7 +469,6 @@
     const isBgTarget = (/** @type {Event} */ e) =>
       el.launcher.classList.contains('hidden') && !el.qrPopup?.classList.contains('open')
       && !el.obsPopup?.classList.contains('open')
-      && !el.weatherPopup?.classList.contains('open')
       && !el.pastePrompt?.classList.contains('open')
       && (e.target === document.body || e.target === document.documentElement);
 
@@ -589,7 +587,6 @@
       getState: () => ({ curVolume: s.curVolume, shuffleOn: s.shuffleOn, loopOn: s.loopOn, bgNoiseOn: s.bgNoiseOn, clock: ctx.clock.getState() }),
       actions: {
         closeObsidianModal: () => ctx.obsidian.closeObsidianModal(),
-        closeWeatherModal: () => ctx.weather.closeWeatherModal(),
         closeQrPopup,
         closePastePrompt: () => ctx.library.closePastePrompt(),
         setSheets: ctx.setSheets,

@@ -15,7 +15,6 @@
     window.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
         if (el.obsPopup?.classList.contains('open')) { e.preventDefault(); actions.closeObsidianModal(); return; }
-        if (el.weatherPopup?.classList.contains('open')) { e.preventDefault(); actions.closeWeatherModal(); return; }
         if (el.qrPopup?.classList.contains('open')) { e.preventDefault(); actions.closeQrPopup(); return; }
         if (el.pastePrompt?.classList.contains('open')) { e.preventDefault(); actions.closePastePrompt(); return; }
         if (el.plSheet.classList.contains('open') || el.aboutSheet.classList.contains('open')) { e.preventDefault(); actions.setSheets(false, false); return; }
@@ -50,7 +49,7 @@
         return;
       }
       const ae = document.activeElement;
-      if (isEditableEl(ae) || el.obsPopup?.classList.contains('open') || el.weatherPopup?.classList.contains('open')) return;
+      if (isEditableEl(ae) || el.obsPopup?.classList.contains('open')) return;
 
       if (!e.metaKey && !e.ctrlKey && !e.altKey) {
         const sh = e.shiftKey;

@@ -15,7 +15,6 @@
   } = ns.session;
   const { createToast, createTooltips, createQrPopup } = ns.ui;
   const { createObsidianController } = ns.obsidian;
-  const { createWeatherController } = ns.weather;
   const { createSoundController } = ns.sound;
   const { createTimersController } = ns.timers;
   const { createClockController } = ns.clock;
@@ -48,8 +47,7 @@
     init: PREFIX + 'init',
     clockOffset: PREFIX + 'clock_offset',
     sleepTs: PREFIX + 'sleep_ts',
-    obsidian: PREFIX + 'obsidian',
-    weather: PREFIX + 'weather'
+    obsidian: PREFIX + 'obsidian'
   };
   const ALLOWED_EXTS = new Set(['opus', 'ogg', 'mp3', 'm4a', 'wav', 'flac', 'aac']);
 
@@ -70,7 +68,7 @@
 
   const el = {
     launcher: $('launcherOverlay'), openBtn: $('fullscreenOpenBtn'), sub: $('launcherSub'), launcherModeBar: $('launcherModeBar'), launcherVerBar: $('launcherVerBar'),
-    analogClock: $('analogClock'), ambientWidgets: $('ambientWidgets'), clockFace: $('clockFace'), clockHandH: $('clockHandH'), clockHandM: $('clockHandM'), clockHandHOffset: $('clockHandHOffset'), clockHandMOffset: $('clockHandMOffset'), clockBreathRing: $('clockBreathRing'), clockBreathGuide: $('clockBreathGuide'), clockTimerDot: $('clockTimerDot'), clockCrown: $('clockCrown'), clockRainArc: $('clockRainArc'), clockCalArc: $('clockCalArc'), clockCalDay: $('clockCalDay'), weatherReadout: $('weatherReadout'),
+    analogClock: $('analogClock'), ambientWidgets: $('ambientWidgets'), clockFace: $('clockFace'), clockHandH: $('clockHandH'), clockHandM: $('clockHandM'), clockHandHOffset: $('clockHandHOffset'), clockHandMOffset: $('clockHandMOffset'), clockBreathRing: $('clockBreathRing'), clockBreathGuide: $('clockBreathGuide'), clockTimerDot: $('clockTimerDot'), clockCrown: $('clockCrown'), clockCalArc: $('clockCalArc'), clockCalDay: $('clockCalDay'),
     app: $('appRoot'), playerSheet: $('playerSheet'), playerCard: $('playerCard'), tapeArcSvg: /** @type {SVGSVGElement} */ (/** @type {unknown} */ ($('tapeArcSvg'))),
     aboutBtn: $('aboutToggleBtn'), aboutSheet: $('aboutSheet'), aboutBody: $('aboutBody'),
     plSheet: $('playlistSheet'), plExpandBtn: $('playlistExpandBtn'), hideInactiveBtn: $('hideInactiveBtn'), resetSessionBtn: $('resetSessionBtn'), sheetBtn: $('sheetToggleBtn'), sheetSleepFill: $('sheetSleepFill'), chevron: $('sheetToggleChevron'),
@@ -92,8 +90,6 @@
     qrPopup: $('qrPopup'), qrCloseBtn: $('qrCloseBtn'), qrCanvas: /** @type {HTMLCanvasElement} */ ($('qrCanvas')), qrLinkPreview: $('qrLinkPreview'), qrCopyBtn: $('qrCopyBtn'),
     obsPopup: $('obsPopup'), obsCloseBtn: $('obsCloseBtn'), obsForm: $('obsForm'),
     obsNoteInput: /** @type {HTMLInputElement} */ ($('obsNoteInput')), obsHeadingInput: /** @type {HTMLInputElement} */ ($('obsHeadingInput')), obsCancelBtn: $('obsCancelBtn'),
-    weatherPopup: $('weatherPopup'), weatherCloseBtn: $('weatherCloseBtn'), weatherUnitBtn: $('weatherUnitBtn'), weatherForm: $('weatherForm'),
-    weatherLocInput: /** @type {HTMLInputElement} */ ($('weatherLocInput')), weatherRecent: $('weatherRecent'), weatherCancelBtn: $('weatherCancelBtn'), weatherSaveBtn: /** @type {HTMLButtonElement} */ ($('weatherSaveBtn')),
     toast: $('toastEl'), tooltip: $('uiTooltip'), swUpdateBtn: $('swUpdateBtn')
   };
 
@@ -205,7 +201,6 @@
   };
 
   const obsidian = ctx.obsidian = createObsidianController(ctx);
-  const weatherCtrl = ctx.weather = createWeatherController(ctx);
   const soundCtrl = ctx.sound = createSoundController(ctx);
   const timersCtrl = ctx.timers = createTimersController(ctx);
   const clockCtrl = ctx.clock = createClockController(ctx);
@@ -257,7 +252,6 @@
     setAnalogClock(initClockPref, false);
     setCalendarScale(initCalPref, false);
     loadObsidianConfig();
-    weatherCtrl.loadWeatherConfig();
     bindEvents(ctx);
 
     const storedInit = storage.get(KEYS.init) || '';
@@ -289,8 +283,7 @@
     scheduleHalfHourChime();
     window.addEventListener('tape:chime', (e) => {
       const fh = e instanceof CustomEvent && typeof e.detail?.fullHour === 'boolean' ? e.detail.fullHour : null;
-      const rv = e instanceof CustomEvent && typeof e.detail?.rainVoice === 'boolean' ? e.detail.rainVoice : null;
-      triggerHalfHourChime(true, fh, rv);
+      triggerHalfHourChime(true, fh);
     });
     window.addEventListener('online', syncServerClockOffset);
     registerOfflineServiceWorker({
@@ -367,7 +360,6 @@
     }
     syncLayout();
     el.obsPopup?.classList.remove('open');
-    el.weatherPopup?.classList.remove('open');
     el.plSheet.classList.toggle('open', !!plOpen);
     el.aboutSheet.classList.toggle('open', !!abOpen);
     el.playerSheet.classList.toggle('covered', !!plOpen || !!abOpen);

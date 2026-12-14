@@ -48,9 +48,6 @@
 </div>
 
 <div class="ambient-widgets" id="ambientWidgets">
-  <div class="clock-top-readouts">
-    <div class="weather-readout" id="weatherReadout" aria-live="polite"></div>
-  </div>
   <button type="button" class="analog-clock" id="analogClock" aria-label="Show Clock">
     <svg viewBox="0 0 120 120" aria-hidden="true">
       <circle class="clock-breath-ring" id="clockBreathRing" cx="60" cy="60" r="48"/>
@@ -60,7 +57,6 @@
         <circle class="breath-dot" id="clockBreathDot" cx="60" cy="114" r="2.5"/>
       </g>
       <g class="clock-cal-arc" id="clockCalArc"></g>
-      <g class="clock-rain-arc" id="clockRainArc" data-tip="Weather · Click: Set Location"></g>
       <g class="clock-dots">
         <circle class="clock-dot" cx="60" cy="12" r="1.9"/>
         <circle class="clock-dot" cx="108" cy="60" r="1.9"/>
@@ -215,26 +211,6 @@
       </div>
     </form>
   </div>
-  <div class="overlay-sheet obs-sheet" id="weatherPopup" role="dialog" aria-label="Weather Location">
-    <form class="obs-form" id="weatherForm">
-      <div class="obs-header">
-        <span class="obs-title">Weather Location</span>
-        <div class="weather-hdr-acts">
-          <button type="button" class="weather-unit-switch" id="weatherUnitBtn" role="switch" aria-checked="false" aria-label="Temperature unit °C / °F">
-            <span class="weather-unit-opt opt-c">°C</span>
-            <span class="weather-unit-opt opt-f">°F</span>
-          </button>
-          <button type="button" class="qr-close-btn" id="weatherCloseBtn" aria-label="Close">×</button>
-        </div>
-      </div>
-      <input type="text" class="obs-input" id="weatherLocInput" placeholder="City name (e.g. Tokyo)" autocomplete="off" spellcheck="false">
-      <div class="weather-recent" id="weatherRecent"></div>
-      <div class="obs-actions">
-        <button type="button" class="paste-act-btn" id="weatherCancelBtn">Cancel</button>
-        <button type="submit" class="paste-act-btn primary" id="weatherSaveBtn">Save</button>
-      </div>
-    </form>
-  </div>
   <div class="paste-prompt" id="pastePrompt" role="dialog" aria-label="Apply Session Hash">
     <div class="paste-prompt-top">
       <span class="paste-prompt-title">Apply pasted session?</span>
@@ -282,7 +258,6 @@
 <script defer src="js/cassette.js"></script>
 <script defer src="js/ui.js"></script>
 <script defer src="js/obsidian.js"></script>
-<script defer src="js/weather.js"></script>
 <script defer src="js/sound.js"></script>
 <script defer src="js/timers.js"></script>
 <script defer src="js/clock.js"></script>

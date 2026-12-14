@@ -1,4 +1,4 @@
-const CACHE_NAME = 'offline-tape-player-v34';
+const CACHE_NAME = 'offline-tape-player-v35';
 const APP_SHELL = [
   './',
   './index.html',
@@ -17,7 +17,6 @@ const APP_SHELL = [
   './beta/js/cassette.js',
   './beta/js/ui.js',
   './beta/js/obsidian.js',
-  './beta/js/weather.js',
   './beta/js/sound.js',
   './beta/js/timers.js',
   './beta/js/clock.js',
