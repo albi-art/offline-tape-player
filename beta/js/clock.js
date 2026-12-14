@@ -3,7 +3,7 @@
   'use strict';
 
   const ns = /** @type {any} */ (window).TapeBeta = /** @type {any} */ (window).TapeBeta || {};
-  const { closestEl, clamp, escapeHtml } = ns.utils;
+  const { closestEl, clamp } = ns.utils;
 
   const CLOCK_TIMER_PRESETS = [0, 1, 2, 5, 10, 15, 20, 30, 40, 60];
 
@@ -486,44 +486,23 @@
       if (curWeek.length > 0) weeks.push(curWeek);
 
       const activeWeekDays = weeks.find((wk) => wk.includes(today)) || [];
-      let fmt;
-      try { fmt = new Intl.DateTimeFormat('en-US', { day: 'numeric', weekday: 'short' }); } catch {}
 
       const stepDeg = 360 / daysInMonth;
       const dashPad = 1.4;
-      const weekPad = 2.4;
       const R = 48;
       const pt = (/** @type {number} */ deg) => {
         const rad = ((deg - 90) * Math.PI) / 180;
         return [60 + R * Math.cos(rad), 60 + R * Math.sin(rad)];
       };
       const parts = [];
-      for (const wk of weeks) {
-        if (wk === activeWeekDays || !wk.length) continue;
-        const a1 = (wk[0] - 1) * stepDeg + weekPad;
-        const a2 = wk[wk.length - 1] * stepDeg - weekPad;
-        if (a2 <= a1) continue;
-        const [x1, y1] = pt(a1);
-        const [x2, y2] = pt(a2);
-        const largeArc = (a2 - a1) > 180 ? 1 : 0;
-        parts.push(`<path class="clock-cal-other" d="M ${x1.toFixed(2)} ${y1.toFixed(2)} A ${R} ${R} 0 ${largeArc} 1 ${x2.toFixed(2)} ${y2.toFixed(2)}"/>`);
-      }
-      const activeSet = new Set(activeWeekDays);
-      for (let d = 1; d <= daysInMonth; d++) {
+      for (const d of activeWeekDays) {
         const a1 = (d - 1) * stepDeg + dashPad;
         const a2 = d * stepDeg - dashPad;
         const [x1, y1] = pt(a1);
         const [x2, y2] = pt(a2);
         const segD = `M ${x1.toFixed(2)} ${y1.toFixed(2)} A ${R} ${R} 0 0 1 ${x2.toFixed(2)} ${y2.toFixed(2)}`;
-        const [hx1, hy1] = pt((d - 1) * stepDeg);
-        const [hx2, hy2] = pt(d * stepDeg);
-        const hitD = `M ${hx1.toFixed(2)} ${hy1.toFixed(2)} A ${R} ${R} 0 0 1 ${hx2.toFixed(2)} ${hy2.toFixed(2)}`;
-        const label = fmt ? fmt.format(new Date(y, m, d)) : String(d);
-        const cls = activeSet.has(d)
-          ? (d === today ? 'clock-cal-seg today' : 'clock-cal-seg')
-          : 'clock-cal-seg other-day';
-        parts.push(`<path class="${cls}" data-cal-day="${d}" d="${segD}"/>`);
-        parts.push(`<path class="clock-cal-hit" data-cal-day="${d}" data-label="${escapeHtml(label)}" d="${hitD}"/>`);
+        const cls = d === today ? 'clock-cal-seg today' : 'clock-cal-seg';
+        parts.push(`<path class="${cls}" d="${segD}"/>`);
       }
       el.clockCalArc.innerHTML = parts.join('');
     }
@@ -562,7 +541,7 @@
       };
       el.analogClock?.addEventListener('pointerdown', (e) => {
         if (e.pointerType === 'mouse' && e.button !== 0) return;
-        if (closestEl(e.target, '.clock-cal-hit, .clock-crown, .clock-rain-drop-hit')) return;
+        if (closestEl(e.target, '.clock-crown, .clock-rain-drop-hit')) return;
         getSharedAudioCtx();
         analogClockDownMs = performance.now();
         analogClockHeld = false;
@@ -578,7 +557,7 @@
       el.analogClock?.addEventListener('pointercancel', cancelClockHold);
       el.analogClock?.addEventListener('pointerleave', cancelClockHold);
       el.analogClock?.addEventListener('click', (e) => {
-        if (closestEl(e.target, '.clock-cal-hit, .clock-crown, .clock-rain-drop-hit')) return;
+        if (closestEl(e.target, '.clock-crown, .clock-rain-drop-hit')) return;
         if (clockTimerRinging) {
           stopClockTimerAlarm(true);
           analogClockDownMs = 0;
@@ -589,10 +568,7 @@
         ctx.weather?.refreshIfStale();
         if (!breathOn) ctx.weather?.flashWeatherReadout(2500);
         if (calendarOn && !breathOn) {
-          const now = new Date();
-          let label = String(now.getDate());
-          try { label = new Intl.DateTimeFormat('en-US', { day: 'numeric', weekday: 'short' }).format(now); } catch {}
-          showCalReadout(label, 2500);
+          showCalReadout(String(new Date().getDate()), 2500);
         }
         handleBgTap(analogClockDownMs || performance.now());
         analogClockDownMs = 0;
@@ -705,44 +681,6 @@
         else clearClockTimer(true);
       }, { passive: false });
 
-      /** @type {number | undefined} */
-      let calTapHoverTimer;
-      el.clockCalArc?.addEventListener('pointerover', (e) => {
-        if (e.pointerType !== 'mouse') return;
-        const hit = closestEl(e.target, '.clock-cal-hit');
-        if (!hit) return;
-        clearTimeout(calTapHoverTimer);
-        calTapHoverTimer = undefined;
-        const d = hit.getAttribute('data-cal-day');
-        el.clockCalArc.classList.add('hovering');
-        el.clockCalArc.querySelectorAll('.clock-cal-seg.hovered').forEach((n) => n.classList.remove('hovered'));
-        el.clockCalArc.querySelector(`.clock-cal-seg[data-cal-day="${d}"]`)?.classList.add('hovered');
-        showCalReadout(hit.getAttribute('data-label') || '');
-      });
-      el.clockCalArc?.addEventListener('pointerout', (e) => {
-        if (!closestEl(e.relatedTarget, '.clock-cal-hit')) {
-          el.clockCalArc.classList.remove('hovering');
-          el.clockCalArc.querySelectorAll('.clock-cal-seg.hovered').forEach((n) => n.classList.remove('hovered'));
-          if (calReadoutTimer === undefined) showCalReadout('');
-        }
-      });
-      el.clockCalArc?.addEventListener('click', (e) => {
-        const hit = closestEl(e.target, '.clock-cal-hit');
-        if (!hit) return;
-        e.stopPropagation();
-        const d = hit.getAttribute('data-cal-day');
-        clearTimeout(calTapHoverTimer);
-        el.clockCalArc.querySelectorAll('.clock-cal-seg.hovered').forEach((n) => n.classList.remove('hovered'));
-        const seg = el.clockCalArc.querySelector(`.clock-cal-seg[data-cal-day="${d}"]`);
-        el.clockCalArc.classList.add('hovering');
-        seg?.classList.add('hovered');
-        calTapHoverTimer = window.setTimeout(() => {
-          calTapHoverTimer = undefined;
-          seg?.classList.remove('hovered');
-          el.clockCalArc.classList.remove('hovering');
-        }, 1500);
-        showCalReadout(hit.getAttribute('data-label') || '', 1500);
-      });
     }
 
     return {

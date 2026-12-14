@@ -21,7 +21,7 @@ Zero-build offline PWA audio player for long mixes, podcasts, and local folders.
 | --- | --- | --- |
 | **Play / Pause** | Play / Pause *(Beta: soft fade)* | Speed (`Slower / Normal / Faster`) |
 | **Prev / Next** | Previous / Next track | Scrub `±5s` → `±15s` *(Beta: audio preview while paused)* |
-| **Cassette Deck *(Beta)*** | Left reel: toggle analog clock *(click clock: crown timer `1–60m` with dial marker & 10s chime · 12h rain ring — clear when dry, arcs only for real rain `≥50%` & `≥0.3mm/h` with hour-hand break · 6 o'clock drop with orbiting wind-source dot — hollow `3–4 m/s`, solid `≥4 m/s` · drop stays subtle when rain ≤30m away, click to toggle & toast `sunrise° · city · peak°` (+ TZ delta), hold `400ms` for city & `°C/°F` · hold clock: 4–6s Meditation)* · Right reel: open Obsidian note · Seek bar: dwell hover shows timestamp | Hold left reel: toggle calendar arc *(with clock on)* · Hold right reel: set Obsidian note & heading · Hold deck: cassette ↔ minimal view |
+| **Cassette Deck *(Beta)*** | Left reel: toggle analog clock *(click clock: crown timer `1–60m` with dial marker & 10s chime · 12h rain ring — clear when dry, arcs only for real rain `≥50%` & `≥0.3mm/h` with hour-hand break · 6 o'clock drop with orbiting wind-source dot — hollow `3–4 m/s`, solid `≥4 m/s` · drop stays subtle when rain ≤30m away, click to toggle & toast `sunrise° · city · peak°` (+ TZ delta), hold `400ms` for city & `°C/°F` · hold clock: 4–6s Meditation)* · Right reel: open Obsidian note · Seek bar: dwell hover shows timestamp | Hold left reel: toggle current-week arc *(with clock on; click clock face to show today's date above it)* · Hold right reel: set Obsidian note & heading · Hold deck: cassette ↔ minimal view |
 | **Track Title** | — | Copy title |
 | **Current Time** | Toggle `%` ↔ `MM:SS` | Session QR & `#s=` link |
 | **Duration** | Toggle `1h20m` ↔ `01:20:00` | Toggle track **Loop (`↻`)** *(Beta)* |
@@ -50,7 +50,7 @@ Zero-build offline PWA audio player for long mixes, podcasts, and local folders.
 | `R` / `Shift+R` | Toggle **Radio** / **Random+** *(Beta)* |
 | `S` / `L` | Toggle **Shuffle** / **Loop** *(Beta)* |
 | `N` | Toggle ambient white noise *(Beta)* |
-| `C` / `Shift+C` | Toggle analog clock / calendar arc *(Beta)* |
+| `C` / `Shift+C` | Toggle analog clock / current-week arc *(Beta)* |
 | `Shift+M` | Start / End **Meditation** *(Beta)* |
 | `Shift+T` / `Shift+W` | Toggle chime / **Stopwatch** *(Beta)* |
 | `P` / `I` | Toggle **Playlist** / `_about.md` *(Beta)* |

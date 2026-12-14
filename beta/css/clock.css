@@ -88,14 +88,8 @@
 .clock-cal-arc { display: none; opacity: 1; transition: opacity 0.6s ease; }
 .clock-cal-arc.visible { display: block; }
 .analog-clock.breathing .clock-cal-arc { opacity: 0; pointer-events: none; }
-.analog-clock.breathing .clock-cal-hit { pointer-events: none; }
-.clock-cal-other { fill: none; stroke: var(--accent-hi); stroke-width: 1.5; stroke-linecap: round; opacity: 0; pointer-events: none; transition: opacity 0.2s ease; }
-.clock-cal-arc.hovering .clock-cal-other { opacity: 0.14; }
 .clock-cal-seg { fill: none; stroke: var(--accent-hi); stroke-width: 1.8; stroke-linecap: round; opacity: 0.14; pointer-events: none; transition: opacity 0.14s ease; }
-.clock-cal-seg.other-day { opacity: 0; }
 .clock-cal-seg.today { opacity: 0.55; }
-.clock-cal-seg.hovered { opacity: 0.9; }
-.clock-cal-hit { fill: none; stroke: transparent; stroke-width: 12; pointer-events: stroke; cursor: pointer; }
 .clock-hand-offset { transform-origin: 60px 60px; transition: transform 1.8s cubic-bezier(0.22, 1, 0.36, 1); }
 .clock-hand-offset.winding { transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1); }
 .clock-hand-h {
