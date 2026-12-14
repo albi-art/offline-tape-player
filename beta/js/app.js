@@ -128,6 +128,7 @@
   /** @type {InitSnapshot | null} */
   let initSnapshot = null;
   let serverClockOffsetMs = 0;
+  let radioOffsetMs = 0;
 
   let seeking = false, curDisplayedPos = 0, lastCurLabel = '';
   let curTimeHovering = false, curTimePinned = false, durHovering = false, durPinned = false;
@@ -141,7 +142,7 @@
   // Startup
   // =========================================================================
 
-  const { showToast } = createToast(el.toast);
+  const { showToast, showStepperToast } = createToast(el.toast);
   const { setTip, bindTooltips } = createTooltips(el.tooltip);
   const { renderQrPopup, closeQrPopup, getCurrentQrLink } = createQrPopup(el);
 
@@ -172,6 +173,7 @@
     get fadingToPause() { return fadingToPause; }, set fadingToPause(v) { fadingToPause = v; },
     get initSnapshot() { return initSnapshot; }, set initSnapshot(v) { initSnapshot = v; },
     get serverClockOffsetMs() { return serverClockOffsetMs; }, set serverClockOffsetMs(v) { serverClockOffsetMs = v; },
+    get radioOffsetMs() { return radioOffsetMs; }, set radioOffsetMs(v) { radioOffsetMs = v; },
     get seeking() { return seeking; }, set seeking(v) { seeking = v; },
     get curDisplayedPos() { return curDisplayedPos; }, set curDisplayedPos(v) { curDisplayedPos = v; },
     get lastCurLabel() { return lastCurLabel; }, set lastCurLabel(v) { lastCurLabel = v; },
@@ -197,7 +199,7 @@
     ALLOWED_EXTS,
     MODES: { MODE_NORMAL, MODE_RANDOM_PLUS, MODE_RADIO },
     state: appState,
-    ui: { showToast, setTip, bindTooltips, renderQrPopup, closeQrPopup, getCurrentQrLink },
+    ui: { showToast, showStepperToast, setTip, bindTooltips, renderQrPopup, closeQrPopup, getCurrentQrLink },
     setSheets: (/** @type {boolean} */ plOpen, /** @type {boolean} */ abOpen) => setSheets(plOpen, abOpen),
     toggleAboutHeading: (/** @type {Element | null} */ hEl, /** @type {boolean | undefined} */ forceOpen) => toggleAboutHeading(hEl, forceOpen)
   };

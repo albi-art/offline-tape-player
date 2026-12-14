@@ -3,7 +3,7 @@
   'use strict';
 
   const ns = /** @type {any} */ (window).TapeBeta = /** @type {any} */ (window).TapeBeta || {};
-  const { isObj, round1, encodeBase64Url, decodeBase64Url } = ns.utils;
+  const { isObj, round3, encodeBase64Url, decodeBase64Url } = ns.utils;
 
   /**
    * @typedef {{ ts: number, active_track: string | null, tracks: Record<string, number>, m?: string }} InitSnapshot
@@ -51,7 +51,7 @@
     if (isObj(rawTracks)) {
       for (const [id, val] of Object.entries(rawTracks)) {
         const t = Array.isArray(val) ? Number(val[0]) : (isObj(val) ? Number(val.t) : Number(val));
-        if (Number.isFinite(t) && t >= 0) tracksMap[id] = round1(t);
+        if (Number.isFinite(t) && t >= 0) tracksMap[id] = round3(t);
       }
     }
     const m = typeof obj.m === 'string' && obj.m ? obj.m : undefined;

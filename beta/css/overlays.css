@@ -95,13 +95,34 @@
 .qr-copy-btn:hover { background-color: #6a4936; }
 
 .toast {
-  position: fixed; left: 50%; top: 16px; z-index: 200;
-  transform: translate(-50%, -6px); background-color: #241e1c; border: 1px solid #3c312b; color: var(--text);
+  position: absolute; left: 50%; bottom: calc(100% + 22px); z-index: 200;
+  transform: translate(-50%, 6px); background-color: #241e1c; border: 1px solid #3c312b; color: var(--text);
   font-size: 12px; font-weight: 500; padding: 6px 12px; border-radius: 999px;
   box-shadow: 0 10px 26px rgba(0, 0, 0, 0.6); opacity: 0; pointer-events: none;
   transition: opacity 0.18s ease, transform 0.18s ease; white-space: nowrap;
 }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
+.toast.interactive.show {
+  pointer-events: auto;
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 3px 4px;
+}
+.toast-step-btn {
+  width: 26px; height: 26px; border-radius: 999px;
+  background-color: var(--surface-2); color: var(--text);
+  font-size: 14px; font-weight: 600; line-height: 1;
+  display: inline-flex; align-items: center; justify-content: center;
+  touch-action: manipulation;
+}
+.toast-step-btn:hover { background-color: var(--surface-3); }
+.toast-step-btn:active { background-color: var(--accent); color: #f3ece6; }
+.toast-step-label {
+  background: transparent; color: var(--text);
+  font-family: var(--mono); font-size: 12px; font-weight: 500;
+  padding: 2px 6px; border-radius: 6px;
+  touch-action: manipulation;
+}
+.toast-step-label:active { color: var(--accent-hi); }
 
 .ui-tooltip {
   position: fixed; left: 0; top: 0; z-index: 260;

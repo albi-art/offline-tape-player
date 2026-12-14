@@ -316,7 +316,6 @@
         parts.push(`<circle class="clock-rain-wind${lightCls}" cx="${wx.toFixed(2)}" cy="${wy.toFixed(2)}" r="1.05"/>`);
       }
     }
-    parts.push(`<circle class="clock-rain-hit" cx="60" cy="60" r="${R}"/>`);
     parts.push(`<rect class="clock-rain-drop-hit" x="42" y="112" width="36" height="18" rx="6"/>`);
     return parts.join('');
   }

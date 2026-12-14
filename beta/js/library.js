@@ -4,7 +4,7 @@
 
   const ns = /** @type {any} */ (window).TapeBeta || (/** @type {any} */ (window).TapeBeta = {});
   const {
-    isObj, clamp, round1, storage, stripUrlHash, clampPlaybackPos,
+    isObj, clamp, round3, storage, stripUrlHash, clampPlaybackPos,
     hashTrackName, encodeBase64Url, collectDirFiles, readEntryFiles
   } = ns.utils;
   const {
@@ -81,7 +81,7 @@
 
           p.onloadedmetadata = () => {
             if (runId === probeRunId && Number.isFinite(p.duration) && p.duration > 0) {
-              tr.duration = round1(p.duration);
+              tr.duration = round3(p.duration);
               ctx.playlist.updatePlaylistItem(idx);
               ctx.playlist.renderTapeArc();
               if (idx === s.curIdx) { ctx.player.renderDuration(); ctx.player.renderCurTime(); }
@@ -404,13 +404,13 @@
       const map = {};
       for (const [id, v] of Object.entries(s.progressCache)) {
         if (!v || !Number.isFinite(v.t)) continue;
-        map[id] = round1(Math.max(0, v.t));
+        map[id] = round3(Math.max(0, v.t));
       }
       let curTrackId = s.activeTrackId || null;
       if (s.curIdx >= 0 && s.tracks[s.curIdx]) {
         curTrackId = s.tracks[s.curIdx].id;
         if (el.audio.src && Number.isFinite(el.audio.currentTime)) {
-          map[curTrackId] = round1(Math.max(0, el.audio.currentTime));
+          map[curTrackId] = round3(Math.max(0, el.audio.currentTime));
         }
       }
       const m = buildInactiveMask();
@@ -467,7 +467,7 @@
         storage.del(KEYS.last);
         return;
       }
-      const off = round1(Math.max(0, Number(offsetSec) || 0));
+      const off = round3(Math.max(0, Number(offsetSec) || 0));
       s.activeTrackId = id;
       s.activeTrackOffset = off;
       if (!s.progressCache[id]) s.progressCache[id] = { t: off, a: true };
@@ -502,7 +502,8 @@
         beta: !!s.betaOn,
         minimal: !!s.minimalView,
         clock: !!cs.analogClockOn,
-        cal: !!cs.calendarOn
+        cal: !!cs.calendarOn,
+        ...(s.radioOffsetMs ? { radioOffset: s.radioOffsetMs } : {})
       });
     }
 
@@ -522,20 +523,41 @@
       s.minimalView = Boolean(p.minimal);
       s.initClockPref = Boolean(p.clock);
       s.initCalPref = Boolean(p.cal);
+      if (Number.isFinite(Number(p.radioOffset))) {
+        s.radioOffsetMs = clamp(Math.round(Number(p.radioOffset)), -RADIO_OFFSET_MAX_MS, RADIO_OFFSET_MAX_MS);
+      }
+    }
+
+    const CLOCK_OFFSET_DEADZONE_MS = 2000;
+    const RADIO_OFFSET_MAX_MS = 2000;
+
+    /** @param {number} val */
+    function saveRadioOffset(val) {
+      if (!Number.isFinite(val)) return;
+      s.radioOffsetMs = clamp(Math.round(val), -RADIO_OFFSET_MAX_MS, RADIO_OFFSET_MAX_MS);
+      savePrefs();
     }
 
     function loadServerClockOffset() {
       const raw = storage.get(KEYS.clockOffset);
       if (raw === null) return;
       const saved = Number(raw);
-      if (Number.isFinite(saved)) s.serverClockOffsetMs = Math.round(saved);
+      if (Number.isFinite(saved)) {
+        const offset = Math.abs(saved) >= CLOCK_OFFSET_DEADZONE_MS ? Math.round(saved) : 0;
+        s.serverClockOffsetMs = offset;
+        if (offset === 0 && saved !== 0) storage.del(KEYS.clockOffset);
+      }
     }
 
     /** @param {number} val */
     function saveServerClockOffset(val) {
       if (!Number.isFinite(val)) return;
-      s.serverClockOffsetMs = Math.round(val);
-      storage.set(KEYS.clockOffset, String(s.serverClockOffsetMs));
+      // HTTP Date has 1-second resolution (±500..1000ms quantization noise).
+      // Trust OS NTP clock when within ±2s; only apply coarse correction if device clock is genuinely skewed.
+      const offset = Math.abs(val) >= CLOCK_OFFSET_DEADZONE_MS ? Math.round(val) : 0;
+      s.serverClockOffsetMs = offset;
+      if (offset === 0) storage.del(KEYS.clockOffset);
+      else storage.set(KEYS.clockOffset, String(offset));
     }
 
     async function syncServerClockOffset() {
@@ -554,7 +576,7 @@
           parsed = hdr ? Date.parse(hdr) : NaN;
         }
         if (!Number.isFinite(parsed)) return;
-        const estimatedServerNow = parsed + (t1 - t0) / 2;
+        const estimatedServerNow = parsed + 500 + (t1 - t0) / 2;
         saveServerClockOffset(estimatedServerNow - Date.now());
       } catch {}
     }
@@ -586,13 +608,15 @@
      * @param {number} savedTime
      * @param {number} duration
      * @param {number | null} [refTs]
+     * @param {{ useDeviceOffset?: boolean }} [opts]
      */
-    function resolveEffectivePos(savedTime, duration, refTs) {
+    function resolveEffectivePos(savedTime, duration, refTs, { useDeviceOffset = true } = {}) {
       const baseT = Math.max(0, Number(savedTime) || 0);
       const ts = refTs !== undefined ? refTs : getRadioRefTs();
       const isRadio = Boolean(s.radioOn && ts !== null && ts > 0);
-      const computedShift = isRadio && ts !== null ? Math.max(0, (getSyncedNowMs() - ts) / 1000) : 0;
-      return clampPlaybackPos(baseT + computedShift, Number(duration), isRadio);
+      const elapsedSec = isRadio && ts !== null ? Math.max(0, (getSyncedNowMs() - ts) / 1000) : 0;
+      const devOffsetSec = (isRadio && useDeviceOffset) ? ((Number(s.radioOffsetMs) || 0) / 1000) : 0;
+      return clampPlaybackPos(baseT + elapsedSec + devOffsetSec, Number(duration), isRadio);
     }
 
     function disarmSessionReset() {
@@ -609,6 +633,7 @@
       disarmSessionReset();
       s.progressCache = {};
       saveLastTrack(null, 0);
+      saveRadioOffset(0);
       setTapeInit('', null);
       stripUrlHash();
       if (s.mode === MODE_RADIO) ctx.modes.setMode(MODE_NORMAL);
@@ -636,6 +661,7 @@
     }
 
     function persistCurrentProgress() {
+      if (s.radioOn) return;
       if (s.curIdx >= 0 && s.tracks[s.curIdx] && el.audio.src && Number.isFinite(el.audio.currentTime)) {
         saveLastTrack(s.tracks[s.curIdx].id, el.audio.currentTime);
       }
@@ -658,6 +684,7 @@
       savePrefs,
       loadPrefs,
       loadServerClockOffset,
+      saveRadioOffset,
       syncServerClockOffset,
       getSyncedNowMs,
       getRadioRefTs,

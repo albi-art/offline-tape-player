@@ -10,13 +10,93 @@
   const MODE_RANDOM_PLUS = 1;
   const MODE_RADIO = 2;
 
+  const RADIO_DRIFT_REPORT_MS = 800;
+  const RADIO_OFFSET_STEP_MS = 50;
+
+  /**
+   * Shortest signed circular difference (a - b) on a looped track of length dur.
+   * For (actual, target, dur): positive means playback is ahead of target; negative means behind.
+   * @param {number} a
+   * @param {number} b
+   * @param {number} dur
+   */
+  function computeCircularErrorSec(a, b, dur) {
+    if (!(dur > 0)) return a - b;
+    let err = ((a - b) % dur + dur) % dur;
+    if (err > dur / 2) err -= dur;
+    return err;
+  }
+
   /**
    * Create playback modes controller: Normal / Random+ / Radio, Shuffle, Loop,
    * and Radio live-position / snapshot syncing.
    * @param {any} ctx
    */
   function createModesController(ctx) {
-    const { el, ICONS, state: s, ui: { setTip, showToast } } = ctx;
+    const { el, ICONS, state: s, ui: { setTip, showToast, showStepperToast } } = ctx;
+
+    /** @type {number | undefined} */
+    let radioDriftTimer;
+
+    function cancelRadioDriftReport() {
+      clearTimeout(radioDriftTimer);
+      radioDriftTimer = undefined;
+    }
+
+    /** @param {string} label */
+    function showRadioOffsetToast(label) {
+      if (typeof showStepperToast === 'function') {
+        showStepperToast({
+          label,
+          onMinus: () => nudgeRadioOffset(-RADIO_OFFSET_STEP_MS),
+          onPlus: () => nudgeRadioOffset(RADIO_OFFSET_STEP_MS),
+          onReset: resetRadioOffset,
+          durationMs: 4000
+        });
+      } else {
+        showToast(label);
+      }
+    }
+
+    /** @param {number} deltaMs */
+    function nudgeRadioOffset(deltaMs) {
+      if (!s.radioOn) return;
+      const next = (Number(s.radioOffsetMs) || 0) + deltaMs;
+      ctx.library.saveRadioOffset(next);
+      syncRadioLivePos();
+      showRadioOffsetToast(`Radio · ${s.radioOffsetMs > 0 ? '+' : ''}${s.radioOffsetMs}ms`);
+    }
+
+    function resetRadioOffset() {
+      if (!s.radioOn) return;
+      ctx.library.saveRadioOffset(0);
+      syncRadioLivePos();
+      showRadioOffsetToast('Radio · 0ms');
+      scheduleRadioDriftReport();
+    }
+
+    function reportRadioDrift() {
+      if (!s.radioOn || !el.audio.src || el.audio.seeking || s.seeking) return;
+      const tr = s.curIdx >= 0 ? s.tracks[s.curIdx] : null;
+      const radioTs = ctx.library.getRadioRefTs();
+      const dur = ctx.player.getTrackDuration(s.curIdx);
+      if (!tr || radioTs === null || !(dur > 1)) return;
+
+      const baseT = ctx.library.getInitTrackOffset(tr);
+      const actual = Number(el.audio.currentTime) || 0;
+      const rawTarget = ctx.library.resolveEffectivePos(baseT, dur, radioTs, { useDeviceOffset: false });
+      const totalDriftMs = Math.round(computeCircularErrorSec(actual, rawTarget, dur) * 1000);
+      showRadioOffsetToast(`Radio · ${totalDriftMs > 0 ? '+' : ''}${totalDriftMs}ms`);
+    }
+
+    function scheduleRadioDriftReport() {
+      cancelRadioDriftReport();
+      if (!s.radioOn || !el.audio.src || el.audio.paused) return;
+      radioDriftTimer = window.setTimeout(() => {
+        radioDriftTimer = undefined;
+        if (!el.audio.paused) reportRadioDrift();
+      }, RADIO_DRIFT_REPORT_MS);
+    }
 
     function syncAudioLoopToRadio() {
       el.audio.loop = (s.radioOn || s.loopOn) && !s.sleepEndOfTrack;
@@ -81,6 +161,7 @@
       }
       s.radioOn = s.mode === MODE_RADIO;
       if (s.radioOn && s.curSpeed !== 1) ctx.player.setSpeed(1);
+      if (!s.radioOn) cancelRadioDriftReport();
       syncAudioLoopToRadio();
       ctx.library.savePrefs();
       updateModeAndShuffleUI();
@@ -145,6 +226,7 @@
         const dur = ctx.player.getTrackDuration(s.curIdx);
         ctx.player.applySeekSec(ctx.library.resolveEffectivePos(baseT, dur, radioTs), false);
         if (el.audio.paused) el.audio.play().catch(() => {});
+        else scheduleRadioDriftReport();
       } else {
         const synced = syncToRadioSnapshotTrack(true);
         if (!synced && el.audio.src && el.audio.paused) el.audio.play().catch(() => {});
@@ -165,9 +247,20 @@
       exitRadioIfActive,
       syncRadioLivePos,
       syncToRadioSnapshotTrack,
-      activateRadioMode
+      activateRadioMode,
+      scheduleRadioDriftReport,
+      cancelRadioDriftReport,
+      reportRadioDrift,
+      nudgeRadioOffset,
+      resetRadioOffset
     };
   }
 
-  ns.modes = { MODE_NORMAL, MODE_RANDOM_PLUS, MODE_RADIO, createModesController };
+  ns.modes = {
+    MODE_NORMAL,
+    MODE_RANDOM_PLUS,
+    MODE_RADIO,
+    computeCircularErrorSec,
+    createModesController
+  };
 })();

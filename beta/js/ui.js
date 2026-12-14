@@ -79,12 +79,50 @@
      */
     function showToast(msg, durationMs = 1500) {
       if (!toastEl) return;
+      toastEl.classList.remove('interactive');
       toastEl.textContent = msg;
       toastEl.classList.add('show');
       clearTimeout(toastTimer);
       toastTimer = window.setTimeout(() => toastEl.classList.remove('show'), durationMs);
     }
-    return { showToast };
+
+    /**
+     * @param {{ label: string, onMinus: () => void, onPlus: () => void, onReset?: () => void, durationMs?: number }} opts
+     */
+    function showStepperToast({ label, onMinus, onPlus, onReset, durationMs = 4000 }) {
+      if (!toastEl) return;
+      const minusBtn = document.createElement('button');
+      minusBtn.type = 'button';
+      minusBtn.className = 'toast-step-btn';
+      minusBtn.textContent = '−';
+      minusBtn.setAttribute('aria-label', 'Decrease offset');
+      minusBtn.onclick = (e) => { e.stopPropagation(); onMinus(); };
+
+      const labelBtn = document.createElement('button');
+      labelBtn.type = 'button';
+      labelBtn.className = 'toast-step-label';
+      labelBtn.textContent = label;
+      if (onReset) {
+        labelBtn.setAttribute('aria-label', 'Reset offset');
+        labelBtn.onclick = (e) => { e.stopPropagation(); onReset(); };
+      }
+
+      const plusBtn = document.createElement('button');
+      plusBtn.type = 'button';
+      plusBtn.className = 'toast-step-btn';
+      plusBtn.textContent = '+';
+      plusBtn.setAttribute('aria-label', 'Increase offset');
+      plusBtn.onclick = (e) => { e.stopPropagation(); onPlus(); };
+
+      toastEl.replaceChildren(minusBtn, labelBtn, plusBtn);
+      toastEl.classList.add('interactive', 'show');
+      clearTimeout(toastTimer);
+      toastTimer = window.setTimeout(() => {
+        toastEl.classList.remove('show', 'interactive');
+      }, durationMs);
+    }
+
+    return { showToast, showStepperToast };
   }
 
   /** @param {HTMLElement | null} tooltipEl */

@@ -3,7 +3,7 @@
   'use strict';
 
   const ns = /** @type {any} */ (window).TapeBeta || (/** @type {any} */ (window).TapeBeta = {});
-  const { round1, escapeHtml, formatTime, formatCompactDuration, stripExtension } = ns.utils;
+  const { round3, escapeHtml, formatTime, formatCompactDuration, stripExtension } = ns.utils;
 
   /**
    * Create playlist & tape-arc controller: active track rotation, playlist rows,
@@ -127,7 +127,7 @@
         if (!activeVal && idx === s.curIdx) continue;
         const tr = s.tracks[idx];
         const sv = s.progressCache[tr.id] || { t: 0, a: true };
-        const t = (idx === s.curIdx && el.audio.currentTime > 0) ? round1(el.audio.currentTime) : sv.t;
+        const t = (!s.radioOn && idx === s.curIdx && el.audio.currentTime > 0) ? round3(el.audio.currentTime) : sv.t;
         s.progressCache[tr.id] = { t, a: activeVal };
         updatePlaylistItem(idx);
       }

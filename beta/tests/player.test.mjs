@@ -399,3 +399,131 @@ test('[beta/index.html] session QR copy button closes dialog and second Cmd/Ctrl
   assert.equal(copiedText, 'https://example.com/#s=abc123');
   assert.equal(qrPopup.classList.contains('open'), false);
 });
+
+test('[beta/index.html] Radio sync preserves ms precision, ignores <2s HTTP Date noise, and reports drift without altering playbackRate', async () => {
+  const startMs = 1_700_000_000_000;
+  const { api, window, setNowMs, advanceTime } = loadPlayerModule('beta/index.html', { nowMs: startMs });
+
+  // 1. Millisecond precision in snapshot normalization & saveLastTrack
+  const norm = api.normalizeSnapshotObj({ ts: startMs, a: 't1', t: { t1: 12.3456 } });
+  assert.equal(norm.tracks.t1, 12.346);
+  api.saveLastTrack('t1', 7.8914);
+  assert.deepEqual(JSON.parse(window.localStorage.getItem('tape_last')), ['t1', 7.891]);
+
+  // 2. Clock offset deadzone: stale noisy offset (< 2s) is discarded, genuine skew (>= 2s) is kept
+  const noop = () => {};
+  const libState = { serverClockOffsetMs: 0, radioOffsetMs: 0, radioOn: true, initSnapshot: { ts: startMs, active_track: 't1', tracks: { t1: 10 } }, progressCache: {}, tracks: [{ id: 't1', duration: 100 }], curIdx: 0 };
+  const lib = window.TapeBeta.library.createLibraryController({
+    el: api.el,
+    KEYS: { last: 'tape_last', prefs: 'tape_prefs', init: 'tape_init', clockOffset: 'tape_clock_offset' },
+    ALLOWED_EXTS: new Set(['mp3']),
+    MODES: { MODE_NORMAL: 0, MODE_RANDOM_PLUS: 1, MODE_RADIO: 2 },
+    state: libState,
+    ui: { setTip: noop, showToast: noop },
+    clock: { getState: () => ({ analogClockOn: false, calendarOn: false }) }
+  });
+  window.localStorage.setItem('tape_clock_offset', '-840');
+  lib.loadServerClockOffset();
+  assert.equal(libState.serverClockOffsetMs, 0);
+  assert.equal(window.localStorage.getItem('tape_clock_offset'), null);
+
+  window.fetch = async () => ({ headers: { get: (k) => (k === 'Date' ? new Date(startMs - 500).toUTCString() : null) } });
+  await lib.syncServerClockOffset();
+  assert.equal(libState.serverClockOffsetMs, 0);
+
+  window.fetch = async () => ({ headers: { get: (k) => (k === 'Date' ? new Date(startMs + 5000).toUTCString() : null) } });
+  await lib.syncServerClockOffset();
+  assert.ok(libState.serverClockOffsetMs >= 4500 && libState.serverClockOffsetMs <= 6000);
+
+  // 3. Circular drift math (including loop wrap-around seam)
+  const { computeCircularErrorSec, createModesController } = window.TapeBeta.modes;
+  assert.ok(Math.abs(computeCircularErrorSec(0.05, 99.95, 100) - 0.1) < 1e-9);
+  assert.ok(Math.abs(computeCircularErrorSec(99.95, 0.05, 100) - (-0.1)) < 1e-9);
+
+  // 4. Read-only drift report shows signed ms toast and never mutates playbackRate or currentTime
+  libState.serverClockOffsetMs = 0;
+  const toasts = [];
+  api.el.audio.src = 'blob:fake';
+  api.el.audio.paused = false;
+  api.el.audio.duration = 100;
+  api.el.audio.playbackRate = 1;
+  const modes = createModesController({
+    el: api.el,
+    ICONS: { dice: '', radio: '' },
+    state: { ...libState, mode: 2, curSpeed: 1, seeking: false, fadingToPause: false },
+    ui: { setTip: noop, showToast: (msg) => toasts.push(msg) },
+    library: lib,
+    player: {
+      getTrackDuration: () => 100,
+      applySeekSec: () => { throw new Error('must not auto-seek during drift report'); },
+      renderDuration: noop,
+      setSpeed: noop
+    },
+    playlist: { updateHideInactiveUI: noop }
+  });
+
+  // Target at startMs + 5800ms (after 800ms report delay) is 15.80s; audio at 15.72s -> -80ms behind
+  setNowMs(startMs + 5000);
+  api.el.audio.currentTime = 15.72;
+  modes.scheduleRadioDriftReport();
+  advanceTime(800);
+  assert.equal(toasts.at(-1), 'Radio · -80ms');
+  assert.equal(api.el.audio.playbackRate, 1);
+  assert.equal(api.el.audio.currentTime, 15.72);
+
+  // Ahead by +45ms -> '+45ms'
+  api.el.audio.currentTime = 15.845;
+  modes.reportRadioDrift();
+  assert.equal(toasts.at(-1), 'Radio · +45ms');
+
+  // 5. Interactive toast +/- buttons adjust & persist per-device offset (±50ms), apply it to live sync, and center label resets to 0ms
+  let lastSeek = null;
+  let lastStepper = null;
+  setNowMs(startMs + 10_000); // raw target = 20.000s
+  const stepModes = createModesController({
+    el: api.el,
+    ICONS: { dice: '', radio: '' },
+    state: libState,
+    ui: { setTip: noop, showToast: noop, showStepperToast: (opts) => { lastStepper = opts; } },
+    library: lib,
+    player: {
+      getTrackDuration: () => 100,
+      applySeekSec: (sec) => { lastSeek = sec; api.el.audio.currentTime = sec; },
+      renderDuration: noop,
+      setSpeed: noop
+    },
+    playlist: { updateHideInactiveUI: noop }
+  });
+  stepModes.reportRadioDrift();
+  assert.ok(lastStepper);
+  lastStepper.onMinus(); // 0 -> -50ms
+  assert.equal(libState.radioOffsetMs, -50);
+  assert.equal(JSON.parse(window.localStorage.getItem('tape_prefs')).radioOffset, -50);
+  assert.ok(Math.abs(lastSeek - 19.95) < 0.005);
+  assert.equal(lastStepper.label, 'Radio · -50ms');
+
+  lastStepper.onMinus(); // -50 -> -100ms
+  assert.equal(libState.radioOffsetMs, -100);
+  assert.ok(Math.abs(lastSeek - 19.90) < 0.005);
+  assert.equal(lastStepper.label, 'Radio · -100ms');
+
+  lastStepper.onPlus(); // -100 -> -50ms
+  assert.equal(libState.radioOffsetMs, -50);
+  assert.equal(lastStepper.label, 'Radio · -50ms');
+
+  lastStepper.onReset(); // 0ms
+  assert.equal(libState.radioOffsetMs, 0);
+  assert.equal(JSON.parse(window.localStorage.getItem('tape_prefs')).radioOffset, undefined);
+  assert.ok(Math.abs(lastSeek - 20.00) < 0.005);
+  assert.equal(lastStepper.label, 'Radio · 0ms');
+
+  // 6. persistCurrentProgress does not clobber Normal-mode saved position while in Radio mode
+  libState.radioOn = false;
+  api.el.audio.currentTime = 42.5;
+  lib.persistCurrentProgress();
+  assert.equal(libState.progressCache.t1.t, 42.5);
+  libState.radioOn = true;
+  api.el.audio.currentTime = 88.9;
+  lib.persistCurrentProgress();
+  assert.equal(libState.progressCache.t1.t, 42.5);
+});

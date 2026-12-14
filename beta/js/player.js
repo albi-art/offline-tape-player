@@ -4,7 +4,7 @@
 
   const ns = /** @type {any} */ (window).TapeBeta || (/** @type {any} */ (window).TapeBeta = {});
   const {
-    clamp, round1, formatTime, formatCompactDuration, stripExtension
+    clamp, round3, formatTime, formatCompactDuration, stripExtension
   } = ns.utils;
   const { createCassetteDeck } = ns.cassette;
 
@@ -142,7 +142,7 @@
       cancelPlayFade();
       el.audio.volume = getTargetAudioVolume();
       const prevIdx = s.curIdx;
-      if (!s.applyingFolder && prevIdx >= 0 && prevIdx !== index) {
+      if (!s.applyingFolder && !s.radioOn && prevIdx >= 0 && prevIdx !== index) {
         ctx.library.saveLastTrack(s.tracks[prevIdx].id, el.audio.currentTime || 0);
       }
 
@@ -187,7 +187,7 @@
 
       el.audio.onloadedmetadata = () => {
         if (Number.isFinite(el.audio.duration) && el.audio.duration > 0) {
-          tr.duration = round1(el.audio.duration);
+          tr.duration = round3(el.audio.duration);
         }
         renderDuration();
         const pos = randomStart
@@ -198,7 +198,7 @@
         el.audio.currentTime = pos;
         renderCurTime(pos, el.audio.duration);
         updateSeekUI(el.audio.duration > 0 ? (pos / el.audio.duration) * 1000 : 0);
-        if (!s.applyingFolder) ctx.library.saveLastTrack(tr.id, pos);
+        if (!s.applyingFolder && !s.radioOn) ctx.library.saveLastTrack(tr.id, pos);
         ctx.playlist.updatePlaylistItem(index);
         syncMediaPosition();
         syncLayout();

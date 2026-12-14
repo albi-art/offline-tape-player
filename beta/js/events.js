@@ -169,6 +169,7 @@
         }
         showToast('Radio mode off');
       } else {
+        ctx.library.persistCurrentProgress();
         await ctx.modes.activateRadioMode();
         showToast('Radio mode on');
       }
@@ -286,11 +287,13 @@
         s.radioPausedAtMs = 0;
         ctx.modes.syncRadioLivePos();
       }
+      ctx.modes.scheduleRadioDriftReport();
       ctx.player.updatePlayUI();
       ctx.library.persistCurrentProgress();
       if ('mediaSession' in navigator) { navigator.mediaSession.playbackState = 'playing'; ctx.player.syncMediaPosition(); }
     };
     el.audio.onpause = () => {
+      ctx.modes.cancelRadioDriftReport();
       if (s.radioOn && !s.applyingFolder && !el.audio.ended) s.radioPausedAtMs = Date.now();
       ctx.player.updatePlayUI();
       ctx.library.persistCurrentProgress();

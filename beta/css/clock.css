@@ -70,12 +70,10 @@
 .clock-rain-arc.rain-soon:not(.shown) .clock-rain-seg,
 .clock-rain-arc.rain-soon:not(.shown) .clock-rain-wind { opacity: 0; }
 .analog-clock.breathing .clock-rain-arc { opacity: 0; pointer-events: none; }
-.clock-rain-hit { fill: none; stroke: transparent; stroke-width: 6; pointer-events: none; cursor: pointer; }
 .clock-rain-drop-hit { fill: transparent; stroke: none; pointer-events: none; cursor: pointer; }
-.clock-rain-arc.shown .clock-rain-hit { pointer-events: stroke; }
 .clock-rain-arc.shown .clock-rain-drop-hit,
 .clock-rain-arc.rain-soon .clock-rain-drop-hit { pointer-events: all; }
-.analog-clock.breathing .clock-rain-hit, .analog-clock.breathing .clock-rain-drop-hit { pointer-events: none; }
+.analog-clock.breathing .clock-rain-drop-hit { pointer-events: none; }
 .clock-rain-seg { fill: none; stroke: var(--accent-hi); stroke-width: 2.4; stroke-linecap: round; opacity: 0.22; pointer-events: none; transition: opacity 0.2s ease; }
 .clock-rain-arc.shown:hover .clock-rain-seg { opacity: 0.48; }
 .clock-rain-drop { fill: none; stroke: var(--accent-hi); stroke-width: 1.1; stroke-linejoin: round; opacity: 0.32; pointer-events: none; transition: opacity 0.2s ease, fill 0.2s ease; }
@@ -111,13 +109,23 @@
 .clock-face.breathing .clock-hand-h { stroke-dashoffset: -29.9; }
 .clock-face.breathing .clock-hand-m { stroke-dashoffset: -34; }
 
+.clock-top-readouts {
+  position: relative; width: 100%; height: 18px;
+  display: flex; align-items: center; justify-content: center;
+  margin-bottom: -4px;
+}
 .cal-readout, .weather-readout {
   height: 18px; line-height: 18px; font-family: var(--mono); font-size: 11px; letter-spacing: 0.06em;
   color: var(--accent-hi); opacity: 0; transition: opacity 0.16s ease;
 }
-.cal-readout { margin-top: 8px; }
+.cal-readout {
+  position: absolute; left: 50%; bottom: 0; transform: translateX(-50%);
+  white-space: nowrap; pointer-events: none;
+  transition: opacity 0.16s ease, transform 0.16s ease;
+}
+.weather-readout.show + .cal-readout { transform: translate(-50%, -18px); }
 .cal-readout.show, .weather-readout.show { opacity: 0.85; }
-.weather-readout { display: inline-flex; align-items: flex-start; justify-content: center; gap: 8px; margin-bottom: -6px; pointer-events: none; }
+.weather-readout { display: inline-flex; align-items: flex-start; justify-content: center; gap: 8px; pointer-events: none; }
 .weather-readout.show { pointer-events: auto; }
 .weather-temp-val {
   display: inline-block; padding: 2px 3px; cursor: default;

@@ -48,7 +48,10 @@
 </div>
 
 <div class="ambient-widgets" id="ambientWidgets">
-  <div class="weather-readout" id="weatherReadout" aria-live="polite"></div>
+  <div class="clock-top-readouts">
+    <div class="weather-readout" id="weatherReadout" aria-live="polite"></div>
+    <div class="cal-readout" id="calReadout" aria-live="polite"></div>
+  </div>
   <button type="button" class="analog-clock" id="analogClock" aria-label="Show Clock">
     <svg viewBox="0 0 120 120" aria-hidden="true">
       <circle class="clock-breath-ring" id="clockBreathRing" cx="60" cy="60" r="48"/>
@@ -83,7 +86,6 @@
       </g>
     </svg>
   </button>
-  <div class="cal-readout" id="calReadout" aria-live="polite"></div>
 </div>
 
 <div class="app" id="appRoot">

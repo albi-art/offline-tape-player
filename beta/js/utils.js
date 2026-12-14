@@ -29,7 +29,7 @@
   const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
 
   /** @param {number} n */
-  const round1 = (n) => Math.round(n * 10) / 10;
+  const round3 = (n) => Math.round(n * 1000) / 1000;
 
   /** @param {unknown} s */
   const escapeHtml = (s) => String(s || '')
@@ -219,7 +219,7 @@
     isEditableEl,
     isObj,
     clamp,
-    round1,
+    round3,
     escapeHtml,
     storage,
     stripUrlHash,

@@ -415,8 +415,8 @@
         if (el.analogClock.parentNode !== el.cassetteWindow && typeof el.cassetteWindow.appendChild === 'function') {
           el.cassetteWindow.appendChild(el.analogClock);
         }
-      } else if (el.analogClock.parentNode !== el.ambientWidgets && typeof el.ambientWidgets.insertBefore === 'function') {
-        el.ambientWidgets.insertBefore(el.analogClock, el.calReadout || null);
+      } else if (el.analogClock.parentNode !== el.ambientWidgets && typeof el.ambientWidgets.appendChild === 'function') {
+        el.ambientWidgets.appendChild(el.analogClock);
       }
     }
 
@@ -562,7 +562,7 @@
       };
       el.analogClock?.addEventListener('pointerdown', (e) => {
         if (e.pointerType === 'mouse' && e.button !== 0) return;
-        if (closestEl(e.target, '.clock-cal-hit, .clock-crown, .clock-rain-hit, .clock-rain-drop-hit')) return;
+        if (closestEl(e.target, '.clock-cal-hit, .clock-crown, .clock-rain-drop-hit')) return;
         getSharedAudioCtx();
         analogClockDownMs = performance.now();
         analogClockHeld = false;
@@ -578,7 +578,7 @@
       el.analogClock?.addEventListener('pointercancel', cancelClockHold);
       el.analogClock?.addEventListener('pointerleave', cancelClockHold);
       el.analogClock?.addEventListener('click', (e) => {
-        if (closestEl(e.target, '.clock-cal-hit, .clock-crown, .clock-rain-hit, .clock-rain-drop-hit')) return;
+        if (closestEl(e.target, '.clock-cal-hit, .clock-crown, .clock-rain-drop-hit')) return;
         if (clockTimerRinging) {
           stopClockTimerAlarm(true);
           analogClockDownMs = 0;
