@@ -70,10 +70,21 @@
     el.folderIn.onchange = () => {
       s.pickingFolder = false;
       if (el.folderIn.files?.length) ctx.library.applyFiles(el.folderIn.files, { dirHandle: null });
-      else el.sub.textContent = '!';
+      else { ctx.library.setFolderLoading(false); el.sub.textContent = '!'; }
     };
+    el.folderIn.addEventListener('cancel', () => {
+      s.pickingFolder = false;
+      ctx.library.setFolderLoading(false);
+    });
     window.addEventListener('focus', () => {
-      if (s.pickingFolder) setTimeout(() => { if (!el.folderIn.files?.length) s.pickingFolder = false; }, 300);
+      if (s.pickingFolder) {
+        setTimeout(() => {
+          if (s.pickingFolder && !el.folderIn.files?.length) {
+            s.pickingFolder = false;
+            ctx.library.setFolderLoading(false);
+          }
+        }, 800);
+      }
     });
 
     /** @param {HTMLElement} node */

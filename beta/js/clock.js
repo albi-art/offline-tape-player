@@ -162,6 +162,7 @@
         guide?.classList.add('breathing');
       }
       if (breathOn) {
+        showCalReadout('');
         breathStartedMs = Date.now();
         const audioCap = bgNoiseOn ? 0.1 : 0.2;
         if (curVolume > audioCap) {
@@ -579,6 +580,12 @@
         }
         if (analogClockHeld) { analogClockHeld = false; return; }
         showClockCrown(2500);
+        if (calendarOn && !breathOn) {
+          const now = new Date();
+          let label = String(now.getDate());
+          try { label = new Intl.DateTimeFormat('en-US', { day: 'numeric', weekday: 'short' }).format(now); } catch {}
+          showCalReadout(label, 2500);
+        }
         handleBgTap(analogClockDownMs || performance.now());
         analogClockDownMs = 0;
       });

@@ -32,6 +32,14 @@
     let resetArmed = false;
     /** @type {number | undefined} */
     let resetArmTimer;
+    let folderLoading = false;
+
+    /** @param {boolean} on */
+    function setFolderLoading(on) {
+      folderLoading = Boolean(on);
+      el.openBtn?.classList.toggle('loading', folderLoading);
+      if (el.openBtn) el.openBtn.setAttribute('aria-busy', String(folderLoading));
+    }
 
     // =========================================================================
     // Folder Loading & Duration Probing
@@ -134,12 +142,14 @@
       }
 
       if (!aud.length) {
+        setFolderLoading(false);
         el.sub.textContent = '0';
         if (el.launcher.classList.contains('hidden')) showToast('No audio files found');
         return;
       }
 
       s.applyingFolder = true;
+      setFolderLoading(true);
       try {
         activeDirHandle = opts.dirHandle || null;
         s.aboutMdText = aboutFile ? await aboutFile.text().catch(() => null) : null;
@@ -231,6 +241,7 @@
           showToast(savedDirectly ? '_state.b64 saved' : '_state.b64 downloaded');
         }
       } finally {
+        setFolderLoading(false);
         setTimeout(() => { s.applyingFolder = false; }, 0);
       }
     }
@@ -245,41 +256,50 @@
         ? firstItem.getAsFileSystemHandle().catch(() => null)
         : null;
 
+      setFolderLoading(true);
       /** @type {any[]} */
       const collected = [];
-      if (entries.length) {
-        for (const entry of entries) await readEntryFiles(entry, '', collected);
-      } else {
-        collected.push(...fallbackFiles.map((file) => ({ file })));
-      }
-      if (!collected.length) return;
+      try {
+        if (entries.length) {
+          for (const entry of entries) await readEntryFiles(entry, '', collected);
+        } else {
+          collected.push(...fallbackFiles.map((file) => ({ file })));
+        }
+        if (!collected.length) { setFolderLoading(false); return; }
 
-      const dirHandle = handlePromise ? await handlePromise : null;
-      const folderName = (entries.length === 1 && entries[0]?.isDirectory) ? entries[0].name : '';
-      applyFiles(collected, {
-        folderName,
-        dirHandle: dirHandle?.kind === 'directory' ? dirHandle : null
-      });
+        const dirHandle = handlePromise ? await handlePromise : null;
+        const folderName = (entries.length === 1 && entries[0]?.isDirectory) ? entries[0].name : '';
+        await applyFiles(collected, {
+          folderName,
+          dirHandle: dirHandle?.kind === 'directory' ? dirHandle : null
+        });
+      } catch {
+        setFolderLoading(false);
+      }
     }
 
     async function openFolder() {
+      if (folderLoading) return;
       const picker = /** @type {any} */ (window).showDirectoryPicker;
       if (typeof picker === 'function') {
         s.pickingFolder = true;
         try {
           const handle = await picker({ mode: 'readwrite' });
           s.pickingFolder = false;
+          setFolderLoading(true);
           /** @type {any[]} */
           const collected = [];
           await collectDirFiles(handle, '', collected);
-          applyFiles(collected, { folderName: handle.name, dirHandle: handle });
+          await applyFiles(collected, { folderName: handle.name, dirHandle: handle });
           return;
         } catch (err) {
           s.pickingFolder = false;
+          setFolderLoading(false);
           if (err instanceof Error && err.name === 'AbortError') return;
         }
       }
       s.pickingFolder = true;
+      setFolderLoading(true);
       el.folderIn.value = '';
       el.folderIn.click();
     }
@@ -622,6 +642,7 @@
     }
 
     return {
+      setFolderLoading,
       writeStateB64File,
       applyFiles,
       handleFileDrop,

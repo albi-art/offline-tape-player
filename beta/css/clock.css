@@ -41,7 +41,7 @@
 }
 @keyframes clockBreathDot {
   0%, 100% { transform: translateY(0px); opacity: 0.45; }
-  40% { transform: translateY(-72px); opacity: 0.92; }
+  40% { transform: translateY(-108px); opacity: 0.92; }
 }
 @keyframes clockTimerRing {
   0%, 100% { opacity: 0.25; }
@@ -62,11 +62,12 @@
 .clock-crown.shown:hover, .clock-crown.dragging { opacity: 0.92; pointer-events: auto; }
 .clock-crown.ringing { opacity: 0.95; pointer-events: auto; animation: clockTimerRing 1.3s ease-in-out infinite; }
 .clock-crown-hit { fill: transparent; stroke: none; pointer-events: all; }
-.clock-crown-body { fill: #2a211d; stroke: #8c6f5e; stroke-width: 1; transition: stroke 0.15s ease, fill 0.15s ease; }
-.clock-crown.active .clock-crown-body, .clock-crown.dragging .clock-crown-body, .clock-crown:hover .clock-crown-body { stroke: var(--accent-hi); fill: #3a2d26; }
+.clock-crown-body { fill: #2a211d; stroke: #8c6f5e; stroke-width: 1; }
 .clock-crown-knurl { stroke: #6e5a4f; stroke-width: 0.8; stroke-linecap: round; pointer-events: none; }
-.clock-cal-arc { display: none; }
+.clock-cal-arc { display: none; opacity: 1; transition: opacity 0.6s ease; }
 .clock-cal-arc.visible { display: block; }
+.analog-clock.breathing .clock-cal-arc { opacity: 0; pointer-events: none; }
+.analog-clock.breathing .clock-cal-hit { pointer-events: none; }
 .clock-cal-other { fill: none; stroke: var(--accent-hi); stroke-width: 1.5; stroke-linecap: round; opacity: 0; pointer-events: none; transition: opacity 0.2s ease; }
 .clock-cal-arc.hovering .clock-cal-other { opacity: 0.14; }
 .clock-cal-seg { fill: none; stroke: var(--accent-hi); stroke-width: 1.8; stroke-linecap: round; opacity: 0.14; pointer-events: none; transition: opacity 0.14s ease; }
