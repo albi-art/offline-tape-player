@@ -201,27 +201,12 @@
       const sz = formatCompactBytes(ctx.library.getShareableTotalBytes?.(isQrActiveOnly()) || 0);
       el.qrShareZipBtn.textContent = sz ? `Prepare .zip (${sz})` : 'Prepare .zip';
     };
-    const closeQrAndP2p = () => {
-      ctx.p2p?.cancelActive();
+    const closeSessionQrPopup = () => {
       preparedZip = null;
-      el.qrPopup?.classList.remove('receiving');
-      if (el.p2pReceivePanel) el.p2pReceivePanel.hidden = true;
-      if (el.qrShareP2pBtn) {
-        el.qrShareP2pBtn.disabled = false;
-        el.qrShareP2pBtn.classList.remove('active');
-        el.qrShareP2pBtn.textContent = 'Send P2P';
-        setTip(el.qrShareP2pBtn, 'Prepare a ZIP before sending over P2P');
-      }
-      if (el.p2pSaveBtn) el.p2pSaveBtn.hidden = true;
-      if (el.p2pPickFolderBtn) el.p2pPickFolderBtn.hidden = true;
-      if (el.qrShareZipBtn) el.qrShareZipBtn.style.display = '';
       closeQrPopup();
     };
     const openSessionQrPopup = () => {
-      ctx.p2p?.cancelActive();
       preparedZip = null;
-      el.qrPopup?.classList.remove('receiving');
-      if (el.p2pReceivePanel) el.p2pReceivePanel.hidden = true;
       const total = s.tracks.length;
       const activeCount = ctx.library.getShareableTracks?.(true).length ?? total;
       const hasInactive = total > 0 && activeCount < total;
@@ -231,14 +216,7 @@
       }
       if (el.qrActionsRow) el.qrActionsRow.style.display = total ? '' : 'none';
       if (el.qrShareZipBtn) {
-        el.qrShareZipBtn.style.display = '';
         updateQrZipLabel();
-      }
-      if (el.qrShareP2pBtn) {
-        el.qrShareP2pBtn.disabled = true;
-        el.qrShareP2pBtn.classList.remove('active');
-        el.qrShareP2pBtn.textContent = 'Send P2P';
-        setTip(el.qrShareP2pBtn, 'Prepare a ZIP before sending over P2P');
       }
       renderQrPopup(buildSessionLink());
     };
@@ -638,12 +616,6 @@
     window.addEventListener('paste', (e) => {
       if (isEditableEl(document.activeElement)) return;
       const text = e.clipboardData?.getData('text/plain') || '';
-      const p2pRoom = ctx.p2p?.extractP2pRoomFromText(text);
-      if (p2pRoom) {
-        e.preventDefault();
-        ctx.p2p.startReceive(p2pRoom);
-        return;
-      }
       if (text.trim()) {
         e.preventDefault();
         ctx.library.openPastePrompt(text);
@@ -651,19 +623,13 @@
     });
     el.qrActiveOnlyChk?.addEventListener('change', () => {
       preparedZip = null;
-      if (el.qrShareP2pBtn) {
-        el.qrShareP2pBtn.disabled = true;
-        el.qrShareP2pBtn.classList.remove('active');
-        el.qrShareP2pBtn.textContent = 'Send P2P';
-        setTip(el.qrShareP2pBtn, 'Prepare a ZIP before sending over P2P');
-      }
       updateQrZipLabel();
     });
     el.qrCopyBtn?.addEventListener('click', copyQrLink);
     el.qrShareZipBtn?.addEventListener('click', async () => {
       if (!el.qrShareZipBtn) return;
       if (preparedZip) {
-        if (ctx.library.downloadPreparedZip(preparedZip)) closeQrAndP2p();
+        if (ctx.library.downloadPreparedZip(preparedZip)) closeSessionQrPopup();
         return;
       }
       if (el.qrShareZipBtn.disabled) return;
@@ -678,17 +644,6 @@
         if (!prepared) return;
         preparedZip = prepared;
         el.qrShareZipBtn.textContent = 'Download ZIP';
-        setTip(el.qrShareP2pBtn, 'Checking connection to signaling server...');
-        const signalAvailable = await ctx.p2p.checkSignalServer();
-        if (preparedZip !== prepared) return;
-        if (signalAvailable) {
-          el.qrShareP2pBtn.disabled = false;
-          setTip(el.qrShareP2pBtn, 'Send the prepared ZIP over P2P');
-        } else {
-          el.qrShareP2pBtn.disabled = true;
-          setTip(el.qrShareP2pBtn, 'No connection to signaling server');
-          showToast('No connection to signaling server');
-        }
       } catch {
         showToast('Failed to prepare .zip');
       } finally {
@@ -697,40 +652,9 @@
         if (!preparedZip) updateQrZipLabel();
       }
     });
-    el.qrShareP2pBtn?.addEventListener('click', () => {
-      if (!el.qrShareP2pBtn || !preparedZip) return;
-      if (el.qrShareP2pBtn.classList.contains('active')) {
-        closeQrAndP2p();
-        return;
-      }
-      el.qrShareP2pBtn.classList.add('active');
-      if (el.qrShareZipBtn) el.qrShareZipBtn.style.display = 'none';
-      ctx.p2p.startSend({
-        zip: preparedZip.blob,
-        zipName: preparedZip.name,
-        onUrl: (url) => renderQrPopup(url),
-        onStatus: (text) => { if (el.qrShareP2pBtn) el.qrShareP2pBtn.textContent = text; },
-        onDone: () => closeQrAndP2p(),
-        onError: (msg) => {
-          showToast(msg);
-          if (el.qrShareP2pBtn) {
-            el.qrShareP2pBtn.classList.remove('active');
-            el.qrShareP2pBtn.textContent = 'Send P2P';
-            el.qrShareP2pBtn.disabled = false;
-            setTip(el.qrShareP2pBtn, 'Send the prepared ZIP over P2P');
-          }
-          if (el.qrShareZipBtn) el.qrShareZipBtn.style.display = '';
-        }
-      });
-    });
-    el.p2pSaveBtn?.addEventListener('click', () => { ctx.p2p.chooseReceiveTarget(); });
-    el.p2pPickFolderBtn?.addEventListener('click', () => {
-      closeQrAndP2p();
-      ctx.library.openFolder();
-    });
-    el.qrCloseBtn?.addEventListener('click', closeQrAndP2p);
+    el.qrCloseBtn?.addEventListener('click', closeSessionQrPopup);
     el.qrPopup?.addEventListener('click', (/** @type {MouseEvent} */ e) => {
-      if (e.target === el.qrPopup) closeQrAndP2p();
+      if (e.target === el.qrPopup) closeSessionQrPopup();
     });
     el.tapeArcSvg?.addEventListener('pointerover', (/** @type {PointerEvent} */ e) => {
       const hit = closestEl(e.target, '.tape-arc-hit');
@@ -874,15 +798,13 @@
       getState: () => ({ curVolume: s.curVolume, shuffleOn: s.shuffleOn, loopOn: s.loopOn, bgNoiseOn: s.bgNoiseOn, clock: ctx.clock.getState() }),
       actions: {
         closeObsidianModal: () => ctx.obsidian.closeObsidianModal(),
-        closeQrPopup: closeQrAndP2p,
+        closeQrPopup: closeSessionQrPopup,
         closePastePrompt: () => ctx.library.closePastePrompt(),
         setSheets: ctx.setSheets,
         openSessionQrPopup,
         copyQrLink,
         triggerSessionReset: (viaKey) => ctx.library.triggerSessionReset(viaKey),
         openPastePrompt: (txt) => {
-          const p2pRoom = ctx.p2p?.extractP2pRoomFromText(txt);
-          if (p2pRoom) { ctx.p2p.startReceive(p2pRoom); return; }
           ctx.library.openPastePrompt(txt);
         },
         showToast,
