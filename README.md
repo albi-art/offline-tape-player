@@ -12,7 +12,7 @@ Zero-build offline PWA audio player for long mixes, podcasts, and local folders.
 ## Modes
 
 - **Normal** — Remembers each track's position like a cassette.
-- **Radio** — Loops & advances position by `(now - ts) % duration` with HTTP `Date` clock sync *(Beta: interactive `±50ms` offset stepper on drift toast, saved in `tape_prefs`)*. Auto-enables **Loop** *(Beta)*; pausing keeps Radio active and resumes at the live drifted position *(exits on Radio toggle or manual seek)*.
+- **Radio** — Loops & advances position by `(now - ts) % duration` with HTTP `Date` clock sync *(Beta: interactive `±50ms` offset stepper on drift toast — hover seek bar to open anytime, saved in `tape_prefs`)*. Auto-enables **Loop** *(Beta)*; pausing keeps Radio active and resumes at the live drifted position *(exits on Radio toggle or manual seek)*.
 - **Random+** — Jumps to a random position in each track (`1s`..`duration - 300s`). Auto-enables **Shuffle** (disables it when leaving Random+).
 
 ## Controls & Gestures

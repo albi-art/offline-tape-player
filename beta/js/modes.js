@@ -76,17 +76,25 @@
     }
 
     function reportRadioDrift() {
-      if (!s.radioOn || !el.audio.src || el.audio.seeking || s.seeking) return;
+      if (!s.radioOn || !el.audio.src || el.audio.seeking || s.seeking) return false;
       const tr = s.curIdx >= 0 ? s.tracks[s.curIdx] : null;
       const radioTs = ctx.library.getRadioRefTs();
       const dur = ctx.player.getTrackDuration(s.curIdx);
-      if (!tr || radioTs === null || !(dur > 1)) return;
+      if (!tr || radioTs === null || !(dur > 1)) return false;
 
       const baseT = ctx.library.getInitTrackOffset(tr);
       const actual = Number(el.audio.currentTime) || 0;
       const rawTarget = ctx.library.resolveEffectivePos(baseT, dur, radioTs, { useDeviceOffset: false });
       const totalDriftMs = Math.round(computeCircularErrorSec(actual, rawTarget, dur) * 1000);
       showRadioOffsetToast(`Radio · ${totalDriftMs > 0 ? '+' : ''}${totalDriftMs}ms`);
+      return true;
+    }
+
+    function showRadioHoverToast() {
+      if (!s.radioOn || s.seeking) return;
+      if (el.audio.src && !el.audio.paused && reportRadioDrift()) return;
+      const off = Number(s.radioOffsetMs) || 0;
+      showRadioOffsetToast(`Radio · ${off > 0 ? '+' : ''}${off}ms`);
     }
 
     function scheduleRadioDriftReport() {
@@ -251,6 +259,7 @@
       scheduleRadioDriftReport,
       cancelRadioDriftReport,
       reportRadioDrift,
+      showRadioHoverToast,
       nudgeRadioOffset,
       resetRadioOffset
     };
