@@ -325,8 +325,12 @@
 
   /** @type {Uint32Array | null} */
   let crc32Table = null;
-  /** @param {Uint8Array} bytes */
-  function crc32(bytes) {
+  /**
+   * Update running CRC-32 with a chunk of bytes (4x unrolled for speed).
+   * @param {number} crc
+   * @param {Uint8Array} bytes
+   */
+  function crc32Step(crc, bytes) {
     if (!crc32Table) {
       crc32Table = new Uint32Array(256);
       for (let i = 0; i < 256; i++) {
@@ -335,17 +339,47 @@
         crc32Table[i] = c >>> 0;
       }
     }
+    const tbl = crc32Table;
+    const len = bytes.length;
+    let i = 0;
+    const end4 = len - 3;
+    for (; i < end4; i += 4) {
+      crc = tbl[(crc ^ bytes[i]) & 0xff] ^ (crc >>> 8);
+      crc = tbl[(crc ^ bytes[i + 1]) & 0xff] ^ (crc >>> 8);
+      crc = tbl[(crc ^ bytes[i + 2]) & 0xff] ^ (crc >>> 8);
+      crc = tbl[(crc ^ bytes[i + 3]) & 0xff] ^ (crc >>> 8);
+    }
+    for (; i < len; i++) crc = tbl[(crc ^ bytes[i]) & 0xff] ^ (crc >>> 8);
+    return crc;
+  }
+
+  /** @param {Uint8Array} bytes */
+  function crc32(bytes) {
+    return (crc32Step(0xffffffff, bytes) ^ 0xffffffff) >>> 0;
+  }
+
+  /**
+   * Compute CRC-32 of a Blob/File in 8 MB slices without loading it all into RAM.
+   * @param {Blob} blob
+   * @param {(deltaBytes: number) => void} [onBytes]
+   */
+  async function crc32Blob(blob, onBytes) {
+    const SLICE = 8 * 1024 * 1024;
     let crc = 0xffffffff;
-    for (let i = 0; i < bytes.length; i++) crc = crc32Table[(crc ^ bytes[i]) & 0xff] ^ (crc >>> 8);
+    for (let off = 0; off < blob.size; off += SLICE) {
+      const end = Math.min(off + SLICE, blob.size);
+      const buf = await blob.slice(off, end).arrayBuffer();
+      crc = crc32Step(crc, new Uint8Array(buf));
+      onBytes?.(end - off);
+    }
     return (crc ^ 0xffffffff) >>> 0;
   }
 
   /**
-   * Build a standard uncompressed (STORE, method 0) ZIP archive Blob from entries.
-   * @param {Array<{ name: string, data: Uint8Array }>} entries
+   * @param {Array<{ name: string, part: BlobPart, size: number, crc: number }>} prepared
    * @returns {Blob}
    */
-  function buildStoreZip(entries) {
+  function assembleStoreZip(prepared) {
     const enc = new TextEncoder();
     const now = new Date();
     const dosTime = ((now.getHours() & 0x1f) << 11) | ((now.getMinutes() & 0x3f) << 5) | ((now.getSeconds() >> 1) & 0x1f);
@@ -356,11 +390,9 @@
     const centralParts = [];
     let offset = 0;
 
-    for (const entry of entries) {
+    for (const entry of prepared) {
       const nameBytes = enc.encode(entry.name);
-      const data = entry.data;
-      const crc = crc32(data);
-      const size = data.length;
+      const { crc, size, part } = entry;
 
       const lh = new Uint8Array(30 + nameBytes.length);
       const lv = new DataView(lh.buffer);
@@ -376,7 +408,7 @@
       lv.setUint16(26, nameBytes.length, true);
       lv.setUint16(28, 0, true);
       lh.set(nameBytes, 30);
-      localParts.push(lh, data);
+      localParts.push(lh, part);
 
       const ch = new Uint8Array(46 + nameBytes.length);
       const cv = new DataView(ch.buffer);
@@ -409,13 +441,51 @@
     ev.setUint32(0, 0x06054b50, true);
     ev.setUint16(4, 0, true);
     ev.setUint16(6, 0, true);
-    ev.setUint16(8, entries.length, true);
-    ev.setUint16(10, entries.length, true);
+    ev.setUint16(8, prepared.length, true);
+    ev.setUint16(10, prepared.length, true);
     ev.setUint32(12, centralSize, true);
     ev.setUint32(16, offset, true);
     ev.setUint16(20, 0, true);
 
     return new Blob([...localParts, ...centralParts, eocd], { type: 'application/zip' });
+  }
+
+  /**
+   * Build a standard uncompressed (STORE, method 0) ZIP archive Blob from in-memory entries.
+   * @param {Array<{ name: string, data: Uint8Array }>} entries
+   * @returns {Blob}
+   */
+  function buildStoreZip(entries) {
+    return assembleStoreZip(entries.map((e) => ({ name: e.name, part: e.data, size: e.data.length, crc: crc32(e.data) })));
+  }
+
+  /**
+   * Build a STORE ZIP archive from disk-backed Blobs/Files without loading whole files into RAM.
+   * @param {Array<{ name: string, blob?: Blob, data?: Uint8Array }>} entries
+   * @param {(pct: number) => void} [onProgress]
+   * @returns {Promise<Blob>}
+   */
+  async function buildStoreZipAsync(entries, onProgress) {
+    const totalBytes = entries.reduce((acc, e) => acc + (e.blob ? e.blob.size : (e.data ? e.data.length : 0)), 0);
+    let doneBytes = 0;
+    let lastPct = -1;
+    const report = (/** @type {number} */ delta) => {
+      doneBytes += delta;
+      if (!onProgress || !(totalBytes > 0)) return;
+      const pct = Math.min(100, Math.round((doneBytes / totalBytes) * 100));
+      if (pct !== lastPct) { lastPct = pct; onProgress(pct); }
+    };
+    /** @type {Array<{ name: string, part: BlobPart, size: number, crc: number }>} */
+    const prepared = [];
+    for (const e of entries) {
+      if (e.blob) {
+        prepared.push({ name: e.name, part: e.blob, size: e.blob.size, crc: await crc32Blob(e.blob, report) });
+      } else if (e.data) {
+        prepared.push({ name: e.name, part: e.data, size: e.data.length, crc: crc32(e.data) });
+        report(e.data.length);
+      }
+    }
+    return assembleStoreZip(prepared);
   }
 
   const ns = /** @type {any} */ (window).TapeBeta = /** @type {any} */ (window).TapeBeta || {};
@@ -440,6 +510,7 @@
     readEntryFiles,
     computeTapBpm,
     registerOfflineServiceWorker,
-    buildStoreZip
+    buildStoreZip,
+    buildStoreZipAsync
   };
 })();

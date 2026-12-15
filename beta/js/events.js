@@ -187,8 +187,47 @@
     };
 
     const buildSessionLink = () => `${location.href.split('#')[0]}#s=${ctx.library.buildRawStateBase64(ctx.library.getSyncedNowMs())}`;
+    /** @param {number} bytes */
+    const formatCompactBytes = (bytes) => {
+      if (!(bytes > 0)) return '';
+      const mb = bytes / (1024 * 1024);
+      return mb >= 1024 ? `${(mb / 1024).toFixed(1)} GB` : `${Math.max(1, Math.round(mb))} MB`;
+    };
+    const isQrActiveOnly = () => (el.qrActiveOnlyWrap?.style.display !== 'none' ? Boolean(el.qrActiveOnlyChk?.checked) : false);
+    const updateQrZipLabel = () => {
+      if (!el.qrShareZipBtn) return;
+      const sz = formatCompactBytes(ctx.library.getShareableTotalBytes?.(isQrActiveOnly()) || 0);
+      el.qrShareZipBtn.textContent = sz ? `Share .zip (${sz})` : 'Share (.zip)';
+    };
+    const closeQrAndP2p = () => {
+      ctx.p2p?.cancelActive();
+      if (el.qrShareP2pBtn) {
+        el.qrShareP2pBtn.disabled = false;
+        el.qrShareP2pBtn.classList.remove('active');
+        el.qrShareP2pBtn.textContent = 'Send (P2P)';
+      }
+      if (el.qrShareZipBtn) el.qrShareZipBtn.style.display = '';
+      closeQrPopup();
+    };
     const openSessionQrPopup = () => {
-      if (el.qrShareZipBtn) el.qrShareZipBtn.style.display = s.tracks.length ? '' : 'none';
+      ctx.p2p?.cancelActive();
+      const total = s.tracks.length;
+      const activeCount = ctx.library.getShareableTracks?.(true).length ?? total;
+      const hasInactive = total > 0 && activeCount < total;
+      if (el.qrActiveOnlyWrap) {
+        el.qrActiveOnlyWrap.style.display = hasInactive ? '' : 'none';
+        if (el.qrActiveOnlyLabel) el.qrActiveOnlyLabel.textContent = `Active tracks only (${activeCount}/${total})`;
+      }
+      if (el.qrActionsRow) el.qrActionsRow.style.display = total ? '' : 'none';
+      if (el.qrShareZipBtn) {
+        el.qrShareZipBtn.style.display = '';
+        updateQrZipLabel();
+      }
+      if (el.qrShareP2pBtn) {
+        el.qrShareP2pBtn.disabled = false;
+        el.qrShareP2pBtn.classList.remove('active');
+        el.qrShareP2pBtn.textContent = 'Send (P2P)';
+      }
       renderQrPopup(buildSessionLink());
     };
 
@@ -587,30 +626,62 @@
     window.addEventListener('paste', (e) => {
       if (isEditableEl(document.activeElement)) return;
       const text = e.clipboardData?.getData('text/plain') || '';
+      const p2pRoom = ctx.p2p?.extractP2pRoomFromText(text);
+      if (p2pRoom) {
+        e.preventDefault();
+        ctx.p2p.startReceive(p2pRoom);
+        return;
+      }
       if (text.trim()) {
         e.preventDefault();
         ctx.library.openPastePrompt(text);
       }
     });
+    el.qrActiveOnlyChk?.addEventListener('change', updateQrZipLabel);
     el.qrCopyBtn?.addEventListener('click', copyQrLink);
     el.qrShareZipBtn?.addEventListener('click', async () => {
       if (!el.qrShareZipBtn || el.qrShareZipBtn.disabled) return;
-      const orig = el.qrShareZipBtn.textContent || 'Share Folder (.zip)';
       el.qrShareZipBtn.disabled = true;
-      el.qrShareZipBtn.textContent = 'Packing .zip...';
+      el.qrShareZipBtn.textContent = 'Packing 0%...';
       try {
-        const ok = await ctx.library.shareFolderZip();
-        if (ok) closeQrPopup();
+        const ok = await ctx.library.shareFolderZip({
+          activeOnly: isQrActiveOnly(),
+          onProgress: (pct) => { if (el.qrShareZipBtn) el.qrShareZipBtn.textContent = `Packing ${pct}%...`; }
+        });
+        if (ok) closeQrAndP2p();
       } catch {
         showToast('Failed to pack .zip');
       } finally {
         el.qrShareZipBtn.disabled = false;
-        el.qrShareZipBtn.textContent = orig;
+        updateQrZipLabel();
       }
     });
-    el.qrCloseBtn?.addEventListener('click', closeQrPopup);
+    el.qrShareP2pBtn?.addEventListener('click', () => {
+      if (!el.qrShareP2pBtn) return;
+      if (el.qrShareP2pBtn.classList.contains('active')) {
+        closeQrAndP2p();
+        return;
+      }
+      el.qrShareP2pBtn.classList.add('active');
+      if (el.qrShareZipBtn) el.qrShareZipBtn.style.display = 'none';
+      ctx.p2p.startSend({
+        activeOnly: isQrActiveOnly(),
+        onUrl: (url) => renderQrPopup(url),
+        onStatus: (text) => { if (el.qrShareP2pBtn) el.qrShareP2pBtn.textContent = text; },
+        onDone: () => closeQrAndP2p(),
+        onError: (msg) => {
+          showToast(msg);
+          if (el.qrShareP2pBtn) {
+            el.qrShareP2pBtn.classList.remove('active');
+            el.qrShareP2pBtn.textContent = 'Send (P2P)';
+          }
+          if (el.qrShareZipBtn) el.qrShareZipBtn.style.display = '';
+        }
+      });
+    });
+    el.qrCloseBtn?.addEventListener('click', closeQrAndP2p);
     el.qrPopup?.addEventListener('click', (/** @type {MouseEvent} */ e) => {
-      if (e.target === el.qrPopup) closeQrPopup();
+      if (e.target === el.qrPopup) closeQrAndP2p();
     });
     el.tapeArcSvg?.addEventListener('pointerover', (/** @type {PointerEvent} */ e) => {
       const hit = closestEl(e.target, '.tape-arc-hit');
@@ -754,13 +825,17 @@
       getState: () => ({ curVolume: s.curVolume, shuffleOn: s.shuffleOn, loopOn: s.loopOn, bgNoiseOn: s.bgNoiseOn, clock: ctx.clock.getState() }),
       actions: {
         closeObsidianModal: () => ctx.obsidian.closeObsidianModal(),
-        closeQrPopup,
+        closeQrPopup: closeQrAndP2p,
         closePastePrompt: () => ctx.library.closePastePrompt(),
         setSheets: ctx.setSheets,
         openSessionQrPopup,
         copyQrLink,
         triggerSessionReset: (viaKey) => ctx.library.triggerSessionReset(viaKey),
-        openPastePrompt: (txt) => ctx.library.openPastePrompt(txt),
+        openPastePrompt: (txt) => {
+          const p2pRoom = ctx.p2p?.extractP2pRoomFromText(txt);
+          if (p2pRoom) { ctx.p2p.startReceive(p2pRoom); return; }
+          ctx.library.openPastePrompt(txt);
+        },
         showToast,
         setVolume: (v, p) => ctx.player.setVolume(v, p),
         toggleRandomPlusMode,

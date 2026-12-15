@@ -46,17 +46,19 @@
 }
 .qr-copy-btn {
   flex-shrink: 0; padding: 0 12px; border-radius: 8px;
-  background-color: var(--accent); color: #f3ece6;
-  font-size: 12px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center;
+  background-color: var(--surface-3); color: #d8cec5;
+  font-size: 12px; font-weight: 500; display: inline-flex; align-items: center; justify-content: center;
 }
-.qr-copy-btn:hover { background-color: #6a4936; }
+.qr-copy-btn:hover { background-color: #3a302b; color: var(--text); }
+.qr-actions-row { display: flex; gap: 8px; width: 100%; }
 .qr-zip-btn {
-  width: 100%; height: 32px; border-radius: 8px;
+  flex: 1; min-width: 0; height: 32px; padding: 0 8px; border-radius: 8px;
   background-color: var(--surface-2); color: #cfc5bc;
-  font-size: 12px; font-weight: 500;
+  font-size: 11.5px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
 }
 .qr-zip-btn:hover { background-color: #2c2421; color: var(--text); }
+.qr-zip-btn.active { background-color: var(--accent); color: #f3ece6; }
 .qr-zip-btn:disabled { opacity: 0.55; cursor: wait; }
 
 .toast {
@@ -137,12 +139,13 @@
 .paste-radio-check svg { width: 14px; height: 14px; flex-shrink: 0; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .paste-radio-check input {
   appearance: none; -webkit-appearance: none; margin: 0;
-  width: 14px; height: 14px; border-radius: 4px; background-color: #151110; border: 1px solid #4d4039;
+  width: 16px; height: 16px; border-radius: 5px; background-color: #151110; border: 1.5px solid #5c4b42;
   display: inline-grid; place-content: center; cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
 }
-.paste-radio-check input:checked { background-color: var(--accent); border-color: var(--accent-hi); }
+.paste-radio-check input:checked { background-color: #1e1816; border-color: #8a7f78; }
 .paste-radio-check input:checked::after {
-  content: ""; width: 7px; height: 4px; border-left: 2px solid #f3ece6; border-bottom: 2px solid #f3ece6;
+  content: ""; width: 8px; height: 4.5px; border-left: 2.2px solid #d8cec5; border-bottom: 2.2px solid #d8cec5;
   transform: rotate(-45deg) translate(0.5px, -0.5px);
 }
 .paste-btn-group { display: flex; gap: 6px; }

@@ -675,22 +675,32 @@
       }
     }
 
-    async function shareFolderZip() {
-      if (!s.tracks.length) { showToast('No folder loaded'); return false; }
+    /** @param {boolean} [activeOnly] */
+    function getShareableTracks(activeOnly = true) {
+      return s.tracks.filter((/** @type {any} */ tr) => tr?.file && (!activeOnly || ctx.playlist.isTrackActive(tr)));
+    }
+
+    /** @param {boolean} [activeOnly] */
+    function getShareableTotalBytes(activeOnly = true) {
+      return getShareableTracks(activeOnly).reduce((/** @type {number} */ acc, /** @type {any} */ tr) => acc + (tr.file?.size || 0), 0);
+    }
+
+    /** @param {{ onProgress?: (pct: number) => void, activeOnly?: boolean }} [opts] */
+    async function shareFolderZip({ onProgress, activeOnly = true } = {}) {
+      const shareTracks = getShareableTracks(activeOnly);
+      if (!shareTracks.length) { showToast('No active tracks'); return false; }
       persistCurrentProgress();
       const freshB64 = buildRawStateBase64(getSyncedNowMs());
       const rawName = (el.folderLbl?.textContent || '').trim() ||
-        (s.tracks[0]?.file?.webkitRelativePath?.split('/')[0] || '').trim() ||
+        (shareTracks[0]?.file?.webkitRelativePath?.split('/')[0] || '').trim() ||
         'tape-folder';
       const safeFolder = rawName.replace(/[\\/:*?"<>|]+/g, '_').trim() || 'tape-folder';
 
       const enc = new TextEncoder();
-      /** @type {Array<{ name: string, data: Uint8Array }>} */
+      /** @type {Array<{ name: string, blob?: Blob, data?: Uint8Array }>} */
       const entries = [];
-      for (const tr of s.tracks) {
-        if (!tr?.file) continue;
-        const buf = await tr.file.arrayBuffer();
-        entries.push({ name: `${safeFolder}/${tr.name}`, data: new Uint8Array(buf) });
+      for (const tr of shareTracks) {
+        entries.push({ name: `${safeFolder}/${tr.name}`, blob: tr.file });
       }
       if (freshB64) {
         entries.push({ name: `${safeFolder}/_state.b64`, data: enc.encode(freshB64 + '\n') });
@@ -699,9 +709,12 @@
         entries.push({ name: `${safeFolder}/_about.md`, data: enc.encode(s.aboutMdText) });
       }
 
-      const zipBlob = ns.utils.buildStoreZip(entries);
+      const zipBlob = await ns.utils.buildStoreZipAsync(entries, onProgress);
       const zipName = `${safeFolder}.zip`;
-      const zipFile = typeof File === 'function' ? new File([zipBlob], zipName, { type: 'application/zip' }) : null;
+      const MAX_WEB_SHARE_BYTES = 100 * 1024 * 1024;
+      const zipFile = (zipBlob.size <= MAX_WEB_SHARE_BYTES && typeof File === 'function')
+        ? new File([zipBlob], zipName, { type: 'application/zip' })
+        : null;
 
       if (zipFile && navigator.share && navigator.canShare?.({ files: [zipFile] })) {
         try {
@@ -749,6 +762,8 @@
       resolveEffectivePos,
       triggerSessionReset,
       persistCurrentProgress,
+      getShareableTracks,
+      getShareableTotalBytes,
       shareFolderZip
     };
   }

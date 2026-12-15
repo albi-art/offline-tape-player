@@ -248,7 +248,14 @@
       <div class="qr-link-preview" id="qrLinkPreview"></div>
       <button type="button" class="qr-copy-btn" id="qrCopyBtn">Copy</button>
     </div>
-    <button type="button" class="qr-zip-btn" id="qrShareZipBtn">Share Folder (.zip)</button>
+    <label class="paste-radio-check" id="qrActiveOnlyWrap" style="display:none;align-self:flex-start;">
+      <input type="checkbox" id="qrActiveOnlyChk">
+      <span id="qrActiveOnlyLabel">Active tracks only</span>
+    </label>
+    <div class="qr-actions-row" id="qrActionsRow">
+      <button type="button" class="qr-zip-btn" id="qrShareZipBtn">Share (.zip)</button>
+      <button type="button" class="qr-zip-btn" id="qrShareP2pBtn">Send (P2P)</button>
+    </div>
   </div>
 </div>
 
@@ -275,6 +282,7 @@
 <script defer src="js/player.js"></script>
 <script defer src="js/gestures.js"></script>
 <script defer src="js/library.js"></script>
+<script defer src="js/p2p.js"></script>
 <script defer src="js/hotkeys.js"></script>
 <script defer src="js/events.js"></script>
 <script defer src="js/app.js"></script>
