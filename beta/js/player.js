@@ -28,6 +28,9 @@
     let minimalTimeFlashTimer;
     /** @type {number | undefined} */
     let deckInfoFlashTimer;
+    let prevShuffleIdx = -1;
+    let nextShuffleIdx = -1;
+    let pendingDir = 0;
 
     /** @param {number} [durationMs] */
     function flashMinimalTime(durationMs = 2200) {
@@ -145,10 +148,18 @@
     function getNextTrackIndex(dir) {
       if (!s.tracks.length) return -1;
       if (s.shuffleOn) {
+        if (dir < 0 && prevShuffleIdx >= 0 && prevShuffleIdx !== s.curIdx && s.tracks[prevShuffleIdx] && ctx.playlist.isTrackActive(s.tracks[prevShuffleIdx])) {
+          return prevShuffleIdx;
+        }
+        if (dir >= 0 && nextShuffleIdx >= 0 && nextShuffleIdx !== s.curIdx && s.tracks[nextShuffleIdx] && ctx.playlist.isTrackActive(s.tracks[nextShuffleIdx])) {
+          return nextShuffleIdx;
+        }
         let pool = s.tracks.map((/** @type {any} */ _, /** @type {number} */ i) => i).filter((/** @type {number} */ i) => ctx.playlist.isTrackActive(s.tracks[i]) && i !== s.curIdx);
         if (!pool.length) pool = s.tracks.map((/** @type {any} */ _, /** @type {number} */ i) => i).filter((/** @type {number} */ i) => ctx.playlist.isTrackActive(s.tracks[i]));
         return pool.length ? pool[Math.floor(Math.random() * pool.length)] : -1;
       }
+      prevShuffleIdx = -1;
+      nextShuffleIdx = -1;
       const step = dir >= 0 ? 1 : -1;
       const start = s.curIdx >= 0 ? s.curIdx : (step > 0 ? -1 : 0);
       for (let i = 1; i <= s.tracks.length; i++) {
@@ -163,8 +174,10 @@
      * @param {boolean} shouldPlay
      */
     function stepTrack(dir, shouldPlay) {
+      pendingDir = dir;
       const n = getNextTrackIndex(dir);
       if (n >= 0) selectTrack(n, shouldPlay, s.mode === MODE_RANDOM_PLUS);
+      pendingDir = 0;
     }
 
     function pickRandomTrackAndPos(shouldPlay = true) {
@@ -200,6 +213,21 @@
       cancelPlayFade();
       el.audio.volume = getTargetAudioVolume();
       const prevIdx = s.curIdx;
+      if (!s.shuffleOn) {
+        prevShuffleIdx = -1;
+        nextShuffleIdx = -1;
+      } else if (prevIdx >= 0 && prevIdx !== index) {
+        if (pendingDir < 0) {
+          nextShuffleIdx = prevIdx;
+          if (index === prevShuffleIdx) prevShuffleIdx = -1;
+        } else if (pendingDir > 0) {
+          prevShuffleIdx = prevIdx;
+          if (index === nextShuffleIdx) nextShuffleIdx = -1;
+        } else {
+          prevShuffleIdx = prevIdx;
+          nextShuffleIdx = -1;
+        }
+      }
       if (!s.applyingFolder && !s.radioOn && prevIdx >= 0 && prevIdx !== index) {
         ctx.library.saveLastTrack(s.tracks[prevIdx].id, el.audio.currentTime || 0);
       }
