@@ -675,6 +675,55 @@
       }
     }
 
+    async function shareFolderZip() {
+      if (!s.tracks.length) { showToast('No folder loaded'); return false; }
+      persistCurrentProgress();
+      const freshB64 = buildRawStateBase64(getSyncedNowMs());
+      const rawName = (el.folderLbl?.textContent || '').trim() ||
+        (s.tracks[0]?.file?.webkitRelativePath?.split('/')[0] || '').trim() ||
+        'tape-folder';
+      const safeFolder = rawName.replace(/[\\/:*?"<>|]+/g, '_').trim() || 'tape-folder';
+
+      const enc = new TextEncoder();
+      /** @type {Array<{ name: string, data: Uint8Array }>} */
+      const entries = [];
+      for (const tr of s.tracks) {
+        if (!tr?.file) continue;
+        const buf = await tr.file.arrayBuffer();
+        entries.push({ name: `${safeFolder}/${tr.name}`, data: new Uint8Array(buf) });
+      }
+      if (freshB64) {
+        entries.push({ name: `${safeFolder}/_state.b64`, data: enc.encode(freshB64 + '\n') });
+      }
+      if (s.aboutMdText) {
+        entries.push({ name: `${safeFolder}/_about.md`, data: enc.encode(s.aboutMdText) });
+      }
+
+      const zipBlob = ns.utils.buildStoreZip(entries);
+      const zipName = `${safeFolder}.zip`;
+      const zipFile = typeof File === 'function' ? new File([zipBlob], zipName, { type: 'application/zip' }) : null;
+
+      if (zipFile && navigator.share && navigator.canShare?.({ files: [zipFile] })) {
+        try {
+          await navigator.share({ files: [zipFile], title: safeFolder });
+          return true;
+        } catch (err) {
+          if (err && /** @type {any} */ (err).name === 'AbortError') return false;
+        }
+      }
+
+      const url = URL.createObjectURL(zipBlob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = zipName;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+      showToast(`${zipName} saved`);
+      return true;
+    }
+
     return {
       setFolderLoading,
       writeStateB64File,
@@ -699,7 +748,8 @@
       getInitTrackOffset,
       resolveEffectivePos,
       triggerSessionReset,
-      persistCurrentProgress
+      persistCurrentProgress,
+      shareFolderZip
     };
   }
 

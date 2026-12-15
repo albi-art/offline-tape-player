@@ -23,7 +23,7 @@ Zero-build offline PWA audio player for long mixes, podcasts, and local folders.
 | **Prev / Next** | Previous / Next track | Scrub `±5s` → `±15s` *(Beta: audio preview while paused)* |
 | **Cassette Deck *(Beta)*** | Click deck: toggle **Clean Mode** *(hides track title, time labels & all hover tooltips; hover deck or switch track to peek)* · Left reel: toggle analog clock *(click clock: crown timer `1–60m` · hold clock: 4–6s Meditation, temporarily switches to Minimal view)* · Right reel: open Obsidian note · Seek bar: hover shows timestamp · **Swipe up**: open full-height playlist | Hold left reel: toggle current-week arc *(with clock on; tap arc to show today's day on dial)* · Hold right reel: set Obsidian note & heading |
 | **Track Title** | Toggle **Clean Mode** *(Cassette)* | Copy title |
-| **Current Time** | Toggle `%` ↔ `MM:SS` | Session QR & `#s=` link |
+| **Current Time** | Toggle `%` ↔ `MM:SS` | Session QR, `#s=` link & **Share Folder (`.zip`)** *(Beta: bundles tracks + fresh `_state.b64` + `_about.md`)* |
 | **Duration** | Toggle `1h20m` ↔ `01:20:00` | Toggle track **Loop (`↻`)** *(Beta)* |
 | **Outer Tape Arc** | Switch track *(re-click in Random+: random seek)* · **Swipe up**: full-height playlist *(Beta)* | Open compact playlist *(Beta)* / Toggle chime *(Stable)* |
 | **Background** | Close open playlist / Show clock *(Beta: 10 rhythmic taps → `♥ BPM` pulse meter, ~±1–2 BPM)* | Toggle ambient white noise *(soft fade; drag up/down: noise volume)* |

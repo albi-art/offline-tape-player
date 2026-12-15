@@ -187,7 +187,10 @@
     };
 
     const buildSessionLink = () => `${location.href.split('#')[0]}#s=${ctx.library.buildRawStateBase64(ctx.library.getSyncedNowMs())}`;
-    const openSessionQrPopup = () => renderQrPopup(buildSessionLink());
+    const openSessionQrPopup = () => {
+      if (el.qrShareZipBtn) el.qrShareZipBtn.style.display = s.tracks.length ? '' : 'none';
+      renderQrPopup(buildSessionLink());
+    };
 
     /** @type {number | undefined} */
     let curCopyTimer;
@@ -590,6 +593,21 @@
       }
     });
     el.qrCopyBtn?.addEventListener('click', copyQrLink);
+    el.qrShareZipBtn?.addEventListener('click', async () => {
+      if (!el.qrShareZipBtn || el.qrShareZipBtn.disabled) return;
+      const orig = el.qrShareZipBtn.textContent || 'Share Folder (.zip)';
+      el.qrShareZipBtn.disabled = true;
+      el.qrShareZipBtn.textContent = 'Packing .zip...';
+      try {
+        const ok = await ctx.library.shareFolderZip();
+        if (ok) closeQrPopup();
+      } catch {
+        showToast('Failed to pack .zip');
+      } finally {
+        el.qrShareZipBtn.disabled = false;
+        el.qrShareZipBtn.textContent = orig;
+      }
+    });
     el.qrCloseBtn?.addEventListener('click', closeQrPopup);
     el.qrPopup?.addEventListener('click', (/** @type {MouseEvent} */ e) => {
       if (e.target === el.qrPopup) closeQrPopup();

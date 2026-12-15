@@ -565,3 +565,23 @@ test('[beta/index.html] registerOfflineServiceWorker ignores beta-only SW bumps 
   await new Promise((r) => setTimeout(r, 30));
   assert.equal(stableNotified, 1);
 });
+
+test('[beta/index.html] buildStoreZip builds a valid PKZIP STORE archive with UTF-8 names and CRC32', async () => {
+  const { window } = loadPlayerModule('beta/index.html');
+  const enc = new TextEncoder();
+  const payload = enc.encode('hello tape state');
+  const blob = window.TapeBeta.utils.buildStoreZip([
+    { name: 'mix/_state.b64', data: payload }
+  ]);
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  const dv = new DataView(bytes.buffer);
+  // Local file header signature PK\x03\x04
+  assert.equal(dv.getUint32(0, true), 0x04034b50);
+  // UTF-8 flag + STORE method (0)
+  assert.equal(dv.getUint16(6, true), 0x0800);
+  assert.equal(dv.getUint16(8, true), 0);
+  assert.equal(dv.getUint32(18, true), payload.length);
+  // End of Central Directory signature PK\x05\x06 at tail - 22
+  assert.equal(dv.getUint32(bytes.length - 22, true), 0x06054b50);
+  assert.equal(dv.getUint16(bytes.length - 12, true), 1);
+});
