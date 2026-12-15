@@ -200,7 +200,7 @@
 
         stopProbing();
         ctx.player.setAudioFile(null);
-        aud.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+        aud.sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true }));
 
         el.folderLbl.textContent = folderName;
         el.pickBtn.classList.toggle('has-folder', Boolean(folderName));
@@ -685,10 +685,13 @@
       return getShareableTracks(activeOnly).reduce((/** @type {number} */ acc, /** @type {any} */ tr) => acc + (tr.file?.size || 0), 0);
     }
 
-    /** @param {{ onProgress?: (pct: number) => void, activeOnly?: boolean }} [opts] */
-    async function shareFolderZip({ onProgress, activeOnly = true } = {}) {
+    /**
+     * @param {{ onProgress?: (pct: number) => void, activeOnly?: boolean }} [opts]
+     * @returns {Promise<{ blob: Blob, file: File | null, name: string, title: string } | null>}
+     */
+    async function prepareFolderZip({ onProgress, activeOnly = true } = {}) {
       const shareTracks = getShareableTracks(activeOnly);
-      if (!shareTracks.length) { showToast('No active tracks'); return false; }
+      if (!shareTracks.length) { showToast('No active tracks'); return null; }
       persistCurrentProgress();
       const freshB64 = buildRawStateBase64(getSyncedNowMs());
       const rawName = (el.folderLbl?.textContent || '').trim() ||
@@ -711,30 +714,45 @@
 
       const zipBlob = await ns.utils.buildStoreZipAsync(entries, onProgress);
       const zipName = `${safeFolder}.zip`;
-      const MAX_WEB_SHARE_BYTES = 100 * 1024 * 1024;
-      const zipFile = (zipBlob.size <= MAX_WEB_SHARE_BYTES && typeof File === 'function')
+      const zipFile = typeof File === 'function'
         ? new File([zipBlob], zipName, { type: 'application/zip' })
         : null;
+      return { blob: zipBlob, file: zipFile, name: zipName, title: safeFolder };
+    }
 
-      if (zipFile && navigator.share && navigator.canShare?.({ files: [zipFile] })) {
-        try {
-          await navigator.share({ files: [zipFile], title: safeFolder });
-          return true;
-        } catch (err) {
-          if (err && /** @type {any} */ (err).name === 'AbortError') return false;
-        }
-      }
-
-      const url = URL.createObjectURL(zipBlob);
+    /** @param {{ blob: Blob, file: File | null, name: string, title: string }} prepared */
+    function downloadPreparedZip(prepared) {
+      const url = URL.createObjectURL(prepared.blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = zipName;
+      a.download = prepared.name;
       document.body.appendChild(a);
       a.click();
       a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 4000);
-      showToast(`${zipName} saved`);
+      showToast(`${prepared.name} saved`);
       return true;
+    }
+
+    /**
+     * Call from a user click so mobile browsers retain the share gesture.
+     * @param {{ blob: Blob, file: File | null, name: string, title: string }} prepared
+     */
+    async function sharePreparedZip(prepared) {
+      let canShare = false;
+      try {
+        canShare = Boolean(prepared.file && typeof navigator.share === 'function' &&
+          typeof navigator.canShare === 'function' && navigator.canShare({ files: [prepared.file] }));
+      } catch {}
+      if (canShare && prepared.file) {
+        try {
+          await navigator.share({ files: [prepared.file], title: prepared.title });
+          return true;
+        } catch (err) {
+          if (err && /** @type {any} */ (err).name !== 'AbortError') showToast('Sharing failed; downloading .zip instead');
+        }
+      }
+      return downloadPreparedZip(prepared);
     }
 
     return {
@@ -764,7 +782,9 @@
       persistCurrentProgress,
       getShareableTracks,
       getShareableTotalBytes,
-      shareFolderZip
+      prepareFolderZip,
+      downloadPreparedZip,
+      sharePreparedZip
     };
   }
 
