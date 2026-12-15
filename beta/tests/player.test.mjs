@@ -278,6 +278,7 @@ test('[beta/index.html] session QR copy button closes dialog and second Cmd/Ctrl
     state: { curVolume: 1, shuffleOn: false, loopOn: false, bgNoiseOn: false, bgNoiseVol: 0.5, tracks: [], curIdx: -1, mode: 0 },
     ui: {
       showToast: noop,
+      setTip: noop,
       bindTooltips: noop,
       renderQrPopup: (link) => { qrLink = link; qrPopup.classList.add('open'); },
       closeQrPopup: () => { qrPopup.classList.remove('open'); },
@@ -586,23 +587,77 @@ test('[beta/index.html] buildStoreZip builds a valid PKZIP STORE archive with UT
   assert.equal(dv.getUint16(bytes.length - 12, true), 1);
 });
 
-test('[beta/index.html] prepared ZIP sharing tries navigator.share even when canShare rejects the file', async () => {
+test('[beta/index.html] active-only ZIP rebuilds state for included tracks and clears the inactive mask', async () => {
   const { window } = loadPlayerModule('beta/index.html');
-  const calls = [];
-  window.navigator.canShare = () => false;
-  window.navigator.share = async (payload) => { calls.push(payload); };
+  const activeTrack = { id: 'active', name: '01.opus', file: new Blob(['active audio']), duration: 0 };
+  const inactiveTrack = { id: 'inactive', name: '02.opus', file: new Blob(['inactive audio']), duration: 0 };
+  const state = {
+    tracks: [activeTrack, inactiveTrack],
+    progressCache: { active: { t: 12, a: true }, inactive: { t: 34, a: false } },
+    activeTrackId: 'active',
+    activeTrackOffset: 12,
+    curIdx: 0,
+    radioOn: false,
+    serverClockOffsetMs: 0,
+    initSnapshot: null
+  };
   const library = window.TapeBeta.library.createLibraryController({
-    el: {},
-    KEYS: {},
+    el: {
+      folderLbl: { textContent: 'mix' },
+      audio: { src: 'blob:active', currentTime: 14.5 }
+    },
+    KEYS: { last: 'tape_last', prefs: 'tape_prefs', init: 'tape_init', clockOffset: 'tape_clock_offset' },
     ALLOWED_EXTS: new Set(),
     MODES: {},
-    state: {},
+    state,
+    playlist: { isTrackActive: (track) => state.progressCache[track.id]?.a !== false },
     ui: { setTip: () => {}, showToast: () => {} }
   });
-  const prepared = { blob: new Blob(), file: { name: 'mix.zip' }, name: 'mix.zip', title: 'mix' };
+  const prepared = await library.prepareFolderZip({ activeOnly: true });
+  assert.ok(prepared);
 
-  assert.equal(await library.sharePreparedZip(prepared), true);
-  assert.equal(calls.length, 1);
-  assert.equal(calls[0].files[0], prepared.file);
-  assert.equal(calls[0].title, 'mix');
+  const bytes = new Uint8Array(await prepared.blob.arrayBuffer());
+  const view = new DataView(bytes.buffer);
+  const entries = new Map();
+  const decoder = new TextDecoder();
+  for (let offset = 0; view.getUint32(offset, true) === 0x04034b50;) {
+    const size = view.getUint32(offset + 18, true);
+    const nameLength = view.getUint16(offset + 26, true);
+    const extraLength = view.getUint16(offset + 28, true);
+    const nameStart = offset + 30;
+    const dataStart = nameStart + nameLength + extraLength;
+    const name = decoder.decode(bytes.subarray(nameStart, nameStart + nameLength));
+    entries.set(name, decoder.decode(bytes.subarray(dataStart, dataStart + size)));
+    offset = dataStart + size;
+  }
+
+  assert.ok(entries.has('mix/01.opus'));
+  assert.ok(!entries.has('mix/02.opus'));
+  const snapshot = window.TapeBeta.session.parseRawStateBase64(entries.get('mix/_state.b64'));
+  assert.deepEqual({ ...snapshot.tracks }, { active: 14.5 });
+  assert.equal(snapshot.active_track, 'active');
+  assert.equal(snapshot.m, undefined);
+  assert.ok(snapshot.ts > 0);
+});
+
+test('[beta/index.html] P2P signaling health check rejects unreachable and unhealthy server responses', async () => {
+  const { window } = loadPlayerModule('beta/index.html');
+  window.AbortController = AbortController;
+  const p2p = window.TapeBeta.p2p.createP2pController({
+    el: {},
+    ui: { showToast: () => {} }
+  });
+  let requestUrl = '';
+  window.fetch = async (url, opts) => {
+    requestUrl = url;
+    assert.equal(opts.cache, 'no-store');
+    return { ok: true, json: async () => ({ healthy: true }) };
+  };
+  assert.equal(await p2p.checkSignalServer(), true);
+  assert.equal(requestUrl, 'https://ntfy.sh/v1/health');
+
+  window.fetch = async () => ({ ok: true, json: async () => ({ healthy: false }) });
+  assert.equal(await p2p.checkSignalServer(), false);
+  window.fetch = async () => { throw new Error('offline'); };
+  assert.equal(await p2p.checkSignalServer(), false);
 });

@@ -686,14 +686,42 @@
     }
 
     /**
+     * Build state for only the tracks included in an active-only archive.
+     * @param {any[]} tracks
+     * @param {number} ts
+     */
+    function buildStateBase64ForTracks(tracks, ts) {
+      /** @type {Record<string, number>} */
+      const positions = {};
+      for (const tr of tracks) {
+        const cached = s.progressCache[tr.id]?.t;
+        const snapshot = s.initSnapshot?.tracks?.[tr.id];
+        let pos = Number.isFinite(cached) ? cached : (Number.isFinite(snapshot) ? snapshot : 0);
+        if (s.curIdx >= 0 && s.tracks[s.curIdx]?.id === tr.id &&
+          el.audio.src && Number.isFinite(el.audio.currentTime)) {
+          pos = el.audio.currentTime;
+        }
+        positions[tr.id] = round3(Math.max(0, pos));
+      }
+
+      const currentId = (s.curIdx >= 0 && s.tracks[s.curIdx]?.id) || s.activeTrackId;
+      const payload = { t: positions, ts: Math.round(ts) };
+      if (currentId && Object.hasOwn(positions, currentId)) payload.a = currentId;
+      return encodeBase64Url(JSON.stringify(payload));
+    }
+
+    /**
      * @param {{ onProgress?: (pct: number) => void, activeOnly?: boolean }} [opts]
-     * @returns {Promise<{ blob: Blob, file: File | null, name: string, title: string } | null>}
+     * @returns {Promise<{ blob: Blob, name: string, title: string } | null>}
      */
     async function prepareFolderZip({ onProgress, activeOnly = true } = {}) {
       const shareTracks = getShareableTracks(activeOnly);
       if (!shareTracks.length) { showToast('No active tracks'); return null; }
       persistCurrentProgress();
-      const freshB64 = buildRawStateBase64(getSyncedNowMs());
+      const syncedNow = getSyncedNowMs();
+      const freshB64 = activeOnly
+        ? buildStateBase64ForTracks(shareTracks, syncedNow)
+        : buildRawStateBase64(syncedNow);
       const rawName = (el.folderLbl?.textContent || '').trim() ||
         (shareTracks[0]?.file?.webkitRelativePath?.split('/')[0] || '').trim() ||
         'tape-folder';
@@ -714,13 +742,10 @@
 
       const zipBlob = await ns.utils.buildStoreZipAsync(entries, onProgress);
       const zipName = `${safeFolder}.zip`;
-      const zipFile = typeof File === 'function'
-        ? new File([zipBlob], zipName, { type: 'application/zip' })
-        : null;
-      return { blob: zipBlob, file: zipFile, name: zipName, title: safeFolder };
+      return { blob: zipBlob, name: zipName, title: safeFolder };
     }
 
-    /** @param {{ blob: Blob, file: File | null, name: string, title: string }} prepared */
+    /** @param {{ blob: Blob, name: string }} prepared */
     function downloadPreparedZip(prepared) {
       const url = URL.createObjectURL(prepared.blob);
       const a = document.createElement('a');
@@ -732,26 +757,6 @@
       setTimeout(() => URL.revokeObjectURL(url), 4000);
       showToast(`${prepared.name} saved`);
       return true;
-    }
-
-    /**
-     * Call from a user click so mobile browsers retain the share gesture.
-     * @param {{ blob: Blob, file: File | null, name: string, title: string }} prepared
-     */
-    async function sharePreparedZip(prepared) {
-      if (prepared.file && typeof navigator.share === 'function') {
-        try {
-          await navigator.share({ files: [prepared.file], title: prepared.title });
-          return true;
-        } catch (err) {
-          if (err && /** @type {any} */ (err).name === 'AbortError') {
-            showToast('Sharing canceled');
-            return false;
-          }
-          showToast('Sharing failed; downloading .zip instead');
-        }
-      }
-      return downloadPreparedZip(prepared);
     }
 
     return {
@@ -782,8 +787,7 @@
       getShareableTracks,
       getShareableTotalBytes,
       prepareFolderZip,
-      downloadPreparedZip,
-      sharePreparedZip
+      downloadPreparedZip
     };
   }
 

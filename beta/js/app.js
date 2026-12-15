@@ -89,7 +89,7 @@
     pickBtn: $('pickFolderBtn'), folderLbl: $('folderLabel'), folderIn: /** @type {HTMLInputElement} */ ($('folderInput')),
     pastePrompt: $('pastePrompt'), pastePromptMeta: $('pastePromptMeta'),
     pasteRadioChk: /** @type {HTMLInputElement} */ ($('pasteRadioChk')), pasteApplyBtn: $('pasteApplyBtn'), pasteCancelBtn: $('pasteCancelBtn'),
-    qrPopup: $('qrPopup'), qrCloseBtn: $('qrCloseBtn'), qrCanvas: /** @type {HTMLCanvasElement} */ ($('qrCanvas')), qrLinkPreview: $('qrLinkPreview'), qrCopyBtn: $('qrCopyBtn'), qrActiveOnlyWrap: $('qrActiveOnlyWrap'), qrActiveOnlyChk: /** @type {HTMLInputElement} */ ($('qrActiveOnlyChk')), qrActiveOnlyLabel: $('qrActiveOnlyLabel'), qrActionsRow: $('qrActionsRow'), qrShareZipBtn: $('qrShareZipBtn'), qrZipActionBtn: $('qrZipActionBtn'), qrShareP2pBtn: $('qrShareP2pBtn'),
+    qrPopup: $('qrPopup'), qrCloseBtn: $('qrCloseBtn'), qrCanvas: /** @type {HTMLCanvasElement} */ ($('qrCanvas')), qrLinkPreview: $('qrLinkPreview'), qrCopyBtn: $('qrCopyBtn'), qrActiveOnlyWrap: $('qrActiveOnlyWrap'), qrActiveOnlyChk: /** @type {HTMLInputElement} */ ($('qrActiveOnlyChk')), qrActiveOnlyLabel: $('qrActiveOnlyLabel'), qrActionsRow: $('qrActionsRow'), qrShareZipBtn: $('qrShareZipBtn'), qrShareP2pBtn: $('qrShareP2pBtn'),
     p2pReceivePanel: $('p2pReceivePanel'), p2pReceiveStatus: $('p2pReceiveStatus'), p2pSaveBtn: $('p2pSaveBtn'), p2pPickFolderBtn: $('p2pPickFolderBtn'),
     obsPopup: $('obsPopup'), obsCloseBtn: $('obsCloseBtn'), obsForm: $('obsForm'),
     obsNoteInput: /** @type {HTMLInputElement} */ ($('obsNoteInput')), obsHeadingInput: /** @type {HTMLInputElement} */ ($('obsHeadingInput')), obsCancelBtn: $('obsCancelBtn'),

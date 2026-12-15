@@ -18,7 +18,7 @@
   function bindEvents(ctx) {
     const { el, ICONS, MODES, state: s, ui } = ctx;
     const { MODE_NORMAL, MODE_RANDOM_PLUS, MODE_RADIO } = MODES;
-    const { showToast, bindTooltips, renderQrPopup, closeQrPopup, getCurrentQrLink } = ui;
+    const { showToast, setTip, bindTooltips, renderQrPopup, closeQrPopup, getCurrentQrLink } = ui;
     /** @type {{ blob: Blob, file: File | null, name: string, title: string } | null} */
     let preparedZip = null;
 
@@ -196,7 +196,6 @@
       return mb >= 1024 ? `${(mb / 1024).toFixed(1)} GB` : `${Math.max(1, Math.round(mb))} MB`;
     };
     const isQrActiveOnly = () => (el.qrActiveOnlyWrap?.style.display !== 'none' ? Boolean(el.qrActiveOnlyChk?.checked) : false);
-    const supportsFileShare = (file) => Boolean(file && typeof navigator.share === 'function');
     const updateQrZipLabel = () => {
       if (!el.qrShareZipBtn) return;
       const sz = formatCompactBytes(ctx.library.getShareableTotalBytes?.(isQrActiveOnly()) || 0);
@@ -211,10 +210,7 @@
         el.qrShareP2pBtn.disabled = false;
         el.qrShareP2pBtn.classList.remove('active');
         el.qrShareP2pBtn.textContent = 'Send P2P';
-      }
-      if (el.qrZipActionBtn) {
-        el.qrZipActionBtn.hidden = true;
-        el.qrZipActionBtn.style.display = '';
+        setTip(el.qrShareP2pBtn, 'Prepare a ZIP before sending over P2P');
       }
       if (el.p2pSaveBtn) el.p2pSaveBtn.hidden = true;
       if (el.p2pPickFolderBtn) el.p2pPickFolderBtn.hidden = true;
@@ -238,14 +234,11 @@
         el.qrShareZipBtn.style.display = '';
         updateQrZipLabel();
       }
-      if (el.qrZipActionBtn) {
-        el.qrZipActionBtn.hidden = true;
-        el.qrZipActionBtn.style.display = '';
-      }
       if (el.qrShareP2pBtn) {
         el.qrShareP2pBtn.disabled = true;
         el.qrShareP2pBtn.classList.remove('active');
         el.qrShareP2pBtn.textContent = 'Send P2P';
+        setTip(el.qrShareP2pBtn, 'Prepare a ZIP before sending over P2P');
       }
       renderQrPopup(buildSessionLink());
     };
@@ -656,11 +649,26 @@
         ctx.library.openPastePrompt(text);
       }
     });
-    el.qrActiveOnlyChk?.addEventListener('change', updateQrZipLabel);
+    el.qrActiveOnlyChk?.addEventListener('change', () => {
+      preparedZip = null;
+      if (el.qrShareP2pBtn) {
+        el.qrShareP2pBtn.disabled = true;
+        el.qrShareP2pBtn.classList.remove('active');
+        el.qrShareP2pBtn.textContent = 'Send P2P';
+        setTip(el.qrShareP2pBtn, 'Prepare a ZIP before sending over P2P');
+      }
+      updateQrZipLabel();
+    });
     el.qrCopyBtn?.addEventListener('click', copyQrLink);
     el.qrShareZipBtn?.addEventListener('click', async () => {
-      if (!el.qrShareZipBtn || el.qrShareZipBtn.disabled) return;
+      if (!el.qrShareZipBtn) return;
+      if (preparedZip) {
+        if (ctx.library.downloadPreparedZip(preparedZip)) closeQrAndP2p();
+        return;
+      }
+      if (el.qrShareZipBtn.disabled) return;
       el.qrShareZipBtn.disabled = true;
+      if (el.qrActiveOnlyChk) el.qrActiveOnlyChk.disabled = true;
       el.qrShareZipBtn.textContent = 'Preparing 0%...';
       try {
         const prepared = await ctx.library.prepareFolderZip({
@@ -669,25 +677,25 @@
         });
         if (!prepared) return;
         preparedZip = prepared;
-        el.qrShareZipBtn.textContent = 'ZIP ready';
-        el.qrZipActionBtn.hidden = false;
-        const mobile = Boolean(navigator.userAgentData?.mobile || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent));
-        el.qrZipActionBtn.textContent = mobile && supportsFileShare(prepared.file) ? 'Share ZIP' : 'Download ZIP';
-        el.qrShareP2pBtn.disabled = false;
+        el.qrShareZipBtn.textContent = 'Download ZIP';
+        setTip(el.qrShareP2pBtn, 'Checking connection to signaling server...');
+        const signalAvailable = await ctx.p2p.checkSignalServer();
+        if (preparedZip !== prepared) return;
+        if (signalAvailable) {
+          el.qrShareP2pBtn.disabled = false;
+          setTip(el.qrShareP2pBtn, 'Send the prepared ZIP over P2P');
+        } else {
+          el.qrShareP2pBtn.disabled = true;
+          setTip(el.qrShareP2pBtn, 'No connection to signaling server');
+          showToast('No connection to signaling server');
+        }
       } catch {
         showToast('Failed to prepare .zip');
       } finally {
         el.qrShareZipBtn.disabled = false;
+        if (el.qrActiveOnlyChk) el.qrActiveOnlyChk.disabled = false;
         if (!preparedZip) updateQrZipLabel();
       }
-    });
-    el.qrZipActionBtn?.addEventListener('click', async () => {
-      if (!preparedZip) return;
-      const mobile = Boolean(navigator.userAgentData?.mobile || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent));
-      const ok = mobile && supportsFileShare(preparedZip.file)
-        ? await ctx.library.sharePreparedZip(preparedZip)
-        : ctx.library.downloadPreparedZip(preparedZip);
-      if (ok) closeQrAndP2p();
     });
     el.qrShareP2pBtn?.addEventListener('click', () => {
       if (!el.qrShareP2pBtn || !preparedZip) return;
@@ -697,7 +705,6 @@
       }
       el.qrShareP2pBtn.classList.add('active');
       if (el.qrShareZipBtn) el.qrShareZipBtn.style.display = 'none';
-      if (el.qrZipActionBtn) el.qrZipActionBtn.style.display = 'none';
       ctx.p2p.startSend({
         zip: preparedZip.blob,
         zipName: preparedZip.name,
@@ -710,9 +717,9 @@
             el.qrShareP2pBtn.classList.remove('active');
             el.qrShareP2pBtn.textContent = 'Send P2P';
             el.qrShareP2pBtn.disabled = false;
+            setTip(el.qrShareP2pBtn, 'Send the prepared ZIP over P2P');
           }
           if (el.qrShareZipBtn) el.qrShareZipBtn.style.display = '';
-          if (el.qrZipActionBtn) el.qrZipActionBtn.style.display = '';
         }
       });
     });
