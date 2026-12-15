@@ -410,15 +410,9 @@
 
     function syncCompactClockSlot() {
       if (!el.analogClock || !el.cassetteWindow || !el.ambientWidgets) return;
-      const { minimalView } = getState();
-      const compact = Boolean(analogClockOn && !minimalView && window.innerHeight <= 410);
-      el.analogClock.classList.toggle('compact', compact);
-      el.cassetteWindow.classList.toggle('clock-in-deck', compact);
-      if (compact) {
-        if (el.analogClock.parentNode !== el.cassetteWindow && typeof el.cassetteWindow.appendChild === 'function') {
-          el.cassetteWindow.appendChild(el.analogClock);
-        }
-      } else if (el.analogClock.parentNode !== el.ambientWidgets && typeof el.ambientWidgets.appendChild === 'function') {
+      el.analogClock.classList.remove('compact');
+      el.cassetteWindow.classList.remove('clock-in-deck');
+      if (el.analogClock.parentNode !== el.ambientWidgets && typeof el.ambientWidgets.appendChild === 'function') {
         el.ambientWidgets.appendChild(el.analogClock);
       }
     }

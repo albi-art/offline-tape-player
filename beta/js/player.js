@@ -317,6 +317,7 @@
      */
     function setMinimalView(next, persist = true) {
       s.minimalView = Boolean(next);
+      el.ambientWidgets?.classList.toggle('minimal-drop', s.minimalView);
       el.cassetteWindow?.classList.toggle('minimal', s.minimalView);
       el.playerCard?.classList.toggle('minimal', s.minimalView);
       el.playerCard?.classList.toggle('app-clean', Boolean(s.appClean));
