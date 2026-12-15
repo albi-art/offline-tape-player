@@ -516,3 +516,52 @@ test('[beta/index.html] registerOfflineServiceWorker detects updates and trigger
   for (const fn of swListeners.get('controllerchange') || []) fn();
   assert.equal(reloaded, 1);
 });
+
+test('[beta/index.html] registerOfflineServiceWorker ignores beta-only SW bumps on stable channel', async () => {
+  const { window } = loadPlayerModule('beta/index.html');
+  window.MessageChannel = globalThis.MessageChannel;
+  const makeMockSw = (versions) => ({
+    state: 'installed',
+    postMessage: (msg, ports) => {
+      if (msg?.type === 'GET_VERSIONS' && ports?.[0]) ports[0].postMessage(versions);
+    },
+    addEventListener: () => {}
+  });
+
+  // Case 1: only beta bumped (1/38 -> 1/39), channel='stable' -> no update prompt
+  let stableNotified = 0;
+  window.navigator.serviceWorker = {
+    controller: makeMockSw({ stable: 1, beta: 38 }),
+    register: async () => ({
+      waiting: makeMockSw({ stable: 1, beta: 39 }),
+      installing: null,
+      update: () => Promise.resolve(),
+      addEventListener: () => {}
+    }),
+    addEventListener: () => {}
+  };
+  window.TapeBeta.utils.registerOfflineServiceWorker({
+    channel: 'stable',
+    onUpdateReady: () => { stableNotified++; }
+  });
+  await new Promise((r) => setTimeout(r, 30));
+  assert.equal(stableNotified, 0);
+
+  // Case 2: stable bumped (1/38 -> 2/39), channel='stable' -> prompts update
+  window.navigator.serviceWorker = {
+    controller: makeMockSw({ stable: 1, beta: 38 }),
+    register: async () => ({
+      waiting: makeMockSw({ stable: 2, beta: 39 }),
+      installing: null,
+      update: () => Promise.resolve(),
+      addEventListener: () => {}
+    }),
+    addEventListener: () => {}
+  };
+  window.TapeBeta.utils.registerOfflineServiceWorker({
+    channel: 'stable',
+    onUpdateReady: () => { stableNotified++; }
+  });
+  await new Promise((r) => setTimeout(r, 30));
+  assert.equal(stableNotified, 1);
+});

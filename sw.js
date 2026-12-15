@@ -1,4 +1,6 @@
-const CACHE_NAME = 'offline-tape-player-v38';
+const STABLE_VER = 1;
+const BETA_VER = 39;
+const CACHE_NAME = `offline-tape-player-s${STABLE_VER}-b${BETA_VER}`;
 const APP_SHELL = [
   './',
   './index.html',
@@ -49,6 +51,9 @@ self.addEventListener('install', (event) => {
 
 self.addEventListener('message', (event) => {
   if (event.data?.type === 'SKIP_WAITING') self.skipWaiting();
+  else if (event.data?.type === 'GET_VERSIONS' && event.ports?.[0]) {
+    event.ports[0].postMessage({ stable: STABLE_VER, beta: BETA_VER });
+  }
 });
 
 self.addEventListener('activate', (event) => {

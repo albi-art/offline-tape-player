@@ -208,12 +208,13 @@
   }
 
   /**
-   * @param {{ onUpdateReady?: (applyUpdate: () => void) => void }} [opts]
+   * @param {{ channel?: 'beta' | 'stable', onUpdateReady?: (applyUpdate: () => void) => void }} [opts]
    */
-  function registerOfflineServiceWorker({ onUpdateReady } = {}) {
+  function registerOfflineServiceWorker({ channel, onUpdateReady } = {}) {
     if (!('serviceWorker' in navigator)) return;
     if (!['http:', 'https:'].includes(location.protocol)) return;
 
+    const activeChannel = channel || (String(location.pathname || location.href || '').includes('/stable/') ? 'stable' : 'beta');
     let waitingWorker = /** @type {ServiceWorker | null} */ (null);
     let userRequestedReload = false;
     let reloaded = false;
@@ -237,10 +238,53 @@
     };
 
     /** @param {ServiceWorker | null | undefined} sw */
+    const querySwVersions = (sw) => new Promise((resolve) => {
+      const MC = window.MessageChannel;
+      if (!sw || typeof sw.postMessage !== 'function' || typeof MC !== 'function') {
+        resolve(null);
+        return;
+      }
+      const ch = new MC();
+      const finish = (/** @type {any} */ val) => {
+        clearTimeout(timer);
+        try { ch.port1.close(); ch.port2.close(); } catch {}
+        resolve(val);
+      };
+      const timer = window.setTimeout(() => finish(null), 500);
+      ch.port1.onmessage = (ev) => finish(isObj(ev.data) ? ev.data : null);
+      try {
+        sw.postMessage({ type: 'GET_VERSIONS' }, [ch.port2]);
+      } catch {
+        finish(null);
+      }
+    });
+
+    /** @param {ServiceWorker | null | undefined} sw */
     const notifyReady = (sw) => {
       if (!sw) return;
-      waitingWorker = sw;
-      onUpdateReady?.(applyUpdate);
+      const ctrl = navigator.serviceWorker.controller;
+      const canCompare = Boolean(
+        ctrl && typeof ctrl.postMessage === 'function' &&
+        typeof sw.postMessage === 'function' &&
+        typeof window.MessageChannel === 'function'
+      );
+      if (!canCompare) {
+        waitingWorker = sw;
+        onUpdateReady?.(applyUpdate);
+        return;
+      }
+      Promise.all([querySwVersions(ctrl), querySwVersions(sw)]).then(([curV, nextV]) => {
+        if (
+          curV && nextV &&
+          typeof curV[activeChannel] === 'number' &&
+          typeof nextV[activeChannel] === 'number' &&
+          curV[activeChannel] === nextV[activeChannel]
+        ) {
+          return;
+        }
+        waitingWorker = sw;
+        onUpdateReady?.(applyUpdate);
+      });
     };
 
     /** @param {ServiceWorker | null | undefined} sw */
