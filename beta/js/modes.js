@@ -11,8 +11,6 @@
   const MODE_RADIO = 2;
 
   const RADIO_DRIFT_REPORT_MS = 800;
-  const RADIO_OFFSET_STEP_MS = 50;
-
   /**
    * Shortest signed circular difference (a - b) on a looped track of length dur.
    * For (actual, target, dur): positive means playback is ahead of target; negative means behind.
@@ -33,7 +31,7 @@
    * @param {any} ctx
    */
   function createModesController(ctx) {
-    const { el, ICONS, state: s, ui: { setTip, showToast, showStepperToast } } = ctx;
+    const { el, ICONS, state: s, ui: { setTip, showToast, showDialToast, showStepperToast } } = ctx;
 
     /** @type {number | undefined} */
     let radioDriftTimer;
@@ -45,12 +43,16 @@
 
     /** @param {string} label */
     function showRadioOffsetToast(label) {
-      if (typeof showStepperToast === 'function') {
-        showStepperToast({
+      const showDial = typeof showDialToast === 'function' ? showDialToast : showStepperToast;
+      if (typeof showDial === 'function') {
+        showDial({
           label,
-          onMinus: () => nudgeRadioOffset(-RADIO_OFFSET_STEP_MS),
-          onPlus: () => nudgeRadioOffset(RADIO_OFFSET_STEP_MS),
+          onNudge: (deltaMs) => nudgeRadioOffset(deltaMs),
           onReset: resetRadioOffset,
+          getLabel: () => `Radio · ${s.radioOffsetMs > 0 ? '+' : ''}${s.radioOffsetMs}ms`,
+          getValue: () => s.radioOffsetMs,
+          minValue: -2000,
+          maxValue: 2000,
           durationMs: 4000
         });
       } else {
@@ -64,7 +66,6 @@
       const next = (Number(s.radioOffsetMs) || 0) + deltaMs;
       ctx.library.saveRadioOffset(next);
       syncRadioLivePos();
-      showRadioOffsetToast(`Radio · ${s.radioOffsetMs > 0 ? '+' : ''}${s.radioOffsetMs}ms`);
     }
 
     function resetRadioOffset() {

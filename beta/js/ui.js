@@ -87,17 +87,10 @@
     }
 
     /**
-     * @param {{ label: string, onMinus: () => void, onPlus: () => void, onReset?: () => void, durationMs?: number }} opts
+     * @param {{ label: string, onNudge: (deltaMs: number) => void, onReset?: () => void, getLabel?: () => string, getValue?: () => number, minValue?: number, maxValue?: number, durationMs?: number }} opts
      */
-    function showStepperToast({ label, onMinus, onPlus, onReset, durationMs = 4000 }) {
+    function showDialToast({ label, onNudge, onReset, getLabel, getValue, minValue = -2000, maxValue = 2000, durationMs = 4000 }) {
       if (!toastEl) return;
-      const minusBtn = document.createElement('button');
-      minusBtn.type = 'button';
-      minusBtn.className = 'toast-step-btn';
-      minusBtn.textContent = '−';
-      minusBtn.setAttribute('aria-label', 'Decrease offset');
-      minusBtn.onclick = (e) => { e.stopPropagation(); onMinus(); };
-
       const labelBtn = document.createElement('button');
       labelBtn.type = 'button';
       labelBtn.className = 'toast-step-label';
@@ -107,22 +100,128 @@
         labelBtn.onclick = (e) => { e.stopPropagation(); onReset(); };
       }
 
-      const plusBtn = document.createElement('button');
-      plusBtn.type = 'button';
-      plusBtn.className = 'toast-step-btn';
-      plusBtn.textContent = '+';
-      plusBtn.setAttribute('aria-label', 'Increase offset');
-      plusBtn.onclick = (e) => { e.stopPropagation(); onPlus(); };
+      const dial = document.createElement('button');
+      dial.type = 'button';
+      dial.className = 'toast-radio-dial';
+      dial.setAttribute('role', 'slider');
+      dial.setAttribute('aria-label', 'Radio delay dial');
+      dial.setAttribute('aria-valuemin', String(minValue));
+      dial.setAttribute('aria-valuemax', String(maxValue));
+      dial.innerHTML = '<span class="toast-dial-indicator"></span>';
 
-      toastEl.replaceChildren(minusBtn, labelBtn, plusBtn);
+      const update = () => {
+        if (getLabel) labelBtn.textContent = getLabel();
+        if (getValue) {
+          const value = clamp(Number(getValue()) || 0, minValue, maxValue);
+          dial.setAttribute('aria-valuenow', String(value));
+          const ratio = (value - minValue) / (maxValue - minValue || 1);
+          dial.style.setProperty('--dial-angle', `${(-135 + ratio * 270).toFixed(1)}deg`);
+        }
+      };
+      update();
+
+      let pointerId = null;
+      let startX = 0;
+      let lastX = 0;
+      let dragAcc = 0;
+      let moved = false;
+      let holdTriggered = false;
+      let holdTimer;
+      let holdInterval;
+
+      const clearHold = () => {
+        clearTimeout(holdTimer);
+        clearInterval(holdInterval);
+        holdTimer = undefined;
+        holdInterval = undefined;
+      };
+      const refreshTimer = () => {
+        clearTimeout(toastTimer);
+        toastTimer = window.setTimeout(() => toastEl.classList.remove('show', 'interactive'), durationMs);
+      };
+      const nudge = (deltaMs) => {
+        onNudge(deltaMs);
+        update();
+        refreshTimer();
+      };
+
+      dial.addEventListener('pointerdown', (ev) => {
+        const e = /** @type {PointerEvent} */ (ev);
+        if (e.button !== 0) return;
+        e.preventDefault();
+        pointerId = e.pointerId;
+        startX = lastX = e.clientX;
+        dragAcc = 0;
+        moved = false;
+        holdTriggered = false;
+        dial.setPointerCapture(e.pointerId);
+        dial.classList.add('dragging');
+        clearHold();
+        holdTimer = window.setTimeout(() => {
+          holdTimer = undefined;
+          const rect = dial.getBoundingClientRect();
+          const direction = e.clientX < rect.left + rect.width / 2 ? 1 : -1;
+          holdTriggered = true;
+          nudge(direction * 50);
+          holdInterval = window.setInterval(() => nudge(direction * 50), 100);
+        }, 350);
+      });
+      dial.addEventListener('pointermove', (ev) => {
+        const e = /** @type {PointerEvent} */ (ev);
+        if (pointerId !== e.pointerId) return;
+        const dx = e.clientX - lastX;
+        lastX = e.clientX;
+        if (Math.abs(e.clientX - startX) >= 6) {
+          moved = true;
+          clearHold();
+          dial.classList.add('dragging');
+        }
+        if (!moved) return;
+        dragAcc += dx;
+        const steps = Math.trunc(dragAcc / 12);
+        if (steps !== 0) {
+          dragAcc -= steps * 12;
+          nudge(-steps * 50);
+        }
+      });
+      const finishPointer = (ev) => {
+        const e = /** @type {PointerEvent} */ (ev);
+        if (pointerId !== e.pointerId) return;
+        clearHold();
+        if (!moved && !holdTriggered) {
+          const rect = dial.getBoundingClientRect();
+          nudge(e.clientX < rect.left + rect.width / 2 ? 50 : -50);
+        }
+        pointerId = null;
+        dial.classList.remove('dragging');
+        if (dial.hasPointerCapture(e.pointerId)) dial.releasePointerCapture(e.pointerId);
+      };
+      dial.addEventListener('pointerup', finishPointer);
+      dial.addEventListener('pointercancel', (ev) => {
+        const e = /** @type {PointerEvent} */ (ev);
+        if (pointerId !== e.pointerId) return;
+        clearHold();
+        pointerId = null;
+        dial.classList.remove('dragging');
+      });
+      dial.addEventListener('wheel', (ev) => {
+        const e = /** @type {WheelEvent} */ (ev);
+        e.preventDefault();
+        nudge(e.deltaY > 0 ? -50 : 50);
+      }, { passive: false });
+      dial.addEventListener('keydown', (ev) => {
+        const e = /** @type {KeyboardEvent} */ (ev);
+        if (e.key === 'ArrowLeft') { e.preventDefault(); nudge(50); }
+        else if (e.key === 'ArrowRight') { e.preventDefault(); nudge(-50); }
+        else if (e.key === 'Home' && onReset) { e.preventDefault(); onReset(); update(); }
+      });
+
+      toastEl.replaceChildren(dial, labelBtn);
       toastEl.classList.add('interactive', 'show');
-      clearTimeout(toastTimer);
-      toastTimer = window.setTimeout(() => {
-        toastEl.classList.remove('show', 'interactive');
-      }, durationMs);
+      refreshTimer();
     }
 
-    return { showToast, showStepperToast };
+    return { showToast, showStepperToast: showDialToast, showDialToast };
   }
 
   /**
