@@ -31,7 +31,7 @@
    * @param {any} ctx
    */
   function createModesController(ctx) {
-    const { el, ICONS, state: s, ui: { setTip, showToast, showDialToast, showStepperToast } } = ctx;
+    const { el, ICONS, state: s, ui: { setTip, showToast, showSliderToast } } = ctx;
 
     /** @type {number | undefined} */
     let radioDriftTimer;
@@ -43,9 +43,8 @@
 
     /** @param {string} label */
     function showRadioOffsetToast(label) {
-      const showDial = typeof showDialToast === 'function' ? showDialToast : showStepperToast;
-      if (typeof showDial === 'function') {
-        showDial({
+      if (typeof showSliderToast === 'function') {
+        showSliderToast({
           label,
           onNudge: (deltaMs) => nudgeRadioOffset(deltaMs),
           onReset: resetRadioOffset,
