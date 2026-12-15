@@ -661,3 +661,77 @@ test('[beta/index.html] P2P signaling health check rejects unreachable and unhea
   window.fetch = async () => { throw new Error('offline'); };
   assert.equal(await p2p.checkSignalServer(), false);
 });
+
+test('[beta/index.html] opening a folder with _state.b64 replaces stale local state and mask', async () => {
+  const { api, window } = loadPlayerModule('beta/index.html');
+  window.Audio = class {
+    constructor() { this.src = ''; this.preload = ''; }
+  };
+  const trackId = window.TapeBeta.utils.hashTrackName('01.opus');
+  const archiveTs = 1_800_000_000_000;
+  const archiveState = window.TapeBeta.utils.encodeBase64Url(JSON.stringify({
+    t: { [trackId]: 55 },
+    ts: archiveTs,
+    a: trackId
+  }));
+  const oldInit = {
+    t: { [trackId]: 3, previousTrack: 90 },
+    ts: 1_700_000_000_000,
+    a: 'previousTrack',
+    m: '1'
+  };
+  window.localStorage.setItem('tape_init', JSON.stringify(oldInit));
+
+  const audioFile = new Blob(['audio']);
+  Object.defineProperties(audioFile, {
+    name: { value: '01.opus' },
+    webkitRelativePath: { value: 'mix/01.opus' }
+  });
+  const stateFile = new Blob([archiveState]);
+  Object.defineProperties(stateFile, {
+    name: { value: '_state.b64' },
+    webkitRelativePath: { value: 'mix/_state.b64' }
+  });
+  const state = {
+    tracks: [],
+    trackIndexById: {},
+    curIdx: -1,
+    progressCache: { [trackId]: { t: 3, a: false } },
+    activeTrackId: null,
+    activeTrackOffset: 0,
+    initSnapshot: { ...window.TapeBeta.session.normalizeSnapshotObj(oldInit) },
+    mode: 0,
+    radioOn: false,
+    bgNoiseOn: false,
+    applyingFolder: false
+  };
+  const noop = () => {};
+  const library = window.TapeBeta.library.createLibraryController({
+    el: api.el,
+    KEYS: { last: 'tape_last', prefs: 'tape_prefs', init: 'tape_init', clockOffset: 'tape_clock_offset' },
+    ALLOWED_EXTS: new Set(['opus']),
+    MODES: { MODE_NORMAL: 0, MODE_RANDOM_PLUS: 1, MODE_RADIO: 2 },
+    state,
+    ui: { setTip: noop, showToast: noop },
+    playlist: {
+      isTrackActive: (track) => state.progressCache[track.id]?.a !== false,
+      renderPlaylist: noop
+    },
+    player: {
+      setAudioFile: noop,
+      syncLayout: noop,
+      getNextTrackIndex: () => 0,
+      selectTrack: (index) => { state.curIdx = index; }
+    },
+    setSheets: noop
+  });
+
+  await library.applyFiles([audioFile, stateFile]);
+
+  const stored = JSON.parse(window.localStorage.getItem('tape_init'));
+  assert.deepEqual({ ...stored.t }, { [trackId]: 55 });
+  assert.equal(stored.ts, archiveTs);
+  assert.equal(stored.a, trackId);
+  assert.equal(stored.m, undefined);
+  assert.equal(state.progressCache[trackId].a, true);
+});
