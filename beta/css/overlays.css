@@ -86,15 +86,38 @@
   display: inline-flex; align-items: center; gap: 4px;
   padding: 3px 4px;
 }
-.toast-step-btn {
-  width: 26px; height: 26px; border-radius: 999px;
-  background-color: var(--surface-2); color: var(--text);
-  font-size: 14px; font-weight: 600; line-height: 1;
-  display: inline-flex; align-items: center; justify-content: center;
-  touch-action: manipulation;
+.toast-radio-dial {
+  position: relative;
+  width: 38px; height: 38px; flex: 0 0 38px; border-radius: 50%;
+  background:
+    radial-gradient(circle at 50% 50%, #241e1c 0 48%, transparent 49%),
+    conic-gradient(from 225deg, #6a4936 0deg, #b4937c 270deg, #3c312b 270deg 360deg);
+  border: 1px solid #5b4a40;
+  color: var(--text);
+  touch-action: none;
+  cursor: ew-resize;
+  user-select: none;
+  -webkit-user-select: none;
+  outline: none;
+  transition: border-color 0.14s ease, background 0.14s ease;
 }
-.toast-step-btn:hover { background-color: var(--surface-3); }
-.toast-step-btn:active { background-color: var(--accent); color: #f3ece6; }
+.toast-radio-dial:hover,
+.toast-radio-dial.dragging { border-color: var(--accent-hi); }
+.toast-radio-dial.dragging { background:
+  radial-gradient(circle at 50% 50%, #2b2421 0 48%, transparent 49%),
+  conic-gradient(from 225deg, var(--accent) 0deg, #b4937c 270deg, #3c312b 270deg 360deg);
+}
+.toast-dial-indicator {
+  position: absolute;
+  left: 50%; top: 50%;
+  width: 3px; height: 13px; margin-left: -1.5px; margin-top: -11.5px;
+  border-radius: 999px;
+  background-color: #f3ece6;
+  transform-origin: 1.5px 11.5px;
+  transform: rotate(var(--dial-angle, 0deg));
+  box-shadow: 0 0 4px rgba(243, 236, 230, 0.5);
+  pointer-events: none;
+}
 .toast-step-label {
   background: transparent; color: var(--text);
   font-family: var(--mono); font-size: 12px; font-weight: 500;

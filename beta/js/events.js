@@ -361,7 +361,7 @@
       } else {
         ctx.library.persistCurrentProgress();
         await ctx.modes.activateRadioMode();
-        showToast('Radio mode on');
+        ctx.modes.showRadioHoverToast();
       }
     };
     const toggleRandomPlusMode = () => {

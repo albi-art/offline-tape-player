@@ -7,8 +7,9 @@ import { ROOT, readRepoFile, checkHtmlAssets, registerCorePlayerTests } from './
 test('index.html, stable/index.html, sw.js, assets/vendor/qrcode.min.js, and manifest.webmanifest integrity', () => {
   checkHtmlAssets('index.html');
   checkHtmlAssets('stable/index.html');
+  checkHtmlAssets('beta/index.html');
 
-  for (const jsRel of ['sw.js', 'assets/vendor/qrcode.min.js']) {
+  for (const jsRel of ['sw.js', 'assets/vendor/qrcode.min.js', 'beta/js/ui.js', 'beta/js/modes.js', 'beta/js/app.js', 'beta/js/events.js']) {
     assert.doesNotThrow(() => new Function(readRepoFile(jsRel)), `Syntax error in ${jsRel}`);
   }
 
