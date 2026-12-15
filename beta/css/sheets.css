@@ -1,8 +1,9 @@
 .overlay-sheet {
   display: none; position: absolute; bottom: calc(var(--toggle-h) + var(--gap)); top: auto; left: 0; right: 0; z-index: 20;
-  height: var(--player-h); max-height: calc(100dvh - var(--toggle-h) - var(--gap) - 32px - env(safe-area-inset-bottom, 0px));
+  height: max(var(--player-h), 156px); max-height: calc(100dvh - var(--toggle-h) - var(--gap) - 32px - env(safe-area-inset-bottom, 0px));
   padding: 16px; border-radius: 14px;
   background-color: var(--surface); flex-direction: column; box-shadow: 0 18px 40px rgba(0, 0, 0, 0.72);
+  overscroll-behavior-y: contain;
   transition: height 0.18s ease;
 }
 .overlay-sheet.open { display: flex; }
@@ -124,13 +125,12 @@
 .sheet-header-row {
   position: relative;
   display: flex; align-items: center; gap: 6px; flex-shrink: 0; margin: -6px 0 8px; min-height: 22px;
+  touch-action: none;
 }
 .sheet-expand-bar {
-  position: absolute; left: 50%; transform: translateX(-50%);
-  width: min(140px, calc(100% - 140px)); height: 22px; border-radius: 7px;
-  background: transparent; color: #7c7068; display: flex; align-items: center; justify-content: center;
+  flex: 1; min-width: 0; height: 22px; border-radius: 7px; touch-action: none;
+  background: transparent; color: #7c7068; display: flex; align-items: center; justify-content: center; gap: 5px;
 }
-.sheet-header-row > #resetSessionBtn { margin-left: auto; }
 .sheet-header-row > .count-btn,
 .sheet-header-row > .hide-inactive-btn { position: relative; z-index: 1; }
 .sheet-expand-bar:hover { background-color: var(--surface-2); color: #c2b8af; }

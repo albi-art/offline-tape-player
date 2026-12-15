@@ -125,8 +125,11 @@
     return { showToast, showStepperToast };
   }
 
-  /** @param {HTMLElement | null} tooltipEl */
-  function createTooltips(tooltipEl) {
+  /**
+   * @param {HTMLElement | null} tooltipEl
+   * @param {() => boolean} [isSuppressed]
+   */
+  function createTooltips(tooltipEl, isSuppressed) {
     /** @type {HTMLElement | null} */
     let activeTipTarget = null;
     /** @type {number | undefined} */
@@ -142,7 +145,7 @@
 
     /** @param {HTMLElement | null} target */
     function positionTooltip(target) {
-      if (!tooltipEl || !target) return;
+      if (!tooltipEl || !target || isSuppressed?.()) { hideTooltip(); return; }
       const text = target.getAttribute('data-tip');
       if (!text) { hideTooltip(); return; }
       tooltipEl.textContent = text;
@@ -163,6 +166,7 @@
       clearTimeout(tipShowTimer);
       tipShowTimer = undefined;
       tooltipEl?.classList.remove('show');
+      if (isSuppressed?.()) { activeTipTarget = null; return; }
       activeTipTarget = target;
       if (!target || !target.getAttribute('data-tip')) return;
       tipShowTimer = window.setTimeout(() => {

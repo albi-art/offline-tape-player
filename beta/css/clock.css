@@ -78,6 +78,11 @@
   opacity: 0; pointer-events: none; transition: opacity 0.16s ease;
 }
 .clock-cal-day.show { opacity: 0.92; }
+.clock-cal-weekday {
+  fill: var(--accent-hi); stroke: none; font-family: var(--mono); font-size: 9px; font-weight: 400; letter-spacing: 0.04em;
+  opacity: 0; pointer-events: none; transition: opacity 0.16s ease;
+}
+.clock-cal-weekday.show { opacity: 0.72; }
 .analog-clock.cal-day-visible .clock-face { opacity: 0; }
 .clock-hand-offset { transform-origin: 60px 60px; transition: transform 1.8s cubic-bezier(0.22, 1, 0.36, 1); }
 .clock-hand-offset.winding { transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1); }

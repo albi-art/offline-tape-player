@@ -1,4 +1,4 @@
-.player-card { position: relative; width: 100%; background-color: var(--surface); border-radius: 14px; padding: 12px 14px; display: flex; align-items: stretch; gap: 14px; }
+.player-card { position: relative; width: 100%; background-color: var(--surface); border-radius: 14px; padding: 12px 14px; display: flex; align-items: stretch; gap: 14px; touch-action: none; }
 .tape-arc-svg {
   position: absolute; inset: -4px -4px 0 -4px; width: calc(100% + 8px); height: calc(100% + 4px);
   overflow: visible; pointer-events: none; opacity: 0.35; transition: opacity 0.2s ease;
@@ -15,20 +15,32 @@
 .cassette-window {
   position: relative; width: 100%; border-radius: 10px; overflow: hidden;
   background-color: #130f0e;
+  user-select: none; -webkit-user-select: none;
   transition: opacity 0.14s ease;
 }
 .cassette-window.holding { opacity: 0.82; }
-.player-card.minimal .volume-strip { min-height: 96px; }
+.player-card.minimal .volume-strip { min-height: 70px; }
 .cassette-window.minimal {
   flex: 0 0 auto; background-color: transparent; border-radius: 0; overflow: visible;
   display: flex; flex-direction: column; justify-content: flex-end; gap: 6px; padding-top: 2px;
 }
-.cassette-window.minimal .cassette-svg { display: none; }
-.cassette-window.minimal .track-title {
-  position: static; left: auto; top: auto; transform: none; max-width: 100%;
-  align-self: center; width: fit-content;
-  margin: 0; padding: 2px 6px; font-size: 16px; min-height: 22px; text-align: center;
-  display: block; -webkit-line-clamp: unset; white-space: nowrap; text-overflow: ellipsis;
+.cassette-window.minimal .cassette-svg,
+.cassette-window.minimal .track-title { display: none; }
+.player-card.minimal .time-row { opacity: 0; transition: opacity 0.35s ease; }
+.player-card.minimal.minimal-pinned .time-row,
+.player-card.minimal.minimal-time-flash .time-row,
+.player-card.minimal:has(.cassette-window.dragging) .time-row { opacity: 1; }
+.player-card.app-clean:not(.minimal) .track-title,
+.player-card.app-clean:not(.minimal) .time-row { opacity: 0; transition: opacity 0.28s ease; }
+.player-card.app-clean:not(.minimal).deck-info-flash .track-title { opacity: 0.78; }
+.player-card.app-clean:not(.minimal).deck-info-flash .time-row,
+.player-card.app-clean:not(.minimal):has(.cassette-window.dragging) .time-row { opacity: 1; }
+@media (hover: hover) and (pointer: fine) {
+  .player-card.minimal:not(.minimal-just-unpinned):hover .time-row { opacity: 1; }
+  .player-card.app-clean:not(.minimal):not(.app-clean-just-on) .cassette-window:hover .track-title { opacity: 0.24; }
+  .player-card.app-clean:not(.minimal):not(.app-clean-just-on) .cassette-window:hover .track-title:hover { opacity: 0.9; }
+  .player-card.app-clean:not(.minimal):not(.app-clean-just-on) .cassette-window:hover + .time-row,
+  .player-card.app-clean:not(.minimal):not(.app-clean-just-on) .time-row:hover { opacity: 1; }
 }
 .cassette-window.minimal .seek-wrap {
   position: relative; left: auto; width: 100%; bottom: auto; height: 18px;

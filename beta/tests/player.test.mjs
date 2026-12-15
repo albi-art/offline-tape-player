@@ -198,7 +198,7 @@ test('[beta/index.html] left reel analog clock and calendar arc toggle independe
   assert.equal(api.el.clockHandM.getAttribute('transform'), 'rotate(180.0 60 60)');
   assert.equal(api.el.clockHandH.getAttribute('transform'), 'rotate(105.0 60 60)');
 
-  // Turning calendar on with clock enabled, then hiding clock also hides calendar
+  // Turning calendar on with clock enabled, then hiding clock preserves calendar preference
   api.setCalendarScale(true, true);
   assert.equal(api.el.clockCalArc.classList.contains('visible'), true);
   assert.equal(JSON.parse(window.localStorage.getItem('tape_prefs')).cal, true);
@@ -208,14 +208,14 @@ test('[beta/index.html] left reel analog clock and calendar arc toggle independe
   assert.equal(api.el.clockFace.classList.contains('visible'), false);
   assert.equal(api.el.clockCalArc.classList.contains('visible'), false);
   assert.equal(api.el.analogClock.classList.contains('visible'), false);
-  assert.equal(JSON.parse(window.localStorage.getItem('tape_prefs')).cal, false);
+  assert.equal(JSON.parse(window.localStorage.getItem('tape_prefs')).cal, true);
 
-  // Calendar cannot be enabled when clock is hidden
-  api.setCalendarScale(true, true);
-  assert.equal(api.el.clockFace.classList.contains('visible'), false);
-  assert.equal(api.el.clockCalArc.classList.contains('visible'), false);
-  assert.equal(api.el.analogClock.classList.contains('visible'), false);
-  assert.equal(JSON.parse(window.localStorage.getItem('tape_prefs')).cal, false);
+  // Re-opening clock restores the calendar arc automatically
+  api.setAnalogClock(true, true);
+  assert.equal(api.el.clockFace.classList.contains('visible'), true);
+  assert.equal(api.el.clockCalArc.classList.contains('visible'), true);
+  assert.equal(api.el.analogClock.classList.contains('visible'), true);
+  assert.equal(JSON.parse(window.localStorage.getItem('tape_prefs')).cal, true);
 });
 
 test('[beta/index.html] right reel Obsidian note arms on unset first click, opens app on second click, persists config, and builds URI', () => {

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'offline-tape-player-v36';
+const CACHE_NAME = 'offline-tape-player-v38';
 const APP_SHELL = [
   './',
   './index.html',

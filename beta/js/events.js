@@ -27,13 +27,105 @@
     ctx.gestures.bindStepSeek(el.prevBtn, -1, ICONS.prev, ICONS.rew);
     ctx.gestures.bindStepSeek(el.nextBtn, 1, ICONS.next, ICONS.ffwd);
 
-    el.plExpandBtn.onclick = () => { if (!s.plExpanded) ctx.setSheets(false, false); };
+    let plHeaderSwipeId = -1;
+    let plHeaderStartY = 0;
+    let plHeaderCaptured = false;
+    let suppressPlExpandClick = false;
+    /** @type {number | undefined} */
+    let plExpandHoldTimer;
+    const cancelPlExpandHold = () => {
+      clearTimeout(plExpandHoldTimer);
+      plExpandHoldTimer = undefined;
+      el.plExpandBtn.classList.remove('holding');
+    };
+    const plHeaderRow = el.plSheet.querySelector('.sheet-header-row');
+    el.plSheet.addEventListener('pointerdown', (/** @type {PointerEvent} */ e) => {
+      if ((e.pointerType === 'mouse' && e.button !== 0) || closestEl(e.target, '.count-btn, .hide-inactive-btn')) return;
+      const inHeader = Boolean(closestEl(e.target, '.sheet-header-row')) ||
+        (plHeaderRow ? e.clientY <= plHeaderRow.getBoundingClientRect().bottom + 10 : false);
+      if (!inHeader) return;
+      plHeaderSwipeId = e.pointerId;
+      plHeaderStartY = e.clientY;
+      plHeaderCaptured = false;
+      suppressPlExpandClick = false;
+      cancelPlExpandHold();
+      if (!s.plExpanded && closestEl(e.target, '#playlistExpandBtn')) {
+        el.plExpandBtn.classList.add('holding');
+        plExpandHoldTimer = window.setTimeout(() => {
+          plExpandHoldTimer = undefined;
+          el.plExpandBtn.classList.remove('holding');
+          plHeaderSwipeId = -1;
+          suppressPlExpandClick = true;
+          ctx.setSheets(false, false);
+        }, 280);
+      }
+    });
+    el.plSheet.addEventListener('pointermove', (/** @type {PointerEvent} */ e) => {
+      if (plHeaderSwipeId === -1 || e.pointerId !== plHeaderSwipeId) return;
+      const dy = e.clientY - plHeaderStartY;
+      if (!plHeaderCaptured && Math.abs(dy) >= 8) {
+        plHeaderCaptured = true;
+        cancelPlExpandHold();
+        try { el.plSheet.setPointerCapture(e.pointerId); } catch {}
+      }
+      if (dy <= -28 && !s.plExpanded) {
+        plHeaderSwipeId = -1;
+        suppressPlExpandClick = true;
+        s.plExpanded = true;
+        ctx.playlist.updatePlaylistExpandUI();
+      } else if (dy >= 28) {
+        plHeaderSwipeId = -1;
+        suppressPlExpandClick = true;
+        ctx.setSheets(false, false);
+      }
+    });
+    const endPlHeaderSwipe = (/** @type {PointerEvent} */ e) => {
+      cancelPlExpandHold();
+      if (e.pointerId !== plHeaderSwipeId) return;
+      plHeaderSwipeId = -1;
+      if (plHeaderCaptured) {
+        plHeaderCaptured = false;
+        try { if (el.plSheet.hasPointerCapture?.(e.pointerId)) el.plSheet.releasePointerCapture(e.pointerId); } catch {}
+      }
+    };
+    el.plSheet.addEventListener('pointerup', endPlHeaderSwipe);
+    el.plSheet.addEventListener('pointercancel', endPlHeaderSwipe);
+    el.plExpandBtn.addEventListener('pointerleave', cancelPlExpandHold);
+    el.plExpandBtn.addEventListener('contextmenu', (/** @type {Event} */ e) => e.preventDefault());
+
+    el.plExpandBtn.onclick = () => {
+      if (suppressPlExpandClick) { suppressPlExpandClick = false; return; }
+      if (!s.plExpanded) {
+        s.plExpanded = true;
+        ctx.playlist.updatePlaylistExpandUI();
+      }
+    };
     el.hideInactiveBtn.onclick = () => {
       s.hideInactive = !s.hideInactive;
       ctx.playlist.updateHideInactiveUI();
       s.tracks.forEach((/** @type {any} */ _, /** @type {number} */ i) => ctx.playlist.updatePlaylistItem(i));
     };
-    el.resetSessionBtn?.addEventListener('click', () => ctx.library.triggerSessionReset(false));
+    bindHoldAction(el.resetSessionBtn, {
+      delayMs: 800,
+      onClick: () => ctx.library.triggerSessionReset(false),
+      onHold: async () => {
+        try { localStorage.clear(); } catch {}
+        try {
+          if ('caches' in window) {
+            const keys = await caches.keys();
+            await Promise.all(keys.map((k) => caches.delete(k)));
+          }
+        } catch {}
+        try {
+          if ('serviceWorker' in navigator) {
+            const regs = await navigator.serviceWorker.getRegistrations();
+            await Promise.all(regs.map((r) => r.unregister()));
+          }
+        } catch {}
+        try { history.replaceState(null, '', location.pathname + location.search); } catch {}
+        location.reload();
+      }
+    });
     bindHoldAction(el.aboutBtn, {
       onClick: () => ctx.setSheets(false, !el.aboutSheet.classList.contains('open')),
       onHold: () => { window.open('https://github.com/albi-art/offline-tape-player', '_blank', 'noopener,noreferrer'); }
@@ -121,12 +213,14 @@
     });
     bindKeyClick(el.curTime);
 
+    let suppressNextCardClick = false;
     /** @type {number | undefined} */
     let titleCopyTimer;
     bindHoldAction(el.title, {
       holdClass: false,
       canHold: () => s.curIdx >= 0 && Boolean(s.tracks[s.curIdx]),
       onHold: async () => {
+        suppressNextCardClick = true;
         const txt = el.title.textContent || '';
         if (!txt) return;
         const ok = await copyTextToClipboard(txt);
@@ -142,10 +236,53 @@
     ctx.clock.bindEvents();
     ctx.obsidian.bindEvents();
 
-    bindHoldAction(el.cassetteWindow, {
-      delayMs: 400,
-      match: (/** @type {Event} */ e) => !(e.target instanceof Element && e.target.closest('#seekWrap, #nowTitle, #reelL, #reelR, #analogClock')),
-      onHold: () => ctx.player.setMinimalView(!s.minimalView, true)
+    let cardSwipeId = -1;
+    let cardSwipeStartY = 0;
+    let cardSwipeCaptured = false;
+    el.playerCard?.addEventListener('pointerdown', (/** @type {PointerEvent} */ e) => {
+      suppressNextCardClick = false;
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      if (closestEl(e.target, 'button, #seekWrap, #nowTitle, #curTime, #durTime, #volumeRail, #reelL, #reelR, #analogClock')) return;
+      cardSwipeId = e.pointerId;
+      cardSwipeStartY = e.clientY;
+      cardSwipeCaptured = false;
+    });
+    el.playerCard?.addEventListener('pointermove', (/** @type {PointerEvent} */ e) => {
+      if (cardSwipeId === -1 || e.pointerId !== cardSwipeId) return;
+      const dy = e.clientY - cardSwipeStartY;
+      if (!cardSwipeCaptured && dy <= -10) {
+        cardSwipeCaptured = true;
+        try { el.playerCard.setPointerCapture(e.pointerId); } catch {}
+      }
+      if (dy <= -32) {
+        cardSwipeId = -1;
+        suppressNextCardClick = true;
+        s.plExpanded = true;
+        ctx.playlist.updatePlaylistExpandUI();
+        ctx.setSheets(true, false);
+      }
+    });
+    const endCardSwipe = (/** @type {PointerEvent} */ e) => {
+      if (e.pointerId !== cardSwipeId) return;
+      cardSwipeId = -1;
+      if (cardSwipeCaptured) {
+        cardSwipeCaptured = false;
+        try { if (el.playerCard?.hasPointerCapture?.(e.pointerId)) el.playerCard.releasePointerCapture(e.pointerId); } catch {}
+      }
+    };
+    el.playerCard?.addEventListener('pointerup', endCardSwipe);
+    el.playerCard?.addEventListener('pointercancel', endCardSwipe);
+    el.cassetteWindow?.addEventListener('pointerleave', () => {
+      el.playerCard?.classList.remove('app-clean-just-on');
+    });
+    el.playerCard?.addEventListener('pointerleave', () => {
+      el.playerCard?.classList.remove('app-clean-just-on', 'minimal-just-unpinned');
+    });
+    el.playerCard?.addEventListener('click', (/** @type {MouseEvent} */ e) => {
+      if (suppressNextCardClick) { suppressNextCardClick = false; return; }
+      if (closestEl(e.target, 'button, #seekWrap, #curTime, #durTime, #volumeRail, .tape-arc-hit, #reelL, #reelR, #analogClock')) return;
+      if (s.minimalView) ctx.player.toggleMinimalPin();
+      else ctx.player.toggleDeckInfo();
     });
 
     el.durTime.onpointerenter = () => { s.durHovering = true; ctx.player.renderDuration(); };
@@ -524,6 +661,9 @@
       } else if (wasHeld) {
         ctx.sound.resetPulseTaps();
         if (wasAlreadyOn) ctx.sound.setBgNoise(false);
+      } else if (el.plSheet.classList.contains('open')) {
+        ctx.sound.resetPulseTaps();
+        ctx.setSheets(false, false);
       } else {
         ctx.sound.handleBgTap(downMs || performance.now());
       }
@@ -552,6 +692,9 @@
       }, 280);
     });
     document.addEventListener('contextmenu', (e) => { if (isBgTarget(e)) e.preventDefault(); });
+    document.addEventListener('webkitmouseforcewillbegin', (e) => {
+      if (!isEditableEl(e.target instanceof Element ? e.target : null)) e.preventDefault();
+    });
 
     window.addEventListener('pointermove', (e) => {
       if (bgDragId === -1 || e.pointerId !== bgDragId) return;

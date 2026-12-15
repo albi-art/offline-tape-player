@@ -33,8 +33,8 @@
         el.plExpandBtn.textContent = totalActiveSec > 0 ? formatCompactDuration(totalActiveSec) : '';
         setTip(el.plExpandBtn, totalActiveSec > 0 ? formatTime(totalActiveSec) : '');
       } else {
-        el.plExpandBtn.innerHTML = ICONS.down;
-        setTip(el.plExpandBtn, 'Close Playlist');
+        el.plExpandBtn.innerHTML = ICONS.upDown;
+        setTip(el.plExpandBtn, 'Click: Expand · Hold: Hide');
       }
     }
 

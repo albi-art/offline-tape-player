@@ -329,7 +329,7 @@
       }
       if (!el.sheetBtn.classList.contains('chime')) return;
       el.sheetBtn.classList.remove('chime');
-      el.chevron.innerHTML = (el.plSheet.classList.contains('open') && s.plExpanded) ? ICONS.down : ICONS.up;
+      el.chevron.innerHTML = s.minimalView ? ICONS.up : ICONS.down;
     }
 
     /**

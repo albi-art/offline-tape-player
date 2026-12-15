@@ -60,6 +60,7 @@
     ffwd: '<svg viewBox="0 0 24 24"><polygon points="13 19 22 12 13 5 13 19"/><polygon points="2 19 11 12 2 5 2 19"/></svg>',
     up: '<svg viewBox="0 0 24 24"><polyline points="18 15 12 9 6 15"/></svg>',
     down: '<svg viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>',
+    upDown: '<svg viewBox="0 0 24 24"><polyline points="7 9 12 4 17 9"/><polyline points="7 15 12 20 17 15"/></svg>',
     radio: '<svg viewBox="0 0 24 24"><path d="M12 12m-2 0a2 2 0 1 0 4 0a2 2 0 1 0 -4 0"/><path d="M16.24 7.76a6 6 0 0 1 0 8.49"/><path d="M7.76 16.24a6 6 0 0 1 0-8.49"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/><path d="M4.93 19.07a10 10 0 0 1 0-14.14"/></svg>',
     dice: '<svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3" ry="3"/><circle cx="8.5" cy="8.5" r="1.2" fill="currentColor" stroke="none"/><circle cx="15.5" cy="8.5" r="1.2" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="8.5" cy="15.5" r="1.2" fill="currentColor" stroke="none"/><circle cx="15.5" cy="15.5" r="1.2" fill="currentColor" stroke="none"/></svg>',
     eye: '<svg viewBox="0 0 24 24"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>',
@@ -68,7 +69,7 @@
 
   const el = {
     launcher: $('launcherOverlay'), openBtn: $('fullscreenOpenBtn'), sub: $('launcherSub'), launcherModeBar: $('launcherModeBar'), launcherVerBar: $('launcherVerBar'),
-    analogClock: $('analogClock'), ambientWidgets: $('ambientWidgets'), clockFace: $('clockFace'), clockHandH: $('clockHandH'), clockHandM: $('clockHandM'), clockHandHOffset: $('clockHandHOffset'), clockHandMOffset: $('clockHandMOffset'), clockBreathRing: $('clockBreathRing'), clockBreathGuide: $('clockBreathGuide'), clockTimerDot: $('clockTimerDot'), clockCrown: $('clockCrown'), clockCalArc: $('clockCalArc'), clockCalDay: $('clockCalDay'),
+    analogClock: $('analogClock'), ambientWidgets: $('ambientWidgets'), clockFace: $('clockFace'), clockHandH: $('clockHandH'), clockHandM: $('clockHandM'), clockHandHOffset: $('clockHandHOffset'), clockHandMOffset: $('clockHandMOffset'), clockBreathRing: $('clockBreathRing'), clockBreathGuide: $('clockBreathGuide'), clockTimerDot: $('clockTimerDot'), clockCrown: $('clockCrown'), clockCalArc: $('clockCalArc'), clockCalDay: $('clockCalDay'), clockCalWeekday: $('clockCalWeekday'),
     app: $('appRoot'), playerSheet: $('playerSheet'), playerCard: $('playerCard'), tapeArcSvg: /** @type {SVGSVGElement} */ (/** @type {unknown} */ ($('tapeArcSvg'))),
     aboutBtn: $('aboutToggleBtn'), aboutSheet: $('aboutSheet'), aboutBody: $('aboutBody'),
     plSheet: $('playlistSheet'), plExpandBtn: $('playlistExpandBtn'), hideInactiveBtn: $('hideInactiveBtn'), resetSessionBtn: $('resetSessionBtn'), sheetBtn: $('sheetToggleBtn'), sheetSleepFill: $('sheetSleepFill'), chevron: $('sheetToggleChevron'),
@@ -117,6 +118,8 @@
   let bgNoiseVol = 0.35;
   let betaOn = true;
   let minimalView = false;
+  let appClean = false;
+  let minimalPinned = false;
   let initClockPref = false;
   let initCalPref = false;
   let fadingToPause = false;
@@ -139,7 +142,7 @@
   // =========================================================================
 
   const { showToast, showStepperToast } = createToast(el.toast);
-  const { setTip, bindTooltips } = createTooltips(el.tooltip);
+  const { setTip, hideTooltip, bindTooltips } = createTooltips(el.tooltip, () => appClean);
   const { renderQrPopup, closeQrPopup, getCurrentQrLink } = createQrPopup(el);
 
   const appState = {
@@ -164,6 +167,8 @@
     get bgNoiseVol() { return bgNoiseVol; }, set bgNoiseVol(v) { bgNoiseVol = v; },
     get betaOn() { return betaOn; }, set betaOn(v) { betaOn = v; },
     get minimalView() { return minimalView; }, set minimalView(v) { minimalView = v; },
+    get appClean() { return appClean; }, set appClean(v) { appClean = v; },
+    get minimalPinned() { return minimalPinned; }, set minimalPinned(v) { minimalPinned = v; },
     get initClockPref() { return initClockPref; }, set initClockPref(v) { initClockPref = v; },
     get initCalPref() { return initCalPref; }, set initCalPref(v) { initCalPref = v; },
     get fadingToPause() { return fadingToPause; }, set fadingToPause(v) { fadingToPause = v; },
@@ -195,7 +200,7 @@
     ALLOWED_EXTS,
     MODES: { MODE_NORMAL, MODE_RANDOM_PLUS, MODE_RADIO },
     state: appState,
-    ui: { showToast, showStepperToast, setTip, bindTooltips, renderQrPopup, closeQrPopup, getCurrentQrLink },
+    ui: { showToast, showStepperToast, setTip, hideTooltip, bindTooltips, renderQrPopup, closeQrPopup, getCurrentQrLink },
     setSheets: (/** @type {boolean} */ plOpen, /** @type {boolean} */ abOpen) => setSheets(plOpen, abOpen),
     toggleAboutHeading: (/** @type {Element | null} */ hEl, /** @type {boolean | undefined} */ forceOpen) => toggleAboutHeading(hEl, forceOpen)
   };
@@ -363,10 +368,6 @@
     el.plSheet.classList.toggle('open', !!plOpen);
     el.aboutSheet.classList.toggle('open', !!abOpen);
     el.playerSheet.classList.toggle('covered', !!plOpen || !!abOpen);
-    const expandedOpen = Boolean(plOpen && plExpanded);
-    el.sheetBtn.classList.toggle('open', expandedOpen);
-    el.sheetBtn.setAttribute('aria-expanded', String(expandedOpen));
-    if (!isStopwatchRunning()) el.chevron.innerHTML = expandedOpen ? ICONS.down : ICONS.up;
     el.aboutBtn.classList.toggle('open', !!abOpen);
     el.aboutBtn.setAttribute('aria-expanded', String(!!abOpen));
     if (plOpen && curIdx >= 0) requestAnimationFrame(() => el.plEl.children[curIdx]?.scrollIntoView({ block: 'nearest' }));

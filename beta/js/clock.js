@@ -28,6 +28,7 @@
     let breathOn = false;
     let breathDucking = false;
     let breathNoiseDucking = false;
+    let breathForcedMinimal = false;
     let breathStartedMs = 0;
     /** @type {number[]} */
     let breathTimers = [];
@@ -163,6 +164,10 @@
       }
       if (breathOn) {
         hideCalDay();
+        if (!getState().minimalView) {
+          breathForcedMinimal = true;
+          ctx.player?.setMinimalView(true, false);
+        }
         breathStartedMs = Date.now();
         const audioCap = bgNoiseOn ? 0.1 : 0.2;
         if (curVolume > audioCap) {
@@ -185,6 +190,10 @@
         if (breathNoiseDucking) {
           breathNoiseDucking = false;
           syncBgNoiseVolume(0.45);
+        }
+        if (breathForcedMinimal) {
+          breathForcedMinimal = false;
+          if (getState().minimalView) ctx.player?.setMinimalView(false, false);
         }
         if (announce && elapsedSec > 0) showSheetPulse(formatStopwatch(elapsedSec), { visMs: 5000 });
       }
@@ -415,7 +424,7 @@
     }
 
     function syncAmbientClockShell() {
-      const visible = analogClockOn || calendarOn;
+      const visible = analogClockOn;
       el.analogClock?.classList.toggle('visible', visible);
       if (!analogClockOn) hideClockCrown();
       if (!visible && breathOn) setClockBreath(false);
@@ -429,24 +438,28 @@
     function setAnalogClock(next, persist = true) {
       analogClockOn = Boolean(next);
       el.clockFace?.classList.toggle('visible', analogClockOn);
-      if (!analogClockOn && calendarOn) {
-        calendarOn = false;
-        el.clockCalArc?.classList.remove('visible');
-        hideCalDay();
-      }
+      el.clockCalArc?.classList.toggle('visible', analogClockOn && calendarOn);
+      if (analogClockOn && calendarOn) renderCalendarScale();
+      else if (!analogClockOn) hideCalDay();
       syncAmbientClockShell();
       if (analogClockOn) startAnalogClockLoop();
       else stopAnalogClockLoop();
       if (persist) savePrefs();
     }
 
-    /** @param {number|string} day @param {number} [autoHideMs] */
-    function showCalDay(day, autoHideMs = 2500) {
+    const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
+    /** @param {number|string} day @param {number} [autoHideMs] @param {string} [weekday] */
+    function showCalDay(day, autoHideMs = 2500, weekday = '') {
       if (!el.clockCalDay || !el.analogClock) return;
       clearTimeout(calDayTimer);
       calDayTimer = undefined;
       el.clockCalDay.textContent = String(day);
       el.clockCalDay.classList.add('show');
+      if (el.clockCalWeekday) {
+        el.clockCalWeekday.textContent = weekday;
+        el.clockCalWeekday.classList.toggle('show', Boolean(weekday));
+      }
       el.analogClock.classList.add('cal-day-visible');
       if (autoHideMs > 0) {
         calDayTimer = window.setTimeout(hideCalDay, autoHideMs);
@@ -457,6 +470,7 @@
       clearTimeout(calDayTimer);
       calDayTimer = undefined;
       el.clockCalDay?.classList.remove('show');
+      el.clockCalWeekday?.classList.remove('show');
       el.analogClock?.classList.remove('cal-day-visible');
     }
 
@@ -520,10 +534,10 @@
      * @param {boolean} [persist]
      */
     function setCalendarScale(next, persist = true) {
-      calendarOn = Boolean(next) && analogClockOn;
-      el.clockCalArc?.classList.toggle('visible', calendarOn);
+      calendarOn = Boolean(next);
+      el.clockCalArc?.classList.toggle('visible', analogClockOn && calendarOn);
       syncAmbientClockShell();
-      if (calendarOn) renderCalendarScale();
+      if (analogClockOn && calendarOn) renderCalendarScale();
       else hideCalDay();
       if (persist) savePrefs();
     }
@@ -580,7 +594,8 @@
         const hit = closestEl(e.target, '.clock-cal-hit');
         if (!hit || breathOn || clockTimerRinging) return;
         e.stopPropagation();
-        showCalDay(new Date().getDate(), 2500);
+        const now = new Date();
+        showCalDay(now.getDate(), 2500, WEEKDAYS[now.getDay()]);
       });
 
       let crownPointerId = -1;

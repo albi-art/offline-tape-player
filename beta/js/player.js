@@ -24,6 +24,64 @@
     let currentAudioUrl = null;
     /** @type {number | undefined} */
     let playFadeTimer;
+    /** @type {number | undefined} */
+    let minimalTimeFlashTimer;
+    /** @type {number | undefined} */
+    let deckInfoFlashTimer;
+
+    /** @param {number} [durationMs] */
+    function flashMinimalTime(durationMs = 2200) {
+      clearTimeout(minimalTimeFlashTimer);
+      minimalTimeFlashTimer = undefined;
+      if (!s.minimalView) {
+        el.playerCard?.classList.remove('minimal-time-flash');
+        return;
+      }
+      el.playerCard?.classList.add('minimal-time-flash');
+      minimalTimeFlashTimer = window.setTimeout(() => {
+        minimalTimeFlashTimer = undefined;
+        el.playerCard?.classList.remove('minimal-time-flash');
+      }, durationMs);
+    }
+
+    /** @param {number} [durationMs] */
+    function flashDeckInfo(durationMs = 2200) {
+      clearTimeout(deckInfoFlashTimer);
+      deckInfoFlashTimer = undefined;
+      if (s.minimalView || !s.appClean) {
+        el.playerCard?.classList.remove('deck-info-flash');
+        return;
+      }
+      el.playerCard?.classList.add('deck-info-flash');
+      deckInfoFlashTimer = window.setTimeout(() => {
+        deckInfoFlashTimer = undefined;
+        el.playerCard?.classList.remove('deck-info-flash');
+      }, durationMs);
+    }
+
+    function toggleMinimalPin() {
+      if (!s.minimalView) return;
+      s.minimalPinned = !s.minimalPinned;
+      el.playerCard?.classList.toggle('minimal-pinned', s.minimalPinned);
+      el.playerCard?.classList.toggle('minimal-just-unpinned', !s.minimalPinned);
+      ctx.library.savePrefs();
+      const tr = s.curIdx >= 0 ? s.tracks[s.curIdx] : null;
+      const cleanTitle = tr ? stripExtension(tr.name) : '';
+      if (cleanTitle) showToast(cleanTitle, 2200);
+    }
+
+    function toggleDeckInfo() {
+      if (s.minimalView) return;
+      clearTimeout(deckInfoFlashTimer);
+      deckInfoFlashTimer = undefined;
+      el.playerCard?.classList.remove('deck-info-flash');
+      s.appClean = !s.appClean;
+      el.playerCard?.classList.toggle('app-clean', s.appClean);
+      el.playerCard?.classList.toggle('app-clean-just-on', s.appClean);
+      if (s.appClean) ui.hideTooltip?.();
+      ctx.library.savePrefs();
+      showToast(s.appClean ? 'Clean mode: ON' : 'Clean mode: OFF', 1400);
+    }
 
     const { renderCassetteTape, startReelLoop, stopReelLoop } = createCassetteDeck(
       el,
@@ -169,8 +227,17 @@
       ctx.modes.syncAudioLoopToRadio();
       el.audio.playbackRate = s.curSpeed;
       el.audio.volume = s.curVolume;
-      el.title.textContent = stripExtension(tr.name);
+      const cleanTitle = stripExtension(tr.name);
+      el.title.textContent = cleanTitle;
       setTip(el.title, `${tr.name} · Hold: Copy`);
+      if (!s.applyingFolder) {
+        if (s.minimalView) {
+          if (cleanTitle) showToast(cleanTitle, 2200);
+          flashMinimalTime(2200);
+        } else if (s.appClean) {
+          flashDeckInfo(2200);
+        }
+      }
       renderCurTime(initPos, savedD);
       updateSeekUI(savedD > 0 ? (initPos / savedD) * 1000 : 0);
       renderDuration();
@@ -224,11 +291,22 @@
       s.minimalView = Boolean(next);
       el.cassetteWindow?.classList.toggle('minimal', s.minimalView);
       el.playerCard?.classList.toggle('minimal', s.minimalView);
-      setTip(el.cassetteWindow, s.minimalView ? 'Hold: Cassette View' : 'Hold: Minimal View');
+      el.playerCard?.classList.toggle('app-clean', Boolean(s.appClean));
+      el.playerCard?.classList.toggle('minimal-pinned', Boolean(s.minimalPinned));
+      el.sheetBtn?.setAttribute('aria-pressed', String(s.minimalView));
+      if (el.chevron && !ctx.timers.isStopwatchRunning() && !el.sheetBtn?.classList.contains('chime')) {
+        el.chevron.innerHTML = s.minimalView ? ICONS.up : ICONS.down;
+      }
       ctx.clock.syncCompactClockSlot();
       if (s.minimalView) {
+        clearTimeout(deckInfoFlashTimer);
+        deckInfoFlashTimer = undefined;
+        el.playerCard?.classList.remove('deck-info-flash');
         stopReelLoop();
       } else {
+        clearTimeout(minimalTimeFlashTimer);
+        minimalTimeFlashTimer = undefined;
+        el.playerCard?.classList.remove('minimal-time-flash');
         const val = Number(el.seekBar.value) || 0;
         renderCassetteTape(val / 1000);
         if (!el.audio.paused) startReelLoop();
@@ -364,6 +442,8 @@
       selectTrack,
       syncLayout,
       setMinimalView,
+      toggleMinimalPin,
+      toggleDeckInfo,
       updateSeekUI,
       getTrackDuration,
       renderDuration,

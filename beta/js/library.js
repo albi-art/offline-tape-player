@@ -501,6 +501,8 @@
         noiseVol: s.bgNoiseVol,
         beta: !!s.betaOn,
         minimal: !!s.minimalView,
+        appClean: !!s.appClean,
+        minimalPinned: !!s.minimalPinned,
         clock: !!cs.analogClockOn,
         cal: !!cs.calendarOn,
         ...(s.radioOffsetMs ? { radioOffset: s.radioOffsetMs } : {})
@@ -521,6 +523,8 @@
       s.bgNoiseOn = Boolean(p.noise);
       if (Number.isFinite(Number(p.noiseVol))) s.bgNoiseVol = clamp(Number(p.noiseVol), 0.05, 1);
       s.minimalView = Boolean(p.minimal);
+      s.appClean = Boolean(p.appClean);
+      s.minimalPinned = Boolean(p.minimalPinned);
       s.initClockPref = Boolean(p.clock);
       s.initCalPref = Boolean(p.cal);
       if (Number.isFinite(Number(p.radioOffset))) {
@@ -625,7 +629,7 @@
       resetArmTimer = undefined;
       if (el.resetSessionBtn) {
         el.resetSessionBtn.classList.remove('armed');
-        setTip(el.resetSessionBtn, 'Reset Session (Cmd/Ctrl+X)');
+        setTip(el.resetSessionBtn, 'Reset Session (Cmd/Ctrl+X) · Hold: Hard Reset');
       }
     }
 

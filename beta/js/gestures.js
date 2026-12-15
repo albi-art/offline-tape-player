@@ -154,7 +154,7 @@
           return;
         }
         if (!el.sheetBtn.classList.contains('chime')) {
-          el.chevron.innerHTML = (el.plSheet.classList.contains('open') && s.plExpanded) ? ICONS.down : ICONS.up;
+          el.chevron.innerHTML = s.minimalView ? ICONS.up : ICONS.down;
         }
       };
 
@@ -188,13 +188,10 @@
             else { ctx.sound.clearSheetChime(); ctx.sound.cancelAudioDuck(); showToast('Chime: OFF'); }
           }
         } else {
-          const closingExpanded = el.plSheet.classList.contains('open') && s.plExpanded;
-          if (closingExpanded) {
+          if (el.plSheet.classList.contains('open') || el.aboutSheet.classList.contains('open')) {
             ctx.setSheets(false, false);
           } else {
-            s.plExpanded = true;
-            ctx.playlist.updatePlaylistExpandUI();
-            ctx.setSheets(true, false);
+            ctx.player.setMinimalView(!s.minimalView, true);
           }
         }
       };
@@ -268,7 +265,11 @@
       el.sheetBtn.addEventListener('keydown', (/** @type {KeyboardEvent} */ e) => {
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
-          ctx.setSheets(!el.plSheet.classList.contains('open'), false);
+          if (el.plSheet.classList.contains('open') || el.aboutSheet.classList.contains('open')) {
+            ctx.setSheets(false, false);
+          } else {
+            ctx.player.setMinimalView(!s.minimalView, true);
+          }
         }
       });
     }
