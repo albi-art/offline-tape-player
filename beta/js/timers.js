@@ -14,6 +14,7 @@
     const { setTip, showToast } = ui;
 
     const SLEEP_FADE_MS = 6000;
+    const CHIME_SLEEP_MS = 9 * 60 * 60 * 1000;
 
     /** @type {number | undefined} */
     let sleepTimer;
@@ -21,6 +22,8 @@
     let sleepTickTimer;
     /** @type {number | undefined} */
     let sleepFadeTimer;
+    /** @type {number | undefined} */
+    let chimeResumeTimer;
 
     let stopwatchStartMs = 0;
     /** @type {number | undefined} */
@@ -95,7 +98,7 @@
       setTip(el.sheetBtn, `Sleep: ${formatTime(Math.ceil(remMs / 1000))} · Drag left to cancel`);
     }
 
-    function clearSleepTimer({ silent = true } = {}) {
+    function clearSleepTimer({ silent = true, restoreChime = true } = {}) {
       const wasFading = sleepFadeTimer !== undefined;
       const wasActive = s.sleepEndMs > 0 || s.sleepEndOfTrack || sleepTimer !== undefined || wasFading;
       clearTimeout(sleepTimer);
@@ -112,7 +115,74 @@
       if (wasFading) ctx.sound.cancelAudioDuck();
       ctx.modes.syncAudioLoopToRadio();
       updateSleepBarUI();
+      if (wasActive && restoreChime) resumeChimeAfterSleep();
       if (!silent && wasActive) showToast('Sleep timer: OFF');
+    }
+
+    function clearChimeSleep() {
+      clearTimeout(chimeResumeTimer);
+      chimeResumeTimer = undefined;
+      storage.del(KEYS.chimeSleepTs);
+    }
+
+    function resumeChimeAfterSleep() {
+      if (s.sleepEndMs > 0 || s.sleepEndOfTrack) {
+        chimeResumeTimer = window.setTimeout(resumeChimeAfterSleep, 60 * 1000);
+        return;
+      }
+      clearChimeSleep();
+      if (!s.chimeOn) {
+        s.chimeOn = true;
+        ctx.library.savePrefs();
+        updateSleepBarUI();
+      }
+    }
+
+    function loadChimeSleep() {
+      const raw = storage.get(KEYS.chimeSleepTs);
+      if (raw === null) return;
+      const ts = Number(raw);
+      if (!Number.isFinite(ts)) {
+        clearChimeSleep();
+        return;
+      }
+      if (ts <= Date.now()) {
+        resumeChimeAfterSleep();
+        return;
+      }
+      if (s.chimeOn) {
+        clearChimeSleep();
+        return;
+      }
+      chimeResumeTimer = window.setTimeout(resumeChimeAfterSleep, ts - Date.now());
+    }
+
+    function scheduleChimeResumeAt(ts) {
+      clearTimeout(chimeResumeTimer);
+      chimeResumeTimer = window.setTimeout(resumeChimeAfterSleep, Math.max(0, ts - Date.now()));
+      storage.set(KEYS.chimeSleepTs, String(ts));
+    }
+
+    function cancelChimeSleep() {
+      clearChimeSleep();
+    }
+
+    function suppressChimeForSleep(durationMs) {
+      const alreadySuppressed = storage.get(KEYS.chimeSleepTs) !== null;
+      if (!s.chimeOn && !alreadySuppressed) return;
+      if (s.chimeOn) {
+        s.chimeOn = false;
+        ctx.sound.clearSheetChime();
+        ctx.sound.cancelAudioDuck();
+        ctx.library.savePrefs();
+      }
+      scheduleChimeResumeAt(Date.now() + durationMs + CHIME_SLEEP_MS);
+      updateSleepBarUI();
+    }
+
+    function extendChimeSleepAfterTimer() {
+      if (storage.get(KEYS.chimeSleepTs) === null) return;
+      scheduleChimeResumeAt(Date.now() + CHIME_SLEEP_MS);
     }
 
     function finishSleepTimer({ immediate = false } = {}) {
@@ -127,6 +197,7 @@
       storage.del(KEYS.sleepTs);
       ctx.modes.syncAudioLoopToRadio();
       updateSleepBarUI();
+      extendChimeSleepAfterTimer();
 
       const shouldFade = !immediate && Boolean(el.audio.src && !el.audio.paused && s.curVolume > 0.01);
       const fadeMs = shouldFade ? SLEEP_FADE_MS : 0;
@@ -147,10 +218,12 @@
     /** @param {number | string | null} val */
     function setSleepTimer(val) {
       const key = String(val ?? '0');
-      clearSleepTimer({ silent: true });
+      clearSleepTimer({ silent: true, restoreChime: key === '0' });
       if (key === 'end') {
         s.sleepPreset = 'end';
         s.sleepEndOfTrack = true;
+        const remainingMs = Math.max(0, (ctx.player.getTrackDuration(s.curIdx) - (el.audio.currentTime || 0)) * 1000);
+        suppressChimeForSleep(remainingMs);
         saveSleepTimer();
         ctx.modes.syncAudioLoopToRadio();
         sleepTickTimer = window.setInterval(updateSleepBarUI, 1000);
@@ -167,6 +240,7 @@
       s.sleepPreset = String(m);
       s.sleepTotalMs = ms;
       s.sleepEndMs = Date.now() + ms;
+      suppressChimeForSleep(ms);
       saveSleepTimer();
       sleepTimer = window.setTimeout(finishSleepTimer, ms);
       sleepTickTimer = window.setInterval(updateSleepBarUI, 1000);
@@ -220,6 +294,8 @@
       loadSleepTimer,
       updateSleepBarUI,
       clearSleepTimer,
+      loadChimeSleep,
+      cancelChimeSleep,
       finishSleepTimer,
       setSleepTimer,
       formatStopwatch,

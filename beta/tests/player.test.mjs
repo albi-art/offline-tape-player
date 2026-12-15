@@ -117,6 +117,57 @@ test('[beta/index.html] sleep timer bar drains, fades out, pauses playback, pers
   assert.equal(window.localStorage.getItem('tape_sleep_ts'), null);
 });
 
+test('[beta/index.html] sleep timer disables enabled chime for nine hours and restores it', () => {
+  const { api, window, advanceTime } = loadPlayerModule('beta/index.html', { rafThrows: true });
+
+  api.setState({ chimeOn: true });
+  api.setSleepTimer(15);
+  const initialResumeAt = Number(window.localStorage.getItem('tape_chime_sleep_ts'));
+  assert.equal(api.getState().chimeOn, false);
+  assert.equal(initialResumeAt, window.Date.now() + 15 * 60 * 1000 + 9 * 60 * 60 * 1000);
+  advanceTime(15 * 60 * 1000);
+
+  const resumeAt = Number(window.localStorage.getItem('tape_chime_sleep_ts'));
+  assert.equal(api.getState().chimeOn, false);
+  assert.equal(JSON.parse(window.localStorage.getItem('tape_prefs')).chime, false);
+  assert.equal(resumeAt, window.Date.now() + 9 * 60 * 60 * 1000);
+
+  advanceTime(9 * 60 * 60 * 1000 - 1);
+  assert.equal(api.getState().chimeOn, false);
+  advanceTime(1);
+  assert.equal(api.getState().chimeOn, true);
+  assert.equal(JSON.parse(window.localStorage.getItem('tape_prefs')).chime, true);
+  assert.equal(window.localStorage.getItem('tape_chime_sleep_ts'), null);
+});
+
+test('[beta/index.html] manually cancelling chime sleep prevents automatic re-enable', () => {
+  const { api, window, advanceTime } = loadPlayerModule('beta/index.html', { rafThrows: true });
+
+  api.setState({ chimeOn: true });
+  api.setSleepTimer(15);
+  assert.equal(api.getState().chimeOn, false);
+  api.setSleepTimer(0);
+  assert.equal(api.getState().chimeOn, true);
+  assert.equal(window.localStorage.getItem('tape_chime_sleep_ts'), null);
+  advanceTime(9 * 60 * 60 * 1000);
+
+  assert.equal(api.getState().chimeOn, true);
+  assert.equal(window.localStorage.getItem('tape_chime_sleep_ts'), null);
+});
+
+test('[beta/index.html] restores chime after a persisted sleep period on startup', () => {
+  const { api, window, advanceTime } = loadPlayerModule('beta/index.html', { rafThrows: true });
+  api.setState({ chimeOn: false });
+  window.localStorage.setItem('tape_chime_sleep_ts', String(window.Date.now() + 1000));
+
+  api.loadChimeSleep();
+  advanceTime(999);
+  assert.equal(api.getState().chimeOn, false);
+  advanceTime(1);
+  assert.equal(api.getState().chimeOn, true);
+  assert.equal(window.localStorage.getItem('tape_chime_sleep_ts'), null);
+});
+
 test('[beta/index.html] minimal view toggles cassette visibility and persists in tape_prefs', () => {
   const { api, window } = loadPlayerModule('beta/index.html');
 

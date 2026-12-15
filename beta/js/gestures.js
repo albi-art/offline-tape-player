@@ -250,6 +250,7 @@
           if (wasEdge) {
             ctx.timers.toggleStopwatch();
           } else {
+            ctx.timers.cancelChimeSleep();
             s.chimeOn = !s.chimeOn;
             ctx.library.savePrefs();
             ctx.timers.updateSleepBarUI();

@@ -47,6 +47,7 @@
     init: PREFIX + 'init',
     clockOffset: PREFIX + 'clock_offset',
     sleepTs: PREFIX + 'sleep_ts',
+    chimeSleepTs: PREFIX + 'chime_sleep_ts',
     obsidian: PREFIX + 'obsidian'
   };
   const ALLOWED_EXTS = new Set(['opus', 'ogg', 'mp3', 'm4a', 'wav', 'flac', 'aac']);
@@ -249,6 +250,7 @@
     loadLastTrack();
     loadPrefs();
     loadSleepTimer();
+    timersCtrl.loadChimeSleep();
     syncAudioLoopToRadio();
     setVolume(curVolume, false);
     soundCtrl.setSpatialMode(spatialMode, false, false);
