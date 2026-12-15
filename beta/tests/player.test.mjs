@@ -403,15 +403,15 @@ test('[beta/index.html] Radio sync preserves ms precision, ignores <2s HTTP Date
   modes.reportRadioDrift();
   assert.equal(toasts.at(-1), 'Radio · +45ms');
 
-  // 5. Interactive toast +/- buttons adjust & persist per-device offset (±50ms), apply it to live sync, and center label resets to 0ms
+  // 5. The radio slider adjusts and persists per-device offset, applies it to live sync, and resets to 0ms.
   let lastSeek = null;
-  let lastStepper = null;
+  let lastSlider = null;
   setNowMs(startMs + 10_000); // raw target = 20.000s
   const stepModes = createModesController({
     el: api.el,
     ICONS: { dice: '', radio: '' },
     state: libState,
-    ui: { setTip: noop, showToast: noop, showStepperToast: (opts) => { lastStepper = opts; } },
+    ui: { setTip: noop, showToast: noop, showSliderToast: (opts) => { lastSlider = opts; } },
     library: lib,
     player: {
       getTrackDuration: () => 100,
@@ -422,27 +422,27 @@ test('[beta/index.html] Radio sync preserves ms precision, ignores <2s HTTP Date
     playlist: { updateHideInactiveUI: noop }
   });
   stepModes.reportRadioDrift();
-  assert.ok(lastStepper);
-  lastStepper.onMinus(); // 0 -> -50ms
+  assert.ok(lastSlider);
+  lastSlider.onNudge(-50); // 0 -> -50ms
   assert.equal(libState.radioOffsetMs, -50);
   assert.equal(JSON.parse(window.localStorage.getItem('tape_prefs')).radioOffset, -50);
   assert.ok(Math.abs(lastSeek - 19.95) < 0.005);
-  assert.equal(lastStepper.label, 'Radio · -50ms');
+  assert.equal(lastSlider.getLabel(), 'Radio · -50ms');
 
-  lastStepper.onMinus(); // -50 -> -100ms
+  lastSlider.onNudge(-50); // -50 -> -100ms
   assert.equal(libState.radioOffsetMs, -100);
   assert.ok(Math.abs(lastSeek - 19.90) < 0.005);
-  assert.equal(lastStepper.label, 'Radio · -100ms');
+  assert.equal(lastSlider.getLabel(), 'Radio · -100ms');
 
-  lastStepper.onPlus(); // -100 -> -50ms
+  lastSlider.onNudge(50); // -100 -> -50ms
   assert.equal(libState.radioOffsetMs, -50);
-  assert.equal(lastStepper.label, 'Radio · -50ms');
+  assert.equal(lastSlider.getLabel(), 'Radio · -50ms');
 
-  lastStepper.onReset(); // 0ms
+  lastSlider.onReset(); // 0ms
   assert.equal(libState.radioOffsetMs, 0);
   assert.equal(JSON.parse(window.localStorage.getItem('tape_prefs')).radioOffset, undefined);
   assert.ok(Math.abs(lastSeek - 20.00) < 0.005);
-  assert.equal(lastStepper.label, 'Radio · 0ms');
+  assert.equal(lastSlider.getLabel(), 'Radio · 0ms');
 
   // 6. persistCurrentProgress does not clobber Normal-mode saved position while in Radio mode
   libState.radioOn = false;
@@ -638,28 +638,6 @@ test('[beta/index.html] active-only ZIP rebuilds state for included tracks and c
   assert.equal(snapshot.active_track, 'active');
   assert.equal(snapshot.m, undefined);
   assert.ok(snapshot.ts > 0);
-});
-
-test('[beta/index.html] P2P signaling health check rejects unreachable and unhealthy server responses', async () => {
-  const { window } = loadPlayerModule('beta/index.html');
-  window.AbortController = AbortController;
-  const p2p = window.TapeBeta.p2p.createP2pController({
-    el: {},
-    ui: { showToast: () => {} }
-  });
-  let requestUrl = '';
-  window.fetch = async (url, opts) => {
-    requestUrl = url;
-    assert.equal(opts.cache, 'no-store');
-    return { ok: true, json: async () => ({ healthy: true }) };
-  };
-  assert.equal(await p2p.checkSignalServer(), true);
-  assert.equal(requestUrl, 'https://ntfy.sh/v1/health');
-
-  window.fetch = async () => ({ ok: true, json: async () => ({ healthy: false }) });
-  assert.equal(await p2p.checkSignalServer(), false);
-  window.fetch = async () => { throw new Error('offline'); };
-  assert.equal(await p2p.checkSignalServer(), false);
 });
 
 test('[beta/index.html] opening a folder with _state.b64 replaces stale local state and mask', async () => {

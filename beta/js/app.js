@@ -4,7 +4,7 @@
 
   const ns = /** @type {any} */ (window).TapeBeta;
   const {
-    clamp, storage, stripUrlHash, clampPlaybackPos, formatTime, formatCompactDuration, stripExtension,
+    clamp, storage, clampPlaybackPos, formatTime, formatCompactDuration, stripExtension,
     hashTrackName, encodeBase64Url, decodeBase64Url, registerOfflineServiceWorker
   } = ns.utils;
   const { sanitizeHref, parseTimestampSec, renderMarkdown } = ns.markdown;
@@ -23,7 +23,6 @@
   const { createPlayerController } = ns.player;
   const { createGesturesController } = ns.gestures;
   const { createLibraryController } = ns.library;
-  const { createP2pController, extractP2pRoomFromText } = ns.p2p;
   const { bindEvents } = ns.events;
 
   /**
@@ -89,8 +88,7 @@
     pickBtn: $('pickFolderBtn'), folderLbl: $('folderLabel'), folderIn: /** @type {HTMLInputElement} */ ($('folderInput')),
     pastePrompt: $('pastePrompt'), pastePromptMeta: $('pastePromptMeta'),
     pasteRadioChk: /** @type {HTMLInputElement} */ ($('pasteRadioChk')), pasteApplyBtn: $('pasteApplyBtn'), pasteCancelBtn: $('pasteCancelBtn'),
-    qrPopup: $('qrPopup'), qrCloseBtn: $('qrCloseBtn'), qrCanvas: /** @type {HTMLCanvasElement} */ ($('qrCanvas')), qrLinkPreview: $('qrLinkPreview'), qrCopyBtn: $('qrCopyBtn'), qrActiveOnlyWrap: $('qrActiveOnlyWrap'), qrActiveOnlyChk: /** @type {HTMLInputElement} */ ($('qrActiveOnlyChk')), qrActiveOnlyLabel: $('qrActiveOnlyLabel'), qrActionsRow: $('qrActionsRow'), qrShareZipBtn: $('qrShareZipBtn'), qrShareP2pBtn: $('qrShareP2pBtn'),
-    p2pReceivePanel: $('p2pReceivePanel'), p2pReceiveStatus: $('p2pReceiveStatus'), p2pSaveBtn: $('p2pSaveBtn'), p2pPickFolderBtn: $('p2pPickFolderBtn'),
+    qrPopup: $('qrPopup'), qrCloseBtn: $('qrCloseBtn'), qrCanvas: /** @type {HTMLCanvasElement} */ ($('qrCanvas')), qrLinkPreview: $('qrLinkPreview'), qrCopyBtn: $('qrCopyBtn'), qrActiveOnlyWrap: $('qrActiveOnlyWrap'), qrActiveOnlyChk: /** @type {HTMLInputElement} */ ($('qrActiveOnlyChk')), qrActiveOnlyLabel: $('qrActiveOnlyLabel'), qrActionsRow: $('qrActionsRow'), qrShareZipBtn: $('qrShareZipBtn'),
     obsPopup: $('obsPopup'), obsCloseBtn: $('obsCloseBtn'), obsForm: $('obsForm'),
     obsNoteInput: /** @type {HTMLInputElement} */ ($('obsNoteInput')), obsHeadingInput: /** @type {HTMLInputElement} */ ($('obsHeadingInput')), obsCancelBtn: $('obsCancelBtn'),
     toast: $('toastEl'), tooltip: $('uiTooltip'), swUpdateBtn: $('swUpdateBtn')
@@ -220,7 +218,6 @@
   const playerCtrl = ctx.player = createPlayerController(ctx);
   ctx.gestures = createGesturesController(ctx);
   const libraryCtrl = ctx.library = createLibraryController(ctx);
-  const p2pCtrl = ctx.p2p = createP2pController(ctx);
 
   const {
     buildObsidianOpenUrl, loadObsidianConfig, saveObsidianConfig,
@@ -299,11 +296,6 @@
       const fh = e instanceof CustomEvent && typeof e.detail?.fullHour === 'boolean' ? e.detail.fullHour : null;
       triggerHalfHourChime(true, fh);
     });
-    const p2pRoom = extractP2pRoomFromText(location.hash);
-    if (p2pRoom) {
-      stripUrlHash();
-      p2pCtrl.startReceive(p2pRoom);
-    }
     window.addEventListener('online', syncServerClockOffset);
     registerOfflineServiceWorker({
       onUpdateReady: (applyUpdate) => {
