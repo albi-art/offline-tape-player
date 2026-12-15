@@ -212,8 +212,8 @@
           s.trackIndexById[id] = idx;
           return { id, name: f.name, file: f, duration: 0 };
         });
-        const maskToApply = s.initSnapshot?.m || (!urlSnap ? prevLocalMask : '');
-        if (maskToApply) {
+        const maskToApply = s.initSnapshot?.m || (!foundHashOrState ? prevLocalMask : '');
+        if (foundHashOrState || maskToApply) {
           applyInactiveMask(maskToApply);
           if (s.initSnapshot && !s.initSnapshot.m) syncMaskToTapeInit();
         }
