@@ -18,7 +18,7 @@
   function bindEvents(ctx) {
     const { el, ICONS, MODES, state: s, ui } = ctx;
     const { MODE_NORMAL, MODE_RANDOM_PLUS, MODE_RADIO } = MODES;
-    const { showToast, bindTooltips, renderQrPopup, closeQrPopup, getCurrentQrLink } = ui;
+    const { showToast, setTip, bindTooltips, renderQrPopup, closeQrPopup, getCurrentQrLink } = ui;
     /** @type {{ blob: Blob, file: File | null, name: string, title: string } | null} */
     let preparedZip = null;
 
@@ -210,6 +210,7 @@
         el.qrShareP2pBtn.disabled = false;
         el.qrShareP2pBtn.classList.remove('active');
         el.qrShareP2pBtn.textContent = 'Send P2P';
+        setTip(el.qrShareP2pBtn, 'Prepare a ZIP before sending over P2P');
       }
       if (el.p2pSaveBtn) el.p2pSaveBtn.hidden = true;
       if (el.p2pPickFolderBtn) el.p2pPickFolderBtn.hidden = true;
@@ -237,6 +238,7 @@
         el.qrShareP2pBtn.disabled = true;
         el.qrShareP2pBtn.classList.remove('active');
         el.qrShareP2pBtn.textContent = 'Send P2P';
+        setTip(el.qrShareP2pBtn, 'Prepare a ZIP before sending over P2P');
       }
       renderQrPopup(buildSessionLink());
     };
@@ -653,6 +655,7 @@
         el.qrShareP2pBtn.disabled = true;
         el.qrShareP2pBtn.classList.remove('active');
         el.qrShareP2pBtn.textContent = 'Send P2P';
+        setTip(el.qrShareP2pBtn, 'Prepare a ZIP before sending over P2P');
       }
       updateQrZipLabel();
     });
@@ -675,7 +678,17 @@
         if (!prepared) return;
         preparedZip = prepared;
         el.qrShareZipBtn.textContent = 'Download ZIP';
-        el.qrShareP2pBtn.disabled = false;
+        setTip(el.qrShareP2pBtn, 'Checking connection to signaling server...');
+        const signalAvailable = await ctx.p2p.checkSignalServer();
+        if (preparedZip !== prepared) return;
+        if (signalAvailable) {
+          el.qrShareP2pBtn.disabled = false;
+          setTip(el.qrShareP2pBtn, 'Send the prepared ZIP over P2P');
+        } else {
+          el.qrShareP2pBtn.disabled = true;
+          setTip(el.qrShareP2pBtn, 'No connection to signaling server');
+          showToast('No connection to signaling server');
+        }
       } catch {
         showToast('Failed to prepare .zip');
       } finally {
@@ -704,6 +717,7 @@
             el.qrShareP2pBtn.classList.remove('active');
             el.qrShareP2pBtn.textContent = 'Send P2P';
             el.qrShareP2pBtn.disabled = false;
+            setTip(el.qrShareP2pBtn, 'Send the prepared ZIP over P2P');
           }
           if (el.qrShareZipBtn) el.qrShareZipBtn.style.display = '';
         }

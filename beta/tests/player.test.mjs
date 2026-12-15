@@ -278,6 +278,7 @@ test('[beta/index.html] session QR copy button closes dialog and second Cmd/Ctrl
     state: { curVolume: 1, shuffleOn: false, loopOn: false, bgNoiseOn: false, bgNoiseVol: 0.5, tracks: [], curIdx: -1, mode: 0 },
     ui: {
       showToast: noop,
+      setTip: noop,
       bindTooltips: noop,
       renderQrPopup: (link) => { qrLink = link; qrPopup.classList.add('open'); },
       closeQrPopup: () => { qrPopup.classList.remove('open'); },
@@ -637,4 +638,26 @@ test('[beta/index.html] active-only ZIP rebuilds state for included tracks and c
   assert.equal(snapshot.active_track, 'active');
   assert.equal(snapshot.m, undefined);
   assert.ok(snapshot.ts > 0);
+});
+
+test('[beta/index.html] P2P signaling health check rejects unreachable and unhealthy server responses', async () => {
+  const { window } = loadPlayerModule('beta/index.html');
+  window.AbortController = AbortController;
+  const p2p = window.TapeBeta.p2p.createP2pController({
+    el: {},
+    ui: { showToast: () => {} }
+  });
+  let requestUrl = '';
+  window.fetch = async (url, opts) => {
+    requestUrl = url;
+    assert.equal(opts.cache, 'no-store');
+    return { ok: true, json: async () => ({ healthy: true }) };
+  };
+  assert.equal(await p2p.checkSignalServer(), true);
+  assert.equal(requestUrl, 'https://ntfy.sh/v1/health');
+
+  window.fetch = async () => ({ ok: true, json: async () => ({ healthy: false }) });
+  assert.equal(await p2p.checkSignalServer(), false);
+  window.fetch = async () => { throw new Error('offline'); };
+  assert.equal(await p2p.checkSignalServer(), false);
 });

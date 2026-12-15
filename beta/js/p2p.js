@@ -61,6 +61,26 @@
     if (!res.ok) throw new Error(`Signal HTTP ${res.status}`);
   }
 
+  async function checkSignalServer() {
+    /** @type {number | undefined} */
+    let timeoutId;
+    try {
+      const controller = new AbortController();
+      timeoutId = window.setTimeout(() => controller.abort(), 5000);
+      const res = await fetch(`${SIGNAL_BASE}v1/health`, {
+        cache: 'no-store',
+        signal: controller.signal
+      });
+      if (!res.ok) return false;
+      const health = await res.json();
+      return health?.healthy === true;
+    } catch {
+      return false;
+    } finally {
+      if (timeoutId !== undefined) window.clearTimeout(timeoutId);
+    }
+  }
+
   /**
    * @param {string} topic
    * @param {(msg: any) => void} onMsg
@@ -475,6 +495,7 @@
       startSend,
       startReceive,
       chooseReceiveTarget,
+      checkSignalServer,
       cancelActive,
       extractP2pRoomFromText
     };
