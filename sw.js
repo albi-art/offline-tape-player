@@ -1,5 +1,5 @@
 const STABLE_VER = 1;
-const BETA_VER = 54;
+const BETA_VER = 55;
 const CACHE_NAME = `offline-tape-player-s${STABLE_VER}-b${BETA_VER}`;
 const APP_SHELL = [
   './',
@@ -27,7 +27,6 @@ const APP_SHELL = [
   './beta/js/player.js',
   './beta/js/gestures.js',
   './beta/js/library.js',
-  './beta/js/p2p.js',
   './beta/js/hotkeys.js',
   './beta/js/events.js',
   './beta/js/app.js',
