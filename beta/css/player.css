@@ -144,10 +144,27 @@
 .speed-opt:hover, .speed-opt.hover-opt { background-color: #2e2623; color: var(--text); }
 .speed-opt.active { background-color: var(--accent); color: #f3ece6; font-weight: 600; }
 
-.volume-rail { display: flex; align-items: stretch; flex-shrink: 0; touch-action: none; padding: 0 6px; margin: 0 -6px; cursor: pointer; opacity: 0.2; transition: opacity 0.18s ease; }
+.volume-rail { position: relative; display: flex; align-items: stretch; flex-shrink: 0; touch-action: none; padding: 0 6px; margin: 0 -6px; cursor: pointer; opacity: 0.2; transition: opacity 0.18s ease; }
 .volume-rail:hover, .volume-rail:focus-within, .volume-rail:has(.volume-strip.dragging) { opacity: 0.95; }
+.balance-pop {
+  position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%) scale(0.96);
+  width: 124px; height: 14px; padding: 0 5px; border-radius: 999px;
+  background-color: rgba(21, 17, 16, 0.78); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+  display: flex; align-items: center; justify-content: space-between; overflow: hidden; z-index: 95;
+  opacity: 0; pointer-events: none; transition: opacity 0.14s ease, transform 0.14s ease;
+}
+.balance-pop.open { opacity: 0.78; transform: translate(-50%, -50%) scale(1); }
+.balance-end { position: relative; z-index: 2; font-family: var(--mono); font-size: 8px; line-height: 1; color: #c2b8af; opacity: 0.6; user-select: none; }
+.balance-center { position: absolute; left: 50%; top: 2px; bottom: 2px; width: 1px; background-color: #4a3c35; transform: translateX(-50%); z-index: 1; }
+.balance-fill {
+  position: absolute; top: 0; bottom: 0; left: 50%; width: 0;
+  background-color: #7c5c48; border-radius: 999px;
+}
 .volume-strip { position: relative; width: 10px; min-height: 148px; background-color: #151110; border-radius: 999px; overflow: hidden; cursor: pointer; }
 .volume-strip:hover, .volume-strip.dragging { background-color: #1d1715; }
 .volume-fill { position: absolute; inset: auto 0 0 0; height: 100%; background-color: #554033; border-radius: 999px; transition: height 0.1s ease, background-color 0.16s ease; }
+.volume-strip.spatial-on .volume-fill { background-color: #7c5c48; }
+.volume-strip.spatial-hrtf .volume-fill { background-color: var(--accent-hi); }
 .volume-strip:hover .volume-fill, .volume-strip.dragging .volume-fill { background-color: #6b5040; }
 .volume-strip.dragging .volume-fill { transition: none; }

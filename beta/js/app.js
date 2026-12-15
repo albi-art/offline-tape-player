@@ -74,7 +74,7 @@
     aboutBtn: $('aboutToggleBtn'), aboutSheet: $('aboutSheet'), aboutBody: $('aboutBody'),
     plSheet: $('playlistSheet'), plExpandBtn: $('playlistExpandBtn'), hideInactiveBtn: $('hideInactiveBtn'), resetSessionBtn: $('resetSessionBtn'), sheetBtn: $('sheetToggleBtn'), sheetSleepFill: $('sheetSleepFill'), chevron: $('sheetToggleChevron'),
     modeBtn: $('modeBtn'),
-    volRail: $('volumeRail'), volStrip: $('volumeStrip'), volFill: $('volumeFill'),
+    volRail: $('volumeRail'), volStrip: $('volumeStrip'), volFill: $('volumeFill'), balancePop: $('balancePop'), balanceThumb: $('balanceThumb'),
     shuffleBtn: $('shuffleBtn'),
     audio: /** @type {HTMLAudioElement} */ ($('audio')), seekWrap: $('seekWrap'), seekFill: $('seekFill'), seekHoverMark: $('seekHoverMark'), seekHoverTime: $('seekHoverTime'), seekBar: /** @type {HTMLInputElement} */ ($('seekBar')),
     cassetteWindow: $('cassetteWindow'), reelL: $('reelL'), reelR: $('reelR'), reelPackL: $('reelPackL'), reelPackR: $('reelPackR'),
@@ -116,6 +116,8 @@
   let chimeOn = false;
   let bgNoiseOn = false;
   let bgNoiseVol = 0.35;
+  let spatialMode = 0;
+  let audioBalance = 0;
   let betaOn = true;
   let minimalView = false;
   let appClean = false;
@@ -165,6 +167,8 @@
     get chimeOn() { return chimeOn; }, set chimeOn(v) { chimeOn = v; },
     get bgNoiseOn() { return bgNoiseOn; }, set bgNoiseOn(v) { bgNoiseOn = v; },
     get bgNoiseVol() { return bgNoiseVol; }, set bgNoiseVol(v) { bgNoiseVol = v; },
+    get spatialMode() { return spatialMode; }, set spatialMode(v) { spatialMode = v; },
+    get audioBalance() { return audioBalance; }, set audioBalance(v) { audioBalance = v; },
     get betaOn() { return betaOn; }, set betaOn(v) { betaOn = v; },
     get minimalView() { return minimalView; }, set minimalView(v) { minimalView = v; },
     get appClean() { return appClean; }, set appClean(v) { appClean = v; },
@@ -247,6 +251,8 @@
     loadSleepTimer();
     syncAudioLoopToRadio();
     setVolume(curVolume, false);
+    soundCtrl.setSpatialMode(spatialMode, false, false);
+    soundCtrl.setAudioBalance(audioBalance, false);
     updateModeAndShuffleUI();
     updatePlayUI();
     setSheets(false, false);

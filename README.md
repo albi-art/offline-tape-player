@@ -32,7 +32,7 @@ Zero-build offline PWA audio player for long mixes, podcasts, and local folders.
 | **Bottom Bar** | Toggle **Cassette ↔ Minimal view** *(Beta; closes open sheet first)* / Toggle playlist *(Stable)* | Hold center: toggle chime *(half-hour clock + 3/5-note fade chime + `Away` toast after 15m+)* · Hold edge: Stopwatch · Drag: Sleep Timer `15m / 30m / End` *(Beta)* |
 | **Shuffle** | Toggle shuffle | — |
 | **Mode** | Toggle **Radio** | Toggle **Random+** |
-| **Volume Rail** | Drag / scroll (`±5%`) / arrows | — |
+| **Volume Rail** | Drag / scroll (`±5%`) / arrows | Hold: cycle **Spatial Audio** (`Off → Speakers → Headphones`) *(Beta; when Spatial is Off, hold + drag left/right: L/R **Balance**)* |
 
 **Playlist:** swipe up on player/arc for full height, hold arc for compact · header bar: click to expand, hold to hide, swipe up/down · active track count toggles all *(current track stays active)* · eye hides inactive *(shown only when needed)* · broom clears session *(2-step; hold `800ms`: hard reset — clears `localStorage`, SW & cache, reloads)* · click active row to seek.
 
@@ -52,6 +52,7 @@ Zero-build offline PWA audio player for long mixes, podcasts, and local folders.
 | `R` / `Shift+R` | Toggle **Radio** / **Random+** *(Beta)* |
 | `S` / `L` | Toggle **Shuffle** / **Loop** *(Beta)* |
 | `N` | Toggle ambient white noise *(Beta)* |
+| `A` | Cycle **Spatial Audio** (`Off → Speakers → Headphones`) *(Beta)* |
 | `C` / `Shift+C` | Toggle analog clock / current-week arc *(Beta)* |
 | `Shift+M` | Start / End **Meditation** *(Beta)* |
 | `Shift+T` / `Shift+W` | Toggle chime / **Stopwatch** *(Beta)* |

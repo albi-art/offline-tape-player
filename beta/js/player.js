@@ -401,7 +401,7 @@
       const pct = Math.round(s.curVolume * 100);
       el.volFill.style.height = pct + '%';
       el.volStrip.setAttribute('aria-valuenow', String(pct));
-      setTip(el.volStrip, `Volume: ${pct}%`);
+      ctx.sound.updateSpatialUI?.();
       if (persist) ctx.library.savePrefs();
     }
 

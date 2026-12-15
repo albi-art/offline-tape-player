@@ -17,6 +17,19 @@
     function bindVolumeControl() {
       const volTarget = el.volRail || el.volStrip;
       let drag = false;
+      let moved = false;
+      let balOpen = false;
+      let balDragged = false;
+      let spatialCycled = false;
+      let startX = 0;
+      let startY = 0;
+      let startBal = 0;
+      /** @type {number | undefined} */
+      let holdTimer;
+      const clearHold = () => {
+        clearTimeout(holdTimer);
+        holdTimer = undefined;
+      };
       /** @param {PointerEvent} e */
       const setFromY = (e) => {
         const r = el.volStrip.getBoundingClientRect();
@@ -24,10 +37,23 @@
       };
       /** @param {PointerEvent} e */
       const endDrag = (e) => {
+        clearHold();
         if (!drag) return;
         drag = false;
         el.volStrip.classList.remove('dragging');
         try { if (e) volTarget.releasePointerCapture(e.pointerId); } catch {}
+        if (balOpen) {
+          balOpen = false;
+          el.balancePop?.classList.remove('open');
+          if (balDragged) {
+            ctx.sound.setAudioBalance(s.audioBalance || 0, true);
+          } else {
+            ctx.sound.cycleSpatialMode();
+          }
+          return;
+        }
+        if (spatialCycled) { spatialCycled = false; return; }
+        if (!moved && e) setFromY(e);
         ctx.player.setVolume(s.curVolume, true);
       };
 
@@ -35,12 +61,55 @@
         if (e.button) return;
         e.preventDefault();
         drag = true;
+        moved = false;
+        balOpen = false;
+        balDragged = false;
+        spatialCycled = false;
+        startX = e.clientX;
+        startY = e.clientY;
+        startBal = Number(s.audioBalance) || 0;
         el.volStrip.classList.add('dragging');
         try { volTarget.setPointerCapture(e.pointerId); } catch {}
-        setFromY(e);
+        clearHold();
+        holdTimer = window.setTimeout(() => {
+          holdTimer = undefined;
+          if (!drag || moved) return;
+          if ((s.spatialMode || 0) === 0) {
+            balOpen = true;
+            ctx.sound.updateSpatialUI();
+            if (el.balancePop) {
+              const halfW = (el.balancePop.offsetWidth || 128) / 2;
+              const px = clamp(startX, halfW + 10, Math.max(halfW + 10, window.innerWidth - halfW - 10));
+              const py = clamp(startY, 24, Math.max(24, window.innerHeight - 24));
+              el.balancePop.style.left = `${Math.round(px)}px`;
+              el.balancePop.style.top = `${Math.round(py)}px`;
+            }
+            el.balancePop?.classList.add('open');
+          } else {
+            spatialCycled = true;
+            ctx.sound.cycleSpatialMode();
+          }
+        }, 380);
       };
-      volTarget.onpointermove = (/** @type {PointerEvent} */ e) => { if (drag) setFromY(e); };
+      volTarget.onpointermove = (/** @type {PointerEvent} */ e) => {
+        if (!drag || spatialCycled) return;
+        if (balOpen) {
+          const dx = e.clientX - startX;
+          if (!balDragged && Math.abs(dx) >= 8) balDragged = true;
+          if (balDragged) {
+            ctx.sound.setAudioBalance(startBal + dx / 64, false);
+            showToast(ctx.sound.formatBalanceLabel(s.audioBalance), 900);
+          }
+          return;
+        }
+        if (!moved && Math.abs(e.clientY - startY) >= 5) {
+          moved = true;
+          clearHold();
+        }
+        if (moved) setFromY(e);
+      };
       volTarget.onpointerup = volTarget.onpointercancel = endDrag;
+      volTarget.addEventListener('contextmenu', (/** @type {Event} */ e) => e.preventDefault());
       bindWheelSteps(volTarget, (/** @type {number} */ steps) => ctx.player.setVolume(s.curVolume - steps * 0.05, true));
       el.volStrip.onkeydown = (/** @type {KeyboardEvent} */ e) => {
         const delta = /** @type {Record<string, number>} */ ({ ArrowUp: 0.05, ArrowRight: 0.05, ArrowDown: -0.05, ArrowLeft: -0.05 })[e.key];

@@ -499,6 +499,8 @@
         chime: !!s.chimeOn,
         noise: !!s.bgNoiseOn,
         noiseVol: s.bgNoiseVol,
+        spatial: s.spatialMode || 0,
+        ...(s.audioBalance ? { balance: s.audioBalance } : {}),
         beta: !!s.betaOn,
         minimal: !!s.minimalView,
         appClean: !!s.appClean,
@@ -522,6 +524,8 @@
       s.chimeOn = Boolean(p.chime);
       s.bgNoiseOn = Boolean(p.noise);
       if (Number.isFinite(Number(p.noiseVol))) s.bgNoiseVol = clamp(Number(p.noiseVol), 0.05, 1);
+      s.spatialMode = [0, 1, 2].includes(Number(p.spatial)) ? Number(p.spatial) : 0;
+      s.audioBalance = Number.isFinite(Number(p.balance)) ? Math.round(clamp(Number(p.balance), -1, 1) * 100) / 100 : 0;
       s.minimalView = Boolean(p.minimal);
       s.appClean = Boolean(p.appClean);
       s.minimalPinned = Boolean(p.minimalPinned);

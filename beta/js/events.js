@@ -423,6 +423,7 @@
         s.radioPausedAtMs = 0;
         ctx.modes.syncRadioLivePos();
       }
+      ctx.sound.resumeSpatialIfActive();
       ctx.modes.scheduleRadioDriftReport();
       ctx.player.updatePlayUI();
       ctx.library.persistCurrentProgress();
@@ -759,6 +760,7 @@
         setLoop: (v) => ctx.modes.setLoop(v),
         toggleFullPlaylist,
         setBgNoise: (v) => ctx.sound.setBgNoise(v),
+        cycleSpatialMode: () => ctx.sound.cycleSpatialMode(),
         togglePlay: () => ctx.player.togglePlay(),
         applySeekSec: (sec, p) => ctx.player.applySeekSec(sec, p),
         stepTrack: (dir, p) => ctx.player.stepTrack(dir, p)
