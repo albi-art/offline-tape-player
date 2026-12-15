@@ -585,3 +585,24 @@ test('[beta/index.html] buildStoreZip builds a valid PKZIP STORE archive with UT
   assert.equal(dv.getUint32(bytes.length - 22, true), 0x06054b50);
   assert.equal(dv.getUint16(bytes.length - 12, true), 1);
 });
+
+test('[beta/index.html] prepared ZIP sharing tries navigator.share even when canShare rejects the file', async () => {
+  const { window } = loadPlayerModule('beta/index.html');
+  const calls = [];
+  window.navigator.canShare = () => false;
+  window.navigator.share = async (payload) => { calls.push(payload); };
+  const library = window.TapeBeta.library.createLibraryController({
+    el: {},
+    KEYS: {},
+    ALLOWED_EXTS: new Set(),
+    MODES: {},
+    state: {},
+    ui: { setTip: () => {}, showToast: () => {} }
+  });
+  const prepared = { blob: new Blob(), file: { name: 'mix.zip' }, name: 'mix.zip', title: 'mix' };
+
+  assert.equal(await library.sharePreparedZip(prepared), true);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].files[0], prepared.file);
+  assert.equal(calls[0].title, 'mix');
+});

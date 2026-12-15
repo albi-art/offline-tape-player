@@ -739,17 +739,16 @@
      * @param {{ blob: Blob, file: File | null, name: string, title: string }} prepared
      */
     async function sharePreparedZip(prepared) {
-      let canShare = false;
-      try {
-        canShare = Boolean(prepared.file && typeof navigator.share === 'function' &&
-          typeof navigator.canShare === 'function' && navigator.canShare({ files: [prepared.file] }));
-      } catch {}
-      if (canShare && prepared.file) {
+      if (prepared.file && typeof navigator.share === 'function') {
         try {
           await navigator.share({ files: [prepared.file], title: prepared.title });
           return true;
         } catch (err) {
-          if (err && /** @type {any} */ (err).name !== 'AbortError') showToast('Sharing failed; downloading .zip instead');
+          if (err && /** @type {any} */ (err).name === 'AbortError') {
+            showToast('Sharing canceled');
+            return false;
+          }
+          showToast('Sharing failed; downloading .zip instead');
         }
       }
       return downloadPreparedZip(prepared);

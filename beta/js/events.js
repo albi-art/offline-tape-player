@@ -196,10 +196,7 @@
       return mb >= 1024 ? `${(mb / 1024).toFixed(1)} GB` : `${Math.max(1, Math.round(mb))} MB`;
     };
     const isQrActiveOnly = () => (el.qrActiveOnlyWrap?.style.display !== 'none' ? Boolean(el.qrActiveOnlyChk?.checked) : false);
-    const canShareZipFile = (file) => {
-      try { return Boolean(file && navigator.share && navigator.canShare?.({ files: [file] })); }
-      catch { return false; }
-    };
+    const supportsFileShare = (file) => Boolean(file && typeof navigator.share === 'function');
     const updateQrZipLabel = () => {
       if (!el.qrShareZipBtn) return;
       const sz = formatCompactBytes(ctx.library.getShareableTotalBytes?.(isQrActiveOnly()) || 0);
@@ -675,8 +672,7 @@
         el.qrShareZipBtn.textContent = 'ZIP ready';
         el.qrZipActionBtn.hidden = false;
         const mobile = Boolean(navigator.userAgentData?.mobile || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent));
-        const canShareFile = canShareZipFile(prepared.file);
-        el.qrZipActionBtn.textContent = mobile && canShareFile ? 'Share ZIP' : 'Download ZIP';
+        el.qrZipActionBtn.textContent = mobile && supportsFileShare(prepared.file) ? 'Share ZIP' : 'Download ZIP';
         el.qrShareP2pBtn.disabled = false;
       } catch {
         showToast('Failed to prepare .zip');
@@ -688,8 +684,7 @@
     el.qrZipActionBtn?.addEventListener('click', async () => {
       if (!preparedZip) return;
       const mobile = Boolean(navigator.userAgentData?.mobile || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent));
-      const canShareFile = canShareZipFile(preparedZip.file);
-      const ok = mobile && canShareFile
+      const ok = mobile && supportsFileShare(preparedZip.file)
         ? await ctx.library.sharePreparedZip(preparedZip)
         : ctx.library.downloadPreparedZip(preparedZip);
       if (ok) closeQrAndP2p();
