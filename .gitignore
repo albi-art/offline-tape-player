@@ -1,0 +1,36 @@
+# Build outputs
+dist/
+
+# macOS / OS metadata
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+Thumbs.db
+Desktop.ini
+
+# Python cache
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+
+# Node / test artifacts (if run locally)
+node_modules/
+npm-debug.log*
+.npm
+
+# Editors / IDEs
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Local environment & temporary files
+.env
+.env.*
+*.log
+*.tmp
+*.bak
