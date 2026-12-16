@@ -582,6 +582,7 @@
     };
     const notifyReturnIfAway = () => {
       if (document.hidden) return;
+      s.sleepWaitReturn = s.sleepPreset !== '0';
       ctx.clock.onReturnFocus();
       if (!awaySinceMs) return;
       const sec = Math.round((Date.now() - awaySinceMs) / 1000);

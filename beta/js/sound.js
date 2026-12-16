@@ -404,7 +404,8 @@
      * @param {boolean | null} [forceFullHour]
      */
     function triggerHalfHourChime(force = false, forceFullHour = null) {
-      if (!force && !s.chimeOn || localStorage.getItem("tape_sleep_ts") != null) return;
+      let suppressChime = s.sleepWaitReturn;
+      if (!force && !s.chimeOn || suppressChime) return;
       if (!el.launcher.classList.contains('hidden')) return;
       const now = new Date();
       const isFullHour = forceFullHour !== null ? forceFullHour : now.getMinutes() === 0;

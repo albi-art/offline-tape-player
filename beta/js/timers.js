@@ -113,6 +113,7 @@
       ctx.modes.syncAudioLoopToRadio();
       updateSleepBarUI();
       if (!silent && wasActive) showToast('Sleep timer: OFF');
+      s.sleepWaitReturn = false;
     }
 
     function finishSleepTimer({ immediate = false } = {}) {
@@ -172,6 +173,7 @@
       sleepTickTimer = window.setInterval(updateSleepBarUI, 1000);
       updateSleepBarUI();
       showToast(`Sleep timer: ${m}m`);
+      s.sleepWaitReturn = true;
     }
 
     // =========================================================================

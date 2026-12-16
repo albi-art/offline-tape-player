@@ -138,6 +138,7 @@
   let sleepTotalMs = 0;
   let sleepPreset = '0';
   let sleepEndOfTrack = false;
+  let sleepWaitReturn = false;
 
   // =========================================================================
   // Startup
@@ -193,7 +194,8 @@
     get sleepEndMs() { return sleepEndMs; }, set sleepEndMs(v) { sleepEndMs = v; },
     get sleepTotalMs() { return sleepTotalMs; }, set sleepTotalMs(v) { sleepTotalMs = v; },
     get sleepPreset() { return sleepPreset; }, set sleepPreset(v) { sleepPreset = v; },
-    get sleepEndOfTrack() { return sleepEndOfTrack; }, set sleepEndOfTrack(v) { sleepEndOfTrack = v; }
+    get sleepEndOfTrack() { return sleepEndOfTrack; }, set sleepEndOfTrack(v) { sleepEndOfTrack = v; },
+    get sleepWaitReturn() { return sleepWaitReturn; }, set sleepWaitReturn(v) { sleepWaitReturn = v; }
   };
 
   /** @type {any} */
