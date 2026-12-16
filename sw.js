@@ -1,5 +1,5 @@
 const STABLE_VER = 1;
-const BETA_VER = 54;
+const BETA_VER = 55;
 const CACHE_NAME = `offline-tape-player-s${STABLE_VER}-b${BETA_VER}`;
 const APP_SHELL = [
   './',
@@ -79,7 +79,7 @@ self.addEventListener('fetch', (event) => {
         if (cached) return cached;
         return fetch(req, { cache: 'no-cache' })
           .then((res) => {
-            if (res && res.ok) cache.put(req, res.clone()).catch(() => {});
+            if (res && res.ok) cache.put(req, res.clone()).catch(() => { });
             return res;
           })
           .catch(() => cache.match('./index.html'));
