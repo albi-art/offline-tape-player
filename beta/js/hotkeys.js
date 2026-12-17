@@ -30,12 +30,8 @@
         }
         if (e.code === 'KeyX') { e.preventDefault(); actions.triggerSessionReset(true); return; }
         if (e.code === 'KeyV') {
-          if (navigator.clipboard?.readText) {
-            e.preventDefault();
-            navigator.clipboard.readText()
-              .then((txt) => (txt && txt.trim() ? actions.openPastePrompt(txt) : actions.showToast('Clipboard empty')))
-              .catch(() => actions.showToast('Paste hash with Ctrl/Cmd+V'));
-          }
+          // Let the native `paste` event run (it sees files & images); fall back to async Clipboard API if it doesn't fire.
+          actions.schedulePasteFallback();
           return;
         }
       }

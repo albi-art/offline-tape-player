@@ -76,7 +76,7 @@
         if (w * h > BG_MAX_SRC_PIXELS) { URL.revokeObjectURL(srcUrl); return { error: `${file.name} is too large (${w}×${h}) — skipped` }; }
         const longSide = Math.max(w, h);
         if (longSide <= BG_MAX_SIDE) return { url: srcUrl };
-        if (/\.gif$/i.test(file.name)) {
+        if (file.type === 'image/gif' || /\.gif$/i.test(file.name)) {
           URL.revokeObjectURL(srcUrl);
           return { error: `${file.name} is larger than ${BG_MAX_SIDE}px — skipped` };
         }
@@ -97,6 +97,21 @@
         URL.revokeObjectURL(srcUrl);
         return { error: `${file.name} could not be loaded` };
       }
+    }
+
+    // Pasted image overrides folder _bg.* until page reload.
+    let pastedBgActive = false;
+
+    /**
+     * @param {File} file
+     * @returns {boolean} true if the paste was handled as a background
+     */
+    function setPastedBackground(file) {
+      // Feature flag: localStorage.setItem('tape_ff_custom_bg', '1')
+      if (storage.get(KEYS.ffCustomBg) !== '1') return false;
+      pastedBgActive = true;
+      setFolderBackground(file);
+      return true;
     }
 
     /** @param {File | null} file */
@@ -247,7 +262,7 @@
         activeDirHandle = opts.dirHandle || null;
         s.aboutMdText = aboutFile ? await aboutFile.text().catch(() => null) : null;
         // Feature flag: localStorage.setItem('tape_ff_folder_bg', '1')
-        setFolderBackground(storage.get(KEYS.ffFolderBg) === '1' ? bgFile : null);
+        if (!pastedBgActive) setFolderBackground(storage.get(KEYS.ffFolderBg) === '1' ? bgFile : null);
 
         el.audio.pause();
         s.curIdx = -1;
@@ -862,6 +877,7 @@
       openFolder,
       closePastePrompt,
       openPastePrompt,
+      setPastedBackground,
       applyPendingPastePrompt,
       syncMaskToTapeInit,
       buildRawStateBase64,

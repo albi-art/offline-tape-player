@@ -75,7 +75,7 @@ Zero-build offline PWA audio player for long mixes, podcasts, and local folders.
 1:02:56 Danielle Durack - Moon Song
 ```
 
-- **`_bg.{jpg,jpeg,png,webp,gif,bmp}`** — Background image from the folder root *(Beta, behind a feature flag: `localStorage.setItem('tape_ff_folder_bg', '1')`, applied on next folder open)*. Adds a translucent dark backdrop behind the clock. Limits: ≤ 10 MB and ≤ 40 MP; static images over 2560 px on the long side are downscaled, oversized GIFs are skipped. The image is detached while the tab is hidden, so animated GIF/WebP doesn't drain the battery.
+- **`_bg.{jpg,jpeg,png,webp,gif,bmp}`** — Background image from the folder root *(Beta, behind a feature flag: `localStorage.setItem('tape_ff_folder_bg', '1')`, applied on next folder open)*. Adds a translucent dark backdrop behind the clock. Limits: ≤ 10 MB and ≤ 40 MP; static images over 2560 px on the long side are downscaled, oversized GIFs are skipped. The image is detached while the tab is hidden, so animated GIF/WebP doesn't drain the battery. Pasting (`Ctrl/⌘+V`) or drag-and-dropping an image or image file sets it as background until page reload, overriding folder `_bg.*` *(separate flag: `localStorage.setItem('tape_ff_clipboard_bg', '1')`)*.
 
 ## Pack Tool (`tools/pack.sh`)
 

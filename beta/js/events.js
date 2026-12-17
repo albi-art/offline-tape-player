@@ -572,7 +572,11 @@
       e.preventDefault();
       dragDepth = 0;
       document.body.classList.remove('drop-active');
-      if (hasDraggedFiles(e)) ctx.library.handleFileDrop(e.dataTransfer);
+      if (!hasDraggedFiles(e)) return;
+      // Single dropped image → background (same flag as clipboard paste)
+      const dropped = Array.from(e.dataTransfer?.files || []);
+      if (dropped.length === 1 && dropped[0].type.startsWith('image/') && ctx.library.setPastedBackground(dropped[0])) return;
+      ctx.library.handleFileDrop(e.dataTransfer);
     });
 
     // Away-duration reminder toast on return (active only when chime mode is ON, >= 15m)
@@ -614,8 +618,61 @@
     });
     el.pasteApplyBtn.onclick = () => ctx.library.applyPendingPastePrompt();
     el.pasteCancelBtn.onclick = () => ctx.library.closePastePrompt();
+    /** @type {number | undefined} */
+    let pasteFallbackTimer;
+
+    function schedulePasteFallback() {
+      clearTimeout(pasteFallbackTimer);
+      pasteFallbackTimer = window.setTimeout(runPasteFallback, 200);
+    }
+
+    async function runPasteFallback() {
+      pasteFallbackTimer = undefined;
+      const clip = /** @type {any} */ (navigator.clipboard);
+      try {
+        if (clip?.read) {
+          const items = await clip.read();
+          for (const item of items) {
+            const type = item.types.find((/** @type {string} */ t) => t.startsWith('image/'));
+            if (!type) continue;
+            const blob = await item.getType(type);
+            const file = new File([blob], `clipboard.${type.slice(6)}`, { type });
+            if (ctx.library.setPastedBackground(file)) return;
+          }
+          for (const item of items) {
+            if (!item.types.includes('text/plain')) continue;
+            const txt = await (await item.getType('text/plain')).text();
+            if (txt.trim()) { ctx.library.openPastePrompt(txt); return; }
+          }
+          showToast('Clipboard empty');
+          return;
+        }
+        if (clip?.readText) {
+          const txt = await clip.readText();
+          if (txt && txt.trim()) ctx.library.openPastePrompt(txt);
+          else showToast('Clipboard empty');
+        }
+      } catch {
+        showToast('Clipboard access denied');
+      }
+    }
+
     window.addEventListener('paste', (e) => {
+      clearTimeout(pasteFallbackTimer);
+      pasteFallbackTimer = undefined;
       if (isEditableEl(document.activeElement)) return;
+      const files = Array.from(e.clipboardData?.files || []);
+      const imgFile = files.find((f) => f.type.startsWith('image/'));
+      if (imgFile && ctx.library.setPastedBackground(imgFile)) {
+        e.preventDefault();
+        return;
+      }
+      // Copied file(s) from a file manager: text/plain is just the filename, not a session hash.
+      if (files.length) {
+        e.preventDefault();
+        if (!imgFile) showToast('Not an image');
+        return;
+      }
       const text = e.clipboardData?.getData('text/plain') || '';
       if (text.trim()) {
         e.preventDefault();
@@ -808,6 +865,7 @@
         openPastePrompt: (txt) => {
           ctx.library.openPastePrompt(txt);
         },
+        schedulePasteFallback,
         showToast,
         setVolume: (v, p) => ctx.player.setVolume(v, p),
         toggleRandomPlusMode,
