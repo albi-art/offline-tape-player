@@ -58,7 +58,7 @@
           el.plExpandBtn.classList.remove('holding');
           plHeaderSwipeId = -1;
           suppressPlExpandClick = true;
-          ctx.setSheets(false, false);
+          ctx.setSheets(false, false, false);
         }, 280);
       }
     });
@@ -78,7 +78,7 @@
       } else if (dy >= 28) {
         plHeaderSwipeId = -1;
         suppressPlExpandClick = true;
-        ctx.setSheets(false, false);
+        ctx.setSheets(false, false, false);
       }
     });
     const endPlHeaderSwipe = (/** @type {PointerEvent} */ e) => {
@@ -129,7 +129,7 @@
       }
     });
     bindHoldAction(el.aboutBtn, {
-      onClick: () => ctx.setSheets(false, !el.aboutSheet.classList.contains('open')),
+      onClick: () => ctx.setSheets(false, !el.aboutSheet.classList.contains('open'), false),
       onHold: () => { window.open('https://github.com/albi-art/offline-tape-player', '_blank', 'noopener,noreferrer'); }
     });
     el.openBtn.onclick = () => ctx.library.openFolder();
@@ -292,7 +292,7 @@
         suppressNextCardClick = true;
         s.plExpanded = true;
         ctx.playlist.updatePlaylistExpandUI();
-        ctx.setSheets(true, false);
+        ctx.setSheets(true, false, false);
       }
       if (dy >= 64) {
         cardSwipeId = -1;
@@ -368,11 +368,11 @@
     const toggleFullPlaylist = () => {
       const closingExpanded = el.plSheet.classList.contains('open') && s.plExpanded;
       if (closingExpanded) {
-        ctx.setSheets(false, false);
+        ctx.setSheets(false, false, false);
       } else {
         s.plExpanded = true;
         ctx.playlist.updatePlaylistExpandUI();
-        ctx.setSheets(true, false);
+        ctx.setSheets(true, false, false);
       }
     };
     const toggleMute = () => {
@@ -425,7 +425,7 @@
       if (ts) {
         const sec = Number(ts.getAttribute('data-sec'));
         if (Number.isFinite(sec) && sec >= 0) {
-          if (s.curIdx >= 0 && el.audio.src) { ctx.player.applySeekSec(sec, true); ctx.setSheets(false, false); }
+          if (s.curIdx >= 0 && el.audio.src) { ctx.player.applySeekSec(sec, true); ctx.setSheets(false, false, false); }
           else ctx.player.renderCurTime(sec, 0);
         }
         return;
@@ -747,7 +747,7 @@
       onHold: () => {
         s.plExpanded = false;
         ctx.playlist.updatePlaylistExpandUI();
-        ctx.setSheets(true, false);
+        ctx.setSheets(true, false, false);
       },
       onClick: (/** @type {MouseEvent} */ e) => {
         const hit = closestEl(e.target, '.tape-arc-hit');
@@ -795,7 +795,7 @@
         if (wasAlreadyOn) ctx.sound.setBgNoise(false);
       } else if (el.plSheet.classList.contains('open')) {
         ctx.sound.resetPulseTaps();
-        ctx.setSheets(false, false);
+        ctx.setSheets(false, false, false);
       } else {
         ctx.sound.handleBgTap(downMs || performance.now());
       }

@@ -17,7 +17,7 @@
         if (el.obsPopup?.classList.contains('open')) { e.preventDefault(); actions.closeObsidianModal(); return; }
         if (el.qrPopup?.classList.contains('open')) { e.preventDefault(); actions.closeQrPopup(); return; }
         if (el.pastePrompt?.classList.contains('open')) { e.preventDefault(); actions.closePastePrompt(); return; }
-        if (el.plSheet.classList.contains('open') || el.aboutSheet.classList.contains('open')) { e.preventDefault(); actions.setSheets(false, false); return; }
+        if (el.plSheet.classList.contains('open') || el.aboutSheet.classList.contains('open') || (el.hotkeysSheet && el.hotkeysSheet.classList.contains('open'))) { e.preventDefault(); actions.setSheets(false, false, false); return; }
       }
       const isMod = (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey;
       if (isMod && !isEditableEl(document.activeElement)) {
@@ -50,6 +50,7 @@
       if (!e.metaKey && !e.ctrlKey && !e.altKey) {
         const sh = e.shiftKey;
         const st = getState();
+        if (e.code === 'Enter') { e.preventDefault(); actions.openFolder(); return; }
         if (e.code === 'KeyR') { e.preventDefault(); if (sh) actions.toggleRandomPlusMode(); else actions.toggleRadioMode(); return; }
         if (e.code === 'KeyS') { e.preventDefault(); if (sh) actions.saveFreshStateSnapshot(); else actions.setShuffle(!st.shuffleOn); return; }
         if (e.code === 'KeyO') { e.preventDefault(); if (sh) actions.openFolder(); else actions.openObsidianNote(); return; }
@@ -80,13 +81,17 @@
         if (e.code === 'KeyI') {
           e.preventDefault();
           if (sh) window.open('https://github.com/albi-art/offline-tape-player', '_blank', 'noopener,noreferrer');
-          else actions.setSheets(false, !el.aboutSheet.classList.contains('open'));
+          else actions.setSheets(false, !el.aboutSheet.classList.contains('open'), false);
           return;
         }
         if (e.code === 'KeyL' && !sh) { e.preventDefault(); actions.setLoop(!st.loopOn); return; }
         if (e.code === 'KeyP' && !sh) { e.preventDefault(); actions.toggleFullPlaylist(); return; }
         if (e.code === 'KeyN' && !sh) { e.preventDefault(); actions.setBgNoise(!st.bgNoiseOn); return; }
         if (e.code === 'KeyA' && !sh) { e.preventDefault(); actions.cycleSpatialMode(); return; }
+        if (e.code === 'Period' || e.code === 'Slash') {
+           e.preventDefault();
+           actions.setSheets(false, false, !el.hotkeysSheet.classList.contains('open'));
+           return; }
       }
 
       const tag = ae?.tagName?.toLowerCase();

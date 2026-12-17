@@ -93,7 +93,8 @@
     qrPopup: $('qrPopup'), qrCloseBtn: $('qrCloseBtn'), qrCanvas: /** @type {HTMLCanvasElement} */ ($('qrCanvas')), qrLinkPreview: $('qrLinkPreview'), qrCopyBtn: $('qrCopyBtn'), qrActiveOnlyWrap: $('qrActiveOnlyWrap'), qrActiveOnlyChk: /** @type {HTMLInputElement} */ ($('qrActiveOnlyChk')), qrActiveOnlyLabel: $('qrActiveOnlyLabel'), qrActionsRow: $('qrActionsRow'), qrShareZipBtn: $('qrShareZipBtn'),
     obsPopup: $('obsPopup'), obsCloseBtn: $('obsCloseBtn'), obsForm: $('obsForm'),
     obsNoteInput: /** @type {HTMLInputElement} */ ($('obsNoteInput')), obsHeadingInput: /** @type {HTMLInputElement} */ ($('obsHeadingInput')), obsCancelBtn: $('obsCancelBtn'),
-    toast: $('toastEl'), tooltip: $('uiTooltip'), swUpdateBtn: $('swUpdateBtn')
+    toast: $('toastEl'), tooltip: $('uiTooltip'), swUpdateBtn: $('swUpdateBtn'),
+    hotkeysSheet: $('hotkeysSheet'), hotkeysBody: $('hotkeysBody'), hotkeysGrid: $('hotkeysGrid')
   };
 
   /** @type {Track[]} */
@@ -209,7 +210,7 @@
     MODES: { MODE_NORMAL, MODE_RANDOM_PLUS, MODE_RADIO },
     state: appState,
     ui: { showToast, showSliderToast, setTip, hideTooltip, bindTooltips, renderQrPopup, closeQrPopup, getCurrentQrLink },
-    setSheets: (/** @type {boolean} */ plOpen, /** @type {boolean} */ abOpen) => setSheets(plOpen, abOpen),
+    setSheets: (/** @type {boolean} */ plOpen, /** @type {boolean} */ abOpen, /** @type {boolean} */ hkOpen) => setSheets(plOpen, abOpen, hkOpen),
     toggleAboutHeading: (/** @type {Element | null} */ hEl, /** @type {boolean | undefined} */ forceOpen) => toggleAboutHeading(hEl, forceOpen)
   };
 
@@ -367,7 +368,12 @@
    * @param {boolean} plOpen
    * @param {boolean} abOpen
    */
-  function setSheets(plOpen, abOpen) {
+  /**
+   * @param {boolean} plOpen
+   * @param {boolean} abOpen
+   * @param {boolean} hkOpen
+   */
+  function setSheets(plOpen, abOpen, hkOpen = false) {
     clearSheetChime();
     if (!plOpen) {
       plExpanded = false;
@@ -377,11 +383,72 @@
     el.obsPopup?.classList.remove('open');
     el.plSheet.classList.toggle('open', !!plOpen);
     el.aboutSheet.classList.toggle('open', !!abOpen);
-    el.playerSheet.classList.toggle('covered', !!plOpen || !!abOpen);
+    el.hotkeysSheet.classList.toggle('open', !!hkOpen);
+    el.playerSheet.classList.toggle('covered', !!plOpen || !!abOpen || !!hkOpen);
     el.aboutBtn.classList.toggle('open', !!abOpen);
     el.aboutBtn.setAttribute('aria-expanded', String(!!abOpen));
     if (plOpen && curIdx >= 0) requestAnimationFrame(() => el.plEl.children[curIdx]?.scrollIntoView({ block: 'nearest' }));
     if (abOpen) renderAbout();
+    if (hkOpen) renderHotkeys();
+  }
+
+  function renderHotkeys() {
+    if (!el.hotkeysGrid) return;
+    
+    const sections = [
+      { title: 'Playback', keys: [
+        ['Esc', 'Close All'],
+        ['Space', 'Play / Pause'],
+        ['← →', 'Seek ±5s'],
+        ['↑ ↓', 'Previous / Next track'],
+        ['Alt/Cmd + ↑ ↓', 'Volume ±5%'],
+        ['M', 'Mute'],
+        ['Shift+M', 'Meditation']
+      ]},
+      { title: 'Modes', keys: [
+        ['R', 'Radio'],
+        ['Shift+R', 'Random+'],
+        ['S', 'Shuffle'],
+        ['L', 'Loop'],
+        ['N', 'Noise'],
+        ['A', 'Spatial Audio']
+      ]},
+      { title: 'Interface', keys: [
+        ['C', 'Clock'],
+        ['Shift+C', 'Calendar'],
+        ['P', 'Playlist'],
+        ['I', 'About'],
+        ['O', 'Obsidian'],
+        ['Enter', 'Open Folder']
+      ]},
+      { title: 'Actions', keys: [
+        ['Shift+T', 'Chime'],
+        ['Shift+W', 'Stopwatch'],
+        ['Shift+I', 'GitHub'],
+        ['Shift+S', 'Save State'],
+        ['Cmd/Ctrl+C', 'Share QR'],
+        ['Cmd/Ctrl+V', 'Apply Session'],
+        ['Cmd/Ctrl+X', 'Clear Session']
+      ]}
+    ];
+
+    let html = '';
+    for (const section of sections) {
+      html += `<div class="hotkeys-section">
+        <div class="hotkeys-section-title">${section.title}</div>
+        <div class="hotkeys-items">`;
+      
+      for (const [key, desc] of section.keys) {
+        html += `<div class="hotkeys-item">
+          <span class="hotkeys-key">${key}</span>
+          <span class="hotkeys-desc">${desc}</span>
+        </div>`;
+      }
+      
+      html += `</div></div>`;
+    }
+    
+    el.hotkeysGrid.innerHTML = html;
   }
 
   init();

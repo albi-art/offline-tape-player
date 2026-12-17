@@ -192,3 +192,75 @@
 @media (max-width: 520px) {
   .bottom-pill.icon-sq { width: 36px; }
 }
+
+/* Hotkeys Sheet */
+.hotkeys-body { 
+  flex: 1; 
+  min-height: 0; 
+  overflow-y: auto; 
+  padding-right: 6px; 
+  color: #cfc5bc; 
+  font-size: 13.5px; 
+  line-height: 1.55; 
+}
+
+.hotkeys-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.hotkeys-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.hotkeys-section-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+  letter-spacing: 0.02em;
+  padding-bottom: 4px;
+  border-bottom: 1px solid #362f2a;
+}
+
+.hotkeys-items {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.hotkeys-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 4px 0;
+}
+
+.hotkeys-key {
+  flex-shrink: 0;
+  width: 140px;
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 600;
+  color: #d9b093;
+  letter-spacing: 0.02em;
+}
+
+.hotkeys-desc {
+  flex: 1;
+  color: #c2b8af;
+  line-height: 1.4;
+}
+
+@media (max-width: 520px) {
+  .hotkeys-item {
+    flex-direction: column;
+    gap: 4px;
+  }
+  
+  .hotkeys-key {
+    width: auto;
+  }
+}

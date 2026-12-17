@@ -61,6 +61,7 @@ Zero-build offline PWA audio player for long mixes, podcasts, and local folders.
 | `Enter` / `Shift+O` | Pick folder *(Shift+O in Beta)* |
 | `Shift+S` | Save `_state.b64` *(Beta)* |
 | `Cmd/Ctrl+C` / `V` / `X` *(×2)* | Share QR & `#s=` link / Apply session / Clear session |
+| `.` / `/` | Show keyboard shortcuts help *(Beta)* |
 | `Esc` | Close popups & sheets |
 
 ## Folder Files (Optional)
