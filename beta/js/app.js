@@ -47,7 +47,8 @@
     init: PREFIX + 'init',
     clockOffset: PREFIX + 'clock_offset',
     sleepTs: PREFIX + 'sleep_ts',
-    obsidian: PREFIX + 'obsidian'
+    obsidian: PREFIX + 'obsidian',
+    ffFolderBg: PREFIX + 'ff_folder_bg'
   };
   const ALLOWED_EXTS = new Set(['opus', 'ogg', 'mp3', 'm4a', 'wav', 'flac', 'aac']);
 

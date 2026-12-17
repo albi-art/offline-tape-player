@@ -40,6 +40,15 @@ body {
 }
 input, textarea, .about-body, .qr-link-preview { user-select: text; -webkit-user-select: text; }
 body.noise-on { background-image: radial-gradient(circle at 50% 85%, rgba(105, 82, 68, 0.1), transparent 68%); }
+.folder-bg {
+  position: fixed; inset: 0; z-index: 0; pointer-events: none;
+  background: var(--bg) center / cover no-repeat;
+}
+.folder-bg::after {
+  content: ''; position: absolute; inset: 0;
+  background: linear-gradient(to bottom, rgba(13, 11, 11, 0.25), rgba(13, 11, 11, 0.7) 75%);
+}
+body:not(.has-folder-bg) .folder-bg { display: none; }
 body.noise-dragging { cursor: ns-resize; user-select: none; -webkit-user-select: none; touch-action: none; }
 .hidden-input { position: fixed; left: -9999px; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 

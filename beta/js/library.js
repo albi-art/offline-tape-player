@@ -33,6 +33,96 @@
     /** @type {number | undefined} */
     let resetArmTimer;
     let folderLoading = false;
+    /** @type {string | null} */
+    let folderBgUrl = null;
+    const BG_NAMES = new Set(['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp'].map((ext) => `_bg.${ext}`));
+
+    const BG_MAX_MB = 10;
+    const BG_MAX_BYTES = BG_MAX_MB * 1024 * 1024;
+    const BG_MAX_SIDE = 2560;            // larger static images are downscaled to this long side
+    const BG_MAX_SRC_PIXELS = 40e6;      // sources above this are skipped (decoding alone would be too heavy)
+    let folderBgToken = 0;
+
+    // Detach the image while the tab is hidden: stops animated GIF/WebP decoding and frees decoded memory.
+    function syncFolderBgVisibility() {
+      const layer = document.getElementById('folderBg');
+      if (!layer) return;
+      layer.style.backgroundImage = (folderBgUrl && !document.hidden) ? `url("${folderBgUrl}")` : '';
+    }
+    document.addEventListener('visibilitychange', syncFolderBgVisibility);
+
+    /** @param {string} url @returns {Promise<HTMLImageElement>} */
+    function loadImage(url) {
+      return new Promise((resolve, reject) => {
+        const img = new Image();
+        img.onload = () => resolve(img);
+        img.onerror = () => reject(new Error('decode failed'));
+        img.src = url;
+      });
+    }
+
+    /**
+     * Validate and, if needed, downscale the background image.
+     * @param {File} file
+     * @returns {Promise<{ url: string } | { error: string }>}
+     */
+    async function prepareFolderBg(file) {
+      if (file.size > BG_MAX_BYTES) return { error: `${file.name} is larger than ${BG_MAX_MB} MB — skipped` };
+      const srcUrl = URL.createObjectURL(file);
+      try {
+        const img = await loadImage(srcUrl);
+        const w = img.naturalWidth, h = img.naturalHeight;
+        if (!(w > 0 && h > 0)) throw new Error('bad size');
+        if (w * h > BG_MAX_SRC_PIXELS) { URL.revokeObjectURL(srcUrl); return { error: `${file.name} is too large (${w}×${h}) — skipped` }; }
+        const longSide = Math.max(w, h);
+        if (longSide <= BG_MAX_SIDE) return { url: srcUrl };
+        if (/\.gif$/i.test(file.name)) {
+          URL.revokeObjectURL(srcUrl);
+          return { error: `${file.name} is larger than ${BG_MAX_SIDE}px — skipped` };
+        }
+        const k = BG_MAX_SIDE / longSide;
+        const tw = Math.round(w * k), th = Math.round(h * k);
+        const canvas = document.createElement('canvas');
+        canvas.width = tw; canvas.height = th;
+        const g = canvas.getContext('2d');
+        if (!g) throw new Error('no 2d context');
+        g.imageSmoothingQuality = 'high';
+        g.drawImage(img, 0, 0, tw, th);
+        URL.revokeObjectURL(srcUrl);
+        const blob = await new Promise((res) => canvas.toBlob(res, 'image/jpeg', 0.9));
+        canvas.width = canvas.height = 0;
+        if (!blob) throw new Error('encode failed');
+        return { url: URL.createObjectURL(/** @type {Blob} */ (blob)) };
+      } catch {
+        URL.revokeObjectURL(srcUrl);
+        return { error: `${file.name} could not be loaded` };
+      }
+    }
+
+    /** @param {File | null} file */
+    async function setFolderBackground(file) {
+      const token = ++folderBgToken;
+      if (folderBgUrl) { URL.revokeObjectURL(folderBgUrl); folderBgUrl = null; }
+      syncFolderBgVisibility();
+      document.body.classList.remove('has-folder-bg');
+      if (!file) return;
+
+      const res = await prepareFolderBg(file);
+      if (token !== folderBgToken) { if ('url' in res) URL.revokeObjectURL(res.url); return; }
+      if ('error' in res) { showToast(res.error); return; }
+
+      let layer = document.getElementById('folderBg');
+      if (!layer) {
+        layer = document.createElement('div');
+        layer.id = 'folderBg';
+        layer.className = 'folder-bg';
+        layer.setAttribute('aria-hidden', 'true');
+        document.body.prepend(layer);
+      }
+      folderBgUrl = res.url;
+      syncFolderBgVisibility();
+      document.body.classList.add('has-folder-bg');
+    }
 
     /** @param {boolean} on */
     function setFolderLoading(on) {
@@ -126,6 +216,8 @@
       let stateFile = null;
       /** @type {File | null} */
       let aboutFile = null;
+      /** @type {File | null} */
+      let bgFile = null;
       let folderName = opts.folderName || '';
 
       for (const item of files) {
@@ -138,6 +230,7 @@
 
         if (fn === '_state.b64' && (!stateFile || isRoot)) stateFile = f;
         else if (fn === '_about.md' && (!aboutFile || isRoot)) aboutFile = f;
+        else if (BG_NAMES.has(fn) && (!bgFile || isRoot)) bgFile = f;
         else if (dot > 0 && ALLOWED_EXTS.has(fn.slice(dot + 1))) aud.push(f);
       }
 
@@ -153,6 +246,8 @@
       try {
         activeDirHandle = opts.dirHandle || null;
         s.aboutMdText = aboutFile ? await aboutFile.text().catch(() => null) : null;
+        // Feature flag: localStorage.setItem('tape_ff_folder_bg', '1')
+        setFolderBackground(storage.get(KEYS.ffFolderBg) === '1' ? bgFile : null);
 
         el.audio.pause();
         s.curIdx = -1;

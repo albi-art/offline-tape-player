@@ -75,6 +75,8 @@ Zero-build offline PWA audio player for long mixes, podcasts, and local folders.
 1:02:56 Danielle Durack - Moon Song
 ```
 
+- **`_bg.{jpg,jpeg,png,webp,gif,bmp}`** — Background image from the folder root *(Beta, behind a feature flag: `localStorage.setItem('tape_ff_folder_bg', '1')`, applied on next folder open)*. Adds a translucent dark backdrop behind the clock. Limits: ≤ 10 MB and ≤ 40 MP; static images over 2560 px on the long side are downscaled, oversized GIFs are skipped. The image is detached while the tab is hidden, so animated GIF/WebP doesn't drain the battery.
+
 ## Pack Tool (`tools/pack.sh`)
 
 Merges a folder of audio files into a single streamable `128k` Ogg Opus file with smooth `afade` transitions (`FADE=1.5`s by default, `FADE=0` to disable) and writes/updates its timestamp section in `_about.md` *(requires `ffmpeg` & `ffprobe`)*:
