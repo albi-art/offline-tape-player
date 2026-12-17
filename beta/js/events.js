@@ -274,7 +274,8 @@
     el.playerCard?.addEventListener('pointerdown', (/** @type {PointerEvent} */ e) => {
       suppressNextCardClick = false;
       if (e.pointerType === 'mouse' && e.button !== 0) return;
-      if (closestEl(e.target, 'button, #seekWrap, #nowTitle, #curTime, #durTime, #volumeRail, #reelL, #reelR, #analogClock')) return;
+      // Ignore swipe over interactive elements
+      if (closestEl(e.target, '#volumeRail, #volumeStrip, #seekWrap, #playBtn')) return;
       cardSwipeId = e.pointerId;
       cardSwipeStartY = e.clientY;
       cardSwipeCaptured = false;
@@ -282,7 +283,7 @@
     el.playerCard?.addEventListener('pointermove', (/** @type {PointerEvent} */ e) => {
       if (cardSwipeId === -1 || e.pointerId !== cardSwipeId) return;
       const dy = e.clientY - cardSwipeStartY;
-      if (!cardSwipeCaptured && dy <= -10) {
+      if (!cardSwipeCaptured && (dy <= -10 || dy >= 10)) {
         cardSwipeCaptured = true;
         try { el.playerCard.setPointerCapture(e.pointerId); } catch {}
       }
@@ -292,6 +293,11 @@
         s.plExpanded = true;
         ctx.playlist.updatePlaylistExpandUI();
         ctx.setSheets(true, false);
+      }
+      if (dy >= 64) {
+        cardSwipeId = -1;
+        suppressNextCardClick = true;
+        ctx.player.setMinimalView(!s.minimalView, true);
       }
     });
     const endCardSwipe = (/** @type {PointerEvent} */ e) => {
