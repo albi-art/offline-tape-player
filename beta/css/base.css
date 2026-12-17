@@ -137,3 +137,20 @@ body.drop-active .player-card, body.drop-active .overlay-sheet { box-shadow: 0 0
   .launcher-mode-bar { bottom: calc(52px + env(safe-area-inset-bottom, 0px)); }
   .launcher-brand { right: 28px; bottom: calc(26px + env(safe-area-inset-bottom, 0px)); }
 }
+
+/* Force lowercase for buttons, tooltips, and toasts */
+button, .toast, .ui-tooltip, .qr-popup-title, .qr-zip-btn, .qr-copy-btn, .qr-close-btn,
+.paste-prompt-title, .paste-act-btn, .speed-opt, .launcher-mode-btn, .launcher-brand,
+.bottom-pill, .hide-inactive-btn, .sheet-toggle-bar, .pl-btn, .ctrl-btn, .analog-clock,
+.fullscreen-open-sub, .about-body, .qr-link-preview, .toast-step-label,
+.toast-radio-end, .toast-radio-center, .sheet-sleep-label,
+.cassette-window[data-tip], .reel-hit-area[data-tip], .reel-pack[data-tip],
+#curTime, #durTime, #playlistCountBtn, #playlistExpandBtn, #shuffleBtn, #modeBtn,
+#aboutToggleBtn, #pickFolderBtn, #sheetToggleBtn, #resetSessionBtn, #analogClock,
+#playBtn, #prevBtn, #nextBtn, #volumeRail, #volumeStrip, #seekBar, #obsCloseBtn,
+#qrCopyBtn, #qrCloseBtn, #qrShareZipBtn, #pasteApplyBtn, #pasteCancelBtn,
+#obsSaveBtn, #obsCancelBtn {
+  text-transform: lowercase !important;
+}
+
+/* Ensure first letter is lowercase for aria-labels and data-tips (in HTML) */
