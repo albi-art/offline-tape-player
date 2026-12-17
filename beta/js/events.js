@@ -437,7 +437,7 @@
     if ('mediaSession' in navigator) {
       /** @type {[MediaSessionAction, MediaSessionActionHandler][]} */
       const handlers = [
-        ['play', () => el.audio.play().catch(() => {})],
+        ['play', () => el.audio.play().then(() => { s.sleepWaitReturn = s.sleepPreset !== '0' }).catch(() => {})],
         ['pause', () => el.audio.pause()],
         ['previoustrack', () => ctx.player.stepTrack(-1, true)],
         ['nexttrack', () => ctx.player.stepTrack(1, true)],
