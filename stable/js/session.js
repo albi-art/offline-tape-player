@@ -1,0 +1,94 @@
+// @ts-check
+(() => {
+  'use strict';
+
+  const ns = /** @type {any} */ (window).TapeBeta = /** @type {any} */ (window).TapeBeta || {};
+  const { isObj, round3, encodeBase64Url, decodeBase64Url } = ns.utils;
+
+  /**
+   * @typedef {{ ts: number, active_track: string | null, tracks: Record<string, number>, m?: string }} InitSnapshot
+   * @typedef {{ b64: string, ts: number, active_track: string | null, tracks: Record<string, number>, m?: string }} SessionSnapshot
+   */
+
+  /** @param {string} str */
+  function parseBase36BigInt(str) {
+    if (!str || typeof str !== 'string') return 0n;
+    let res = 0n;
+    for (const ch of str.trim().toLowerCase()) {
+      const d = parseInt(ch, 36);
+      if (!Number.isFinite(d) || d < 0) return 0n;
+      res = res * 36n + BigInt(d);
+    }
+    return res;
+  }
+
+  /** @param {InitSnapshot} snap */
+  function serializeInitSnapshot(snap) {
+    /** @type {Record<string, any>} */
+    const payload = { t: snap.tracks, ts: snap.ts };
+    if (snap.active_track) payload.a = snap.active_track;
+    if (snap.m) payload.m = snap.m;
+    return payload;
+  }
+
+  /** @param {InitSnapshot | null} snap */
+  function encodeInitSnapshotB64(snap) {
+    return snap ? encodeBase64Url(JSON.stringify(serializeInitSnapshot(snap))) : '';
+  }
+
+  /**
+   * @param {unknown} obj
+   * @returns {InitSnapshot | null}
+   */
+  function normalizeSnapshotObj(obj) {
+    if (!isObj(obj)) return null;
+    const ts = Number(obj.ts) || 0;
+    const rawActive = obj.a ?? obj.active_track;
+    const activeTrack = typeof rawActive === 'string' && rawActive ? rawActive : null;
+    /** @type {Record<string, number>} */
+    const tracksMap = {};
+    const rawTracks = obj.t ?? obj.tracks;
+    if (isObj(rawTracks)) {
+      for (const [id, val] of Object.entries(rawTracks)) {
+        const t = Array.isArray(val) ? Number(val[0]) : (isObj(val) ? Number(val.t) : Number(val));
+        if (Number.isFinite(t) && t >= 0) tracksMap[id] = round3(t);
+      }
+    }
+    const m = typeof obj.m === 'string' && obj.m ? obj.m : undefined;
+    return { ts, active_track: activeTrack, tracks: tracksMap, m };
+  }
+
+  /** @param {string} raw */
+  function extractRawBase64(raw) {
+    if (!raw || typeof raw !== 'string') return '';
+    let s = raw.trim();
+    const hashIdx = s.indexOf('#s=');
+    if (hashIdx >= 0) s = s.slice(hashIdx + 3).split('&')[0].trim();
+    else if (s.startsWith('s=')) s = s.slice(2).split('&')[0].trim();
+    return s;
+  }
+
+  /**
+   * @param {string} raw
+   * @returns {SessionSnapshot | null}
+   */
+  function parseRawStateBase64(raw) {
+    const b64 = extractRawBase64(raw);
+    if (!b64) return null;
+    try {
+      const snap = normalizeSnapshotObj(JSON.parse(decodeBase64Url(b64)));
+      return snap ? { b64, ...snap } : null;
+    } catch {
+      return null;
+    }
+  }
+
+  ns.session = {
+    parseBase36BigInt,
+    serializeInitSnapshot,
+    encodeInitSnapshotB64,
+    normalizeSnapshotObj,
+    extractRawBase64,
+    parseRawStateBase64
+  };
+})();

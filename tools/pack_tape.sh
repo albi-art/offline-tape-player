@@ -5,6 +5,8 @@ set -euo pipefail
 # Usage: ./tools/pack.sh [input_dir] [mix_name] [output_dir]
 # Env:   BITRATE=128k (default), FADE=1.5 (seconds per track edge, 0 to disable)
 
+export LC_ALL=C
+
 BITRATE="${BITRATE:-128k}"
 FADE="${FADE:-1.5}"
 INPUT_DIR="${1:-.}"
@@ -39,7 +41,7 @@ done < <(
   find "$INPUT_ABS" -maxdepth 1 -type f \( \
     -iname '*.mp3' -o -iname '*.m4a' -o -iname '*.opus' -o \
     -iname '*.ogg' -o -iname '*.wav' -o -iname '*.flac' -o -iname '*.aac' \
-  \) -print0 | LC_ALL=C sort -z
+  \) -print0 | sort -z
 )
 
 if (( ${#FILES[@]} == 0 )); then
@@ -49,6 +51,7 @@ fi
 
 format_ts() {
   awk -v s="$1" 'BEGIN {
+    gsub(",", ".", s);
     t = int(s + 0.5);
     h = int(t / 3600);
     m = int((t % 3600) / 60);
@@ -69,6 +72,7 @@ IDX=0
 for f in "${FILES[@]}"; do
   IDX=$((IDX + 1))
   DUR="$(ffprobe -v error -show_entries format=duration -of default=nw=1:nk=1 "$f")"
+  DUR="${DUR/,/.}"
   if [[ -z "$DUR" || "$DUR" == "N/A" ]]; then
     echo "Error: could not read duration for $f" >&2
     exit 1
@@ -88,6 +92,8 @@ done
     f="${FILES[$i]}"
     dur="${DURS[$i]}"
     af="$(awk -v fade="$FADE" -v dur="$dur" 'BEGIN {
+      gsub(",", ".", fade);
+      gsub(",", ".", dur);
       if (fade + 0 <= 0 || dur + 0 <= 0) exit;
       d = (fade + 0 > dur / 2) ? dur / 2 : fade + 0;
       st = dur - d;

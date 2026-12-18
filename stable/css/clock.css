@@ -1,0 +1,120 @@
+.ambient-widgets {
+  position: fixed; top: calc(16px + env(safe-area-inset-top, 0px)); left: 16px; right: 16px;
+  bottom: calc(324px + env(safe-area-inset-bottom, 0px)); z-index: 5;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 8px; pointer-events: none;
+  transition: bottom 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.analog-clock {
+  display: none; 
+  width: 188px; height: 188px;
+  padding: 0; background: transparent; border-radius: 50%;
+  pointer-events: auto; cursor: pointer; touch-action: none;
+  transition: transform 0.2s ease;
+}
+.analog-clock.visible { display: block; }
+body.has-folder-bg .analog-clock { position: relative; isolation: isolate; }
+body.has-folder-bg .analog-clock::before {
+  content: ''; position: absolute; inset: 4%; z-index: -1; border-radius: 50%; pointer-events: none;
+  background: rgba(0, 0, 0, 0.5);
+  -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+}
+.analog-clock:active { transform: scale(0.97); }
+.analog-clock svg { width: 100%; height: 100%; display: block; overflow: visible; }
+.clock-dots { opacity: 0.3; transition: opacity 0.6s ease; }
+.analog-clock:hover .clock-dots { opacity: 0.85; }
+.analog-clock.breathing .clock-dots { opacity: 0; }
+.clock-face { display: none; opacity: 0.3; transition: opacity 0.2s ease; }
+.clock-face.visible { display: block; }
+.analog-clock:hover .clock-face { opacity: 0.85; }
+.clock-dot { fill: #6e5a4f; }
+.clock-breath-ring {
+  fill: none; stroke: var(--accent-hi); stroke-width: 1.5;
+  transform-box: fill-box; transform-origin: center;
+  opacity: 0; pointer-events: none;
+}
+.clock-breath-ring.breathing {
+  animation: clockBreathCycle 10s ease-in-out infinite;
+}
+@keyframes clockBreathCycle {
+  0%, 100% { opacity: 0.14; transform: scale(0.92); stroke-width: 1.2; }
+  40% { opacity: 0.46; transform: scale(1.26); stroke-width: 2; }
+}
+.clock-breath-guide { opacity: 0; pointer-events: none; transition: opacity 0.35s ease; }
+.clock-breath-guide.breathing { opacity: 1; }
+.breath-anchor { fill: none; stroke: var(--accent-hi); stroke-width: 1.2; stroke-linecap: round; stroke-linejoin: round; opacity: 0.28; }
+.breath-dot { fill: var(--accent-hi); opacity: 0; }
+.clock-breath-guide.breathing .breath-dot {
+  animation: clockBreathDot 10s ease-in-out infinite;
+}
+@keyframes clockBreathDot {
+  0%, 100% { transform: translateY(0px); opacity: 0.45; }
+  40% { transform: translateY(-108px); opacity: 0.92; }
+}
+@keyframes clockTimerRing {
+  0%, 100% { opacity: 0.25; }
+  50% { opacity: 0.9; }
+}
+@keyframes clockTimerDotPulse {
+  0%, 100% { opacity: 0.2; }
+  50% { opacity: 0.78; }
+}
+.clock-timer-dot {
+  fill: var(--accent-hi); opacity: 0; pointer-events: none;
+  transform-origin: 60px 60px; transition: opacity 0.3s ease;
+}
+.clock-timer-dot.active { animation: clockTimerDotPulse 2.4s ease-in-out infinite; }
+.clock-timer-dot.ringing { animation: clockTimerRing 0.9s ease-in-out infinite; }
+.clock-crown { opacity: 0; pointer-events: none; cursor: ns-resize; touch-action: none; transition: opacity 0.75s ease; }
+.clock-crown.shown { opacity: 0.55; pointer-events: auto; transition: opacity 0.2s ease; }
+.clock-crown.shown:hover, .clock-crown.dragging { opacity: 0.92; pointer-events: auto; }
+.clock-crown.ringing { opacity: 0.95; pointer-events: auto; animation: clockTimerRing 1.3s ease-in-out infinite; }
+.clock-crown-hit { fill: transparent; stroke: none; pointer-events: all; }
+.clock-crown-body { fill: #2a211d; stroke: #8c6f5e; stroke-width: 1; }
+.clock-crown-knurl { stroke: #6e5a4f; stroke-width: 0.8; stroke-linecap: round; pointer-events: none; }
+.clock-cal-arc { display: none; opacity: 1; transition: opacity 0.6s ease; }
+.clock-cal-arc.visible { display: block; }
+.analog-clock.breathing .clock-cal-arc,
+.analog-clock.breathing .clock-cal-hit { opacity: 0; pointer-events: none; }
+.clock-cal-seg { fill: none; stroke: var(--accent-hi); stroke-width: 1.8; stroke-linecap: round; opacity: 0.14; pointer-events: none; transition: opacity 0.14s ease; }
+.clock-cal-seg.today { opacity: 0.55; }
+.clock-cal-hit { fill: none; stroke: transparent; stroke-width: 16; stroke-linecap: round; pointer-events: stroke; cursor: pointer; }
+.clock-cal-arc:hover .clock-cal-seg { opacity: 0.34; }
+.clock-cal-arc:hover .clock-cal-seg.today { opacity: 0.85; }
+.clock-cal-day {
+  fill: var(--accent-hi); font-family: var(--mono); font-size: 48px; font-weight: 300;
+  opacity: 0; pointer-events: none; transition: opacity 0.16s ease;
+}
+.clock-cal-day.show { opacity: 0.92; }
+.clock-cal-weekday {
+  fill: var(--accent-hi); stroke: none; font-family: var(--mono); font-size: 9px; font-weight: 400; letter-spacing: 0.04em;
+  opacity: 0; pointer-events: none; transition: opacity 0.16s ease;
+}
+.clock-cal-weekday.show { opacity: 0.72; }
+.analog-clock.cal-day-visible .clock-face { opacity: 0; }
+.clock-hand-offset { transform-origin: 60px 60px; transition: transform 1.8s cubic-bezier(0.22, 1, 0.36, 1); }
+.clock-hand-offset.winding { transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1); }
+.clock-hand-h {
+  stroke: #9e887a; stroke-width: 2.3; stroke-linecap: round;
+  stroke-dasharray: 30 60; stroke-dashoffset: 0; transition: stroke-dashoffset 0.75s ease;
+}
+.clock-hand-m {
+  stroke: var(--accent-hi); stroke-width: 1.5; stroke-linecap: round;
+  stroke-dasharray: 42 60; stroke-dashoffset: 0; transition: stroke-dashoffset 0.75s ease;
+}
+.clock-face.breathing .clock-hand-h { stroke-dashoffset: -29.9; }
+.clock-face.breathing .clock-hand-m { stroke-dashoffset: -34; }
+
+@media (max-height: 510px) {
+  .ambient-widgets {
+    top: calc(6px + env(safe-area-inset-top, 0px));
+    bottom: calc(112px + env(safe-area-inset-bottom, 0px));
+    justify-content: flex-start;
+    gap: 4px;
+  }
+}
+
+
+@media (max-height: 290px) {
+  .ambient-widgets { display: none; }
+}

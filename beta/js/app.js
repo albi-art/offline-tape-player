@@ -70,7 +70,7 @@
   };
 
   const el = {
-    launcher: $('launcherOverlay'), openBtn: $('fullscreenOpenBtn'), sub: $('launcherSub'), launcherModeBar: $('launcherModeBar'), launcherVerBar: $('launcherVerBar'),
+    launcher: $('launcherOverlay'), openBtn: $('fullscreenOpenBtn'), sub: $('launcherSub'), launcherModeBar: $('launcherModeBar'),
     analogClock: $('analogClock'), ambientWidgets: $('ambientWidgets'), clockFace: $('clockFace'), clockHandH: $('clockHandH'), clockHandM: $('clockHandM'), clockHandHOffset: $('clockHandHOffset'), clockHandMOffset: $('clockHandMOffset'), clockBreathRing: $('clockBreathRing'), clockBreathGuide: $('clockBreathGuide'), clockTimerDot: $('clockTimerDot'), clockCrown: $('clockCrown'), clockCalArc: $('clockCalArc'), clockCalDay: $('clockCalDay'), clockCalWeekday: $('clockCalWeekday'),
     app: $('appRoot'), playerSheet: $('playerSheet'), playerCard: $('playerCard'), tapeArcSvg: /** @type {SVGSVGElement} */ (/** @type {unknown} */ ($('tapeArcSvg'))),
     aboutBtn: $('aboutToggleBtn'), aboutSheet: $('aboutSheet'), aboutBody: $('aboutBody'),
@@ -121,7 +121,6 @@
   let bgNoiseVol = 0.35;
   let spatialMode = 0;
   let audioBalance = 0;
-  let betaOn = true;
   let minimalView = false;
   let appClean = false;
   let minimalPinned = false;
@@ -173,7 +172,6 @@
     get bgNoiseVol() { return bgNoiseVol; }, set bgNoiseVol(v) { bgNoiseVol = v; },
     get spatialMode() { return spatialMode; }, set spatialMode(v) { spatialMode = v; },
     get audioBalance() { return audioBalance; }, set audioBalance(v) { audioBalance = v; },
-    get betaOn() { return betaOn; }, set betaOn(v) { betaOn = v; },
     get minimalView() { return minimalView; }, set minimalView(v) { minimalView = v; },
     get appClean() { return appClean; }, set appClean(v) { appClean = v; },
     get minimalPinned() { return minimalPinned; }, set minimalPinned(v) { minimalPinned = v; },

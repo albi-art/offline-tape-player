@@ -601,6 +601,7 @@
 
     function savePrefs() {
       const cs = ctx.clock.getState();
+      const previousPrefs = storage.getJson(KEYS.prefs);
       storage.setJson(KEYS.prefs, {
         vol: s.isMuted ? s.preMuteVol : s.curVolume,
         mode: s.mode,
@@ -611,7 +612,7 @@
         noiseVol: s.bgNoiseVol,
         spatial: s.spatialMode || 0,
         ...(s.audioBalance ? { balance: s.audioBalance } : {}),
-        beta: !!s.betaOn,
+        ...(typeof previousPrefs?.beta === 'boolean' ? { beta: previousPrefs.beta } : {}),
         minimal: !!s.minimalView,
         appClean: !!s.appClean,
         minimalPinned: !!s.minimalPinned,

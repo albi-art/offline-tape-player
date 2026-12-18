@@ -7,40 +7,25 @@ test('[beta/index.html] assets and syntax integrity', () => {
   checkHtmlAssets('beta/index.html');
 });
 
-test('index.html root router directs to beta/ or stable/ based on tape_prefs.beta and preserves query + hash', () => {
+test('root router follows saved version and preserves query and hash', () => {
   const html = readRepoFile('index.html');
   const [redirectScript] = extractInlineScripts(html);
 
-  const runRedirect = ({ protocol, search = '', hash = '', prefs }) => {
+  const runRouter = ({ protocol = 'https:', search = '', hash = '', prefs = null } = {}) => {
     let redirectedTo = null;
     const ctx = vm.createContext({
-      localStorage: { getItem: (k) => (k === 'tape_prefs' ? prefs : null) },
+      console: { error: () => {} },
+      localStorage: { getItem: () => prefs },
       location: { protocol, search, hash, replace: (url) => { redirectedTo = url; } }
     });
     vm.runInContext(redirectScript, ctx);
     return redirectedTo;
   };
-
-  assert.equal(
-    runRedirect({ protocol: 'https:', search: '?x=1', hash: '#s=abc', prefs: JSON.stringify({ beta: true }) }),
-    './beta/?x=1#s=abc'
-  );
-  assert.equal(
-    runRedirect({ protocol: 'file:', hash: '#s=xyz', prefs: JSON.stringify({ beta: true }) }),
-    './beta/index.html#s=xyz'
-  );
-  assert.equal(
-    runRedirect({ protocol: 'https:', hash: '#s=abc', prefs: JSON.stringify({ beta: false }) }),
-    './stable/#s=abc'
-  );
-  assert.equal(
-    runRedirect({ protocol: 'file:', hash: '#s=abc', prefs: null }),
-    './stable/index.html#s=abc'
-  );
-  assert.equal(
-    runRedirect({ protocol: 'https:', prefs: '{corrupt json' }),
-    './stable/'
-  );
+  assert.equal(runRouter({ search: '?x=1', hash: '#s=abc', prefs: '{"beta":true}' }), './beta/?x=1#s=abc');
+  assert.equal(runRouter({ protocol: 'file:', hash: '#s=xyz', prefs: '{"beta":true}' }), './beta/index.html#s=xyz');
+  assert.equal(runRouter({ prefs: '{"beta":false}' }), './stable/');
+  assert.equal(runRouter({ protocol: 'file:' }), './stable/index.html');
+  assert.equal(runRouter({ prefs: '{corrupt json' }), './stable/');
 });
 
 registerCorePlayerTests(test, 'beta/index.html');

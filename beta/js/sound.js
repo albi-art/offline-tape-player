@@ -91,7 +91,13 @@
     function getSharedAudioCtx() {
       const Ctx = window.AudioContext || /** @type {any} */ (window).webkitAudioContext;
       if (!Ctx) return null;
-      if (!chimeAudioCtx) chimeAudioCtx = new Ctx();
+      if (!chimeAudioCtx) {
+        try {
+          chimeAudioCtx = new Ctx({ latencyHint: 'playback' });
+        } catch {
+          chimeAudioCtx = new Ctx();
+        }
+      }
       if (chimeAudioCtx.state === 'suspended') chimeAudioCtx.resume().catch(() => {});
       return chimeAudioCtx;
     }

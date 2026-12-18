@@ -20,7 +20,9 @@ let useBeta = false;
 try {
   const p = JSON.parse(localStorage.getItem('tape_prefs') || 'null');
   useBeta = Boolean(p && p.beta === true);
-} catch {}
+} catch (error) {
+  console.error('Could not read the selected player version:', error);
+}
 const dir = useBeta ? './beta/' : './stable/';
 const target = location.protocol === 'file:' ? dir + 'index.html' : dir;
 location.replace(target + location.search + location.hash);
@@ -28,8 +30,8 @@ location.replace(target + location.search + location.hash);
 </head>
 <body>
 <noscript>
-  <a href="./stable/">Stable</a>
-  <a href="./beta/">Beta</a>
+  <a href="./stable/index.html">Stable</a>
+  <a href="./beta/index.html">Beta</a>
 </noscript>
 </body>
 </html>

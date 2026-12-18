@@ -51,7 +51,7 @@ export function loadPlayerModule(relPath, { nowMs = 1_700_000_000_000, rafThrows
   if (!mainScript) {
     const extRefs = [...html.matchAll(/<script[^>]+src="([^"]+)"/g)]
       .map((m) => m[1])
-      .filter((s) => !s.includes('vendor/'));
+      .filter((s) => !s.includes('vendor/') && s !== '../assets/version.js');
     assert.ok(extRefs.length >= 1, `Main script not found in ${relPath}`);
     for (const ref of extRefs) {
       const src = fs.readFileSync(path.resolve(baseDir, ref), 'utf8');
@@ -203,8 +203,10 @@ export function loadPlayerModule(relPath, { nowMs = 1_700_000_000_000, rafThrows
   };
 
   const oscillatorLog = [];
+  let lastAudioCtxOptions;
   class FakeAudioContext {
-    constructor() {
+    constructor(opts) {
+      lastAudioCtxOptions = opts;
       this.state = 'running';
       this.currentTime = 0;
       this.sampleRate = 48000;
@@ -301,6 +303,7 @@ export function loadPlayerModule(relPath, { nowMs = 1_700_000_000_000, rafThrows
     window: windowObj,
     elements,
     oscillatorLog,
+    getAudioCtxOptions: () => lastAudioCtxOptions,
     advanceTime,
     setNowMs: (ms) => { currentMs = ms; },
     getNowMs: () => currentMs
@@ -416,7 +419,7 @@ export function registerCorePlayerTests(testFn, variant) {
   });
 
   testFn(`[${variant}] clock formatting omits AM/PM and chime ducks audio without rAF (background-tab safe)`, () => {
-    const { api, advanceTime, oscillatorLog } = loadPlayerModule(variant, { rafThrows: true });
+    const { api, advanceTime, oscillatorLog, getAudioCtxOptions } = loadPlayerModule(variant, { rafThrows: true });
 
     const parts = api.formatLocalClockParts(new Date(2026, 11, 11, 21, 5, 0));
     assert.match(parts.hh, /^\d{1,2}$/);
@@ -435,6 +438,7 @@ export function registerCorePlayerTests(testFn, variant) {
     advanceTime(800);
     assert.equal(api.el.audio.volume, 0);
     assert.equal(oscillatorLog.length, 10, 'Full-hour chime should play 5 notes (10 oscillators)');
+    assert.equal(getAudioCtxOptions()?.latencyHint, 'playback');
 
     advanceTime(6000);
     assert.ok(Math.abs(api.el.audio.volume - 0.8) < 0.01, `Expected restored volume 0.8, got ${api.el.audio.volume}`);

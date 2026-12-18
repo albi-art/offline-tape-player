@@ -7,14 +7,6 @@ import re
 import sys
 
 
-def strip_player_version_switcher(html: str) -> str:
-    pattern = re.compile(
-        r'<div\b[^>]*\baria-label=["\x27]Player Version["\x27][^>]*>.*?</div>',
-        re.DOTALL | re.IGNORECASE,
-    )
-    return pattern.sub("", html)
-
-
 def inline_html_assets(src_html_path: Path, out_html_path: Path) -> None:
     base_dir = src_html_path.parent
     html = src_html_path.read_text(encoding="utf-8")
@@ -39,6 +31,8 @@ def inline_html_assets(src_html_path: Path, out_html_path: Path) -> None:
     # 2. Inline <script ... src="..."></script>
     def replace_script(match: re.Match) -> str:
         src = match.group(1).strip()
+        if src == "../assets/version.js":
+            return ""
         if re.match(r"^(https?:)?//", src):
             return match.group(0)
         js_path = (base_dir / src).resolve()
@@ -53,9 +47,6 @@ def inline_html_assets(src_html_path: Path, out_html_path: Path) -> None:
         replace_script,
         html,
     )
-
-    # 3. Strip Player Version switcher in standalone single-file HTML
-    html = strip_player_version_switcher(html)
 
     out_html_path.parent.mkdir(parents=True, exist_ok=True)
     out_html_path.write_text(html, encoding="utf-8")

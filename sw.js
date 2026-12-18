@@ -1,11 +1,33 @@
-const STABLE_VER = 1;
-const BETA_VER = 63;
+const STABLE_VER = 2;
+const BETA_VER = 64;
 const CACHE_NAME = `offline-tape-player-s${STABLE_VER}-b${BETA_VER}`;
 const APP_SHELL = [
   './',
   './index.html',
   './stable/',
   './stable/index.html',
+  './stable/css/base.css',
+  './stable/css/clock.css',
+  './stable/css/player.css',
+  './stable/css/sheets.css',
+  './stable/css/overlays.css',
+  './stable/js/utils.js',
+  './stable/js/session.js',
+  './stable/js/markdown.js',
+  './stable/js/cassette.js',
+  './stable/js/ui.js',
+  './stable/js/obsidian.js',
+  './stable/js/sound.js',
+  './stable/js/timers.js',
+  './stable/js/clock.js',
+  './stable/js/playlist.js',
+  './stable/js/modes.js',
+  './stable/js/player.js',
+  './stable/js/gestures.js',
+  './stable/js/library.js',
+  './stable/js/hotkeys.js',
+  './stable/js/events.js',
+  './stable/js/app.js',
   './beta/',
   './beta/index.html',
   './beta/css/base.css',
@@ -30,6 +52,7 @@ const APP_SHELL = [
   './beta/js/hotkeys.js',
   './beta/js/events.js',
   './beta/js/app.js',
+  './assets/version.js',
   './assets/vendor/qrcode.min.js',
   './manifest.webmanifest',
   './assets/icons/icon.svg',

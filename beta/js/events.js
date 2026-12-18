@@ -151,16 +151,6 @@
       ctx.modes.setMode(nextMode);
       if (nextMode === MODE_RADIO) ctx.modes.syncToRadioSnapshotTrack();
     });
-    el.launcherVerBar?.addEventListener('click', (/** @type {MouseEvent} */ e) => {
-      const btn = closestEl(e.target, '.launcher-mode-btn');
-      if (!btn) return;
-      const wantBeta = btn.getAttribute('data-ver') === 'beta';
-      if (wantBeta) return;
-      s.betaOn = false;
-      ctx.library.savePrefs();
-      const target = location.protocol === 'file:' ? '../stable/index.html' : '../stable/';
-      location.replace(target + location.search + location.hash);
-    });
     el.folderIn.onchange = () => {
       s.pickingFolder = false;
       if (el.folderIn.files?.length) ctx.library.applyFiles(el.folderIn.files, { dirHandle: null });
