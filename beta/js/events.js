@@ -597,6 +597,7 @@
     ['visibilitychange', 'pagehide', 'beforeunload'].forEach((ev) => {
       window.addEventListener(ev, () => {
         if (ev === 'visibilitychange') {
+          document.body.classList.toggle('tab-hidden', document.hidden);
           if (document.hidden) {
             markAway();
             ctx.player.stopReelLoop();

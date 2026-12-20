@@ -71,7 +71,7 @@
 
   const el = {
     launcher: $('launcherOverlay'), openBtn: $('fullscreenOpenBtn'), sub: $('launcherSub'), launcherModeBar: $('launcherModeBar'),
-    analogClock: $('analogClock'), ambientWidgets: $('ambientWidgets'), clockFace: $('clockFace'), clockHandH: $('clockHandH'), clockHandM: $('clockHandM'), clockHandHOffset: $('clockHandHOffset'), clockHandMOffset: $('clockHandMOffset'), clockBreathRing: $('clockBreathRing'), clockBreathGuide: $('clockBreathGuide'), clockTimerDot: $('clockTimerDot'), clockCrown: $('clockCrown'), clockCalArc: $('clockCalArc'), clockCalDay: $('clockCalDay'), clockCalWeekday: $('clockCalWeekday'),
+    analogClock: $('analogClock'), purrCat: $('purrCat'), ambientWidgets: $('ambientWidgets'), clockFace: $('clockFace'), clockHandH: $('clockHandH'), clockHandM: $('clockHandM'), clockHandHOffset: $('clockHandHOffset'), clockHandMOffset: $('clockHandMOffset'), clockBreathRing: $('clockBreathRing'), clockBreathGuide: $('clockBreathGuide'), clockTimerDot: $('clockTimerDot'), clockCrown: $('clockCrown'), clockCalArc: $('clockCalArc'), clockCalDay: $('clockCalDay'), clockCalWeekday: $('clockCalWeekday'),
     app: $('appRoot'), playerSheet: $('playerSheet'), playerCard: $('playerCard'), tapeArcSvg: /** @type {SVGSVGElement} */ (/** @type {unknown} */ ($('tapeArcSvg'))),
     aboutBtn: $('aboutToggleBtn'), aboutSheet: $('aboutSheet'), aboutBody: $('aboutBody'),
     plSheet: $('playlistSheet'), plExpandBtn: $('playlistExpandBtn'), hideInactiveBtn: $('hideInactiveBtn'), resetSessionBtn: $('resetSessionBtn'), sheetBtn: $('sheetToggleBtn'), sheetSleepFill: $('sheetSleepFill'), chevron: $('sheetToggleChevron'),

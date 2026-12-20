@@ -61,7 +61,8 @@
             if (!cs.analogClockOn) actions.showToast('Turn on Clock first');
             else actions.setCalendarScale(!cs.calendarOn, true);
           } else {
-            actions.setAnalogClock(!cs.analogClockOn, true);
+            if (cs.purrCatVisible) actions.setAnalogClock(true, true);
+            else actions.setAnalogClock(!cs.analogClockOn, true);
           }
           return;
         }

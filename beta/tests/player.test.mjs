@@ -931,3 +931,111 @@ test('[beta/index.html] opening a folder with _state.b64 replaces stale local st
   assert.equal(stored.m, undefined);
   assert.equal(state.progressCache[trackId].a, true);
 });
+
+test('[beta/index.html] purr cat replaces clock slot, clicks to clock, double-clicks back, and yields to meditation', () => {
+  const { api, window, advanceTime } = loadPlayerModule('beta/index.html');
+  window.Element = class {};
+  const makeListeners = (target) => {
+    const map = new Map();
+    target.addEventListener = (type, fn) => {
+      if (!map.has(type)) map.set(type, []);
+      map.get(type).push(fn);
+    };
+    return (type, event = {}) => {
+      for (const fn of map.get(type) || []) fn({ target, ...event });
+    };
+  };
+  const emitPurrCat = makeListeners(api.el.purrCat);
+  const emitClock = makeListeners(api.el.analogClock);
+
+  window.AudioContext = class {
+    constructor() { this.state = 'running'; this.currentTime = 0; this.sampleRate = 44100; this.destination = {}; }
+    createBuffer(channels, length, sampleRate) {
+      const chs = Array.from({ length: channels }, () => new Float32Array(length));
+      return { numberOfChannels: channels, length, sampleRate, getChannelData: (ch) => chs[ch] };
+    }
+    createBufferSource() {
+      return { buffer: null, loop: false, connect() {}, start() {}, stop() {} };
+    }
+    createGain() {
+      return {
+        gain: { value: 0, cancelScheduledValues() {}, setValueAtTime(v) { this.value = v; }, linearRampToValueAtTime(v) { this.value = v; } },
+        connect() {}
+      };
+    }
+  };
+
+  const state = {
+    curVolume: 0.5,
+    bgNoiseOn: false,
+    bgNoiseVol: 0.35,
+    fadingToPause: false,
+    minimalView: false,
+    ambient: { purr: { on: false, vol: 0.35 }, fire: { on: false, vol: 0.35 } }
+  };
+  const noop = () => {};
+  const ctx = {
+    el: api.el,
+    ICONS: {},
+    state,
+    ui: { showToast: noop },
+    library: { savePrefs: noop },
+    timers: { formatStopwatch: (sec) => `${sec}s` },
+    player: { getTargetAudioVolume: () => state.curVolume, setMinimalView: (v) => { state.minimalView = v; } }
+  };
+  ctx.sound = window.TapeBeta.sound.createSoundController(ctx);
+  ctx.clock = window.TapeBeta.clock.createClockController(ctx);
+  ctx.clock.bindEvents();
+
+  // Case 1: Clock ON -> Purr ON shows cat and hides clock while preserving analogClockOn
+  ctx.clock.setAnalogClock(true, false);
+  assert.equal(api.el.analogClock.classList.contains('visible'), true);
+  assert.equal(api.el.purrCat.classList.contains('visible'), false);
+
+  ctx.sound.setAmbient('purr', true);
+  assert.equal(ctx.clock.getState().analogClockOn, true);
+  assert.equal(ctx.clock.getState().purrCatVisible, true);
+  assert.equal(api.el.purrCat.classList.contains('visible'), true);
+  assert.equal(api.el.analogClock.classList.contains('visible'), false);
+
+  // Clicking cat shows clock
+  emitPurrCat('click');
+  assert.equal(api.el.purrCat.classList.contains('visible'), false);
+  assert.equal(api.el.analogClock.classList.contains('visible'), true);
+
+  // Single-clicking clock keeps clock visible and shows crown
+  emitClock('click');
+  assert.equal(api.el.purrCat.classList.contains('visible'), false);
+  assert.equal(api.el.analogClock.classList.contains('visible'), true);
+  assert.equal(api.el.clockCrown.classList.contains('shown'), true);
+
+  // Double-clicking clock within 380ms switches back to cat and hides crown
+  advanceTime(200);
+  emitClock('click');
+  assert.equal(api.el.purrCat.classList.contains('visible'), true);
+  assert.equal(api.el.analogClock.classList.contains('visible'), false);
+  assert.equal(api.el.clockCrown.classList.contains('shown'), false);
+
+  // Meditation takes priority over cat
+  ctx.clock.setClockBreath(true);
+  assert.equal(api.el.purrCat.classList.contains('visible'), false);
+  assert.equal(api.el.analogClock.classList.contains('visible'), true);
+
+  // Stopping meditation & purr keeps clock visible and cat hidden
+  ctx.clock.setClockBreath(false);
+  ctx.sound.setAmbient('purr', false);
+  assert.equal(api.el.purrCat.classList.contains('visible'), false);
+  assert.equal(api.el.analogClock.classList.contains('visible'), true);
+
+  // Case 2: Clock OFF -> Purr ON shows cat; clicking cat turns on and shows clock
+  ctx.clock.setAnalogClock(false, false);
+  assert.equal(api.el.analogClock.classList.contains('visible'), false);
+  ctx.sound.setAmbient('purr', true);
+  assert.equal(api.el.purrCat.classList.contains('visible'), true);
+  assert.equal(api.el.analogClock.classList.contains('visible'), false);
+
+  emitPurrCat('click');
+  assert.equal(ctx.clock.getState().analogClockOn, true);
+  assert.equal(api.el.purrCat.classList.contains('visible'), false);
+  assert.equal(api.el.analogClock.classList.contains('visible'), true);
+});

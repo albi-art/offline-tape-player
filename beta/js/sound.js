@@ -366,6 +366,7 @@
           try { node.src?.stop(); } catch {}
           node.src = null;
           node.gain = null;
+          if (kind === 'purr') ctx.clock?.onPurrChange?.(false);
           ctx.library.savePrefs();
           console.error(`Unable to play ${node.label.toLowerCase()} audio`, error);
           showToast(`${node.label}: playback failed`);
@@ -405,7 +406,9 @@
           fail(error);
           return;
         }
+        if (kind === 'purr') ctx.clock?.onPurrChange?.(true);
       } else {
+        if (kind === 'purr') ctx.clock?.onPurrChange?.(false);
         const offMs = Math.max(50, Number(fadeMs) || 1400);
         if (node.gain && chimeAudioCtx) rampGainNode(node.gain, 0, offMs);
         node.stopTimer = window.setTimeout(() => {

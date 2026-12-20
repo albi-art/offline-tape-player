@@ -24,6 +24,7 @@
     const handleBgTap = (/** @type {number} */ ms) => ctx.sound.handleBgTap(ms);
 
     let analogClockOn = false;
+    let purrCatPreferred = false;
     let calendarOn = false;
     let breathOn = false;
     let breathDucking = false;
@@ -197,6 +198,7 @@
         }
         if (announce && elapsedSec > 0) showSheetPulse(formatStopwatch(elapsedSec), { visMs: 5000 });
       }
+      syncAmbientClockShell();
       if (announce) showToast(breathOn ? 'Meditation: Begin' : 'Meditation: Done');
     }
 
@@ -338,6 +340,7 @@
         }
       }
       updateClockTimerVisual();
+      syncAmbientClockShell();
       if (wasRinging) hideClockCrown();
     }
 
@@ -357,6 +360,7 @@
         syncBgNoiseVolume(0.22);
       }
       updateClockTimerVisual();
+      syncAmbientClockShell();
       showClockTimerNotification();
       const ringOnce = () => {
         if (!clockTimerRinging) return;
@@ -402,6 +406,7 @@
         el.clockTimerDot.style.transform = `rotate(${deg.toFixed(1)}deg)`;
       }
       updateClockTimerVisual();
+      syncAmbientClockShell();
       clockTimerTickId = window.setInterval(() => {
         if (clockTimerEndMs <= 0) return;
         if (Date.now() >= clockTimerEndMs) triggerClockTimerAlarm();
@@ -417,12 +422,37 @@
       }
     }
 
+    function isPurrCatVisible() {
+      const purrOn = Boolean(s?.ambient?.purr?.on);
+      const clockBusy = breathOn || clockTimerRinging || clockTimerEndMs > 0;
+      return purrOn && purrCatPreferred && !clockBusy;
+    }
+
     function syncAmbientClockShell() {
-      const visible = analogClockOn;
-      el.analogClock?.classList.toggle('visible', visible);
-      if (!analogClockOn) hideClockCrown();
-      if (!visible && breathOn) setClockBreath(false);
+      const showCat = isPurrCatVisible();
+      const showClock = analogClockOn && !showCat;
+      el.purrCat?.classList.toggle('visible', showCat);
+      el.analogClock?.classList.toggle('visible', showClock);
+      if (!showClock) {
+        hideClockCrown();
+        hideCalDay();
+        stopAnalogClockLoop();
+      } else {
+        startAnalogClockLoop();
+      }
+      if (!showClock && breathOn) setClockBreath(false);
       syncCompactClockSlot();
+    }
+
+    /** @param {boolean} isOn */
+    function onPurrChange(isOn) {
+      if (isOn) {
+        const clockBusy = breathOn || clockTimerRinging || clockTimerEndMs > 0;
+        if (!clockBusy) purrCatPreferred = true;
+      } else {
+        purrCatPreferred = false;
+      }
+      syncAmbientClockShell();
     }
 
     /**
@@ -431,13 +461,12 @@
      */
     function setAnalogClock(next, persist = true) {
       analogClockOn = Boolean(next);
+      if (analogClockOn) purrCatPreferred = false;
       el.clockFace?.classList.toggle('visible', analogClockOn);
       el.clockCalArc?.classList.toggle('visible', analogClockOn && calendarOn);
       if (analogClockOn && calendarOn) renderCalendarScale();
       else if (!analogClockOn) hideCalDay();
       syncAmbientClockShell();
-      if (analogClockOn) startAnalogClockLoop();
-      else stopAnalogClockLoop();
       if (persist) savePrefs();
     }
 
@@ -540,15 +569,25 @@
       bindHoldAction(el.reelL, {
         delayMs: 400,
         holdClass: false,
-        onClick: () => setAnalogClock(!analogClockOn, true),
+        onClick: () => {
+          if (isPurrCatVisible()) setAnalogClock(true, true);
+          else setAnalogClock(!analogClockOn, true);
+        },
         onHold: () => {
           if (!analogClockOn) { showToast('Turn on Clock first'); return; }
           setCalendarScale(!calendarOn, true);
         }
       });
 
+      el.purrCat?.addEventListener('click', () => {
+        purrCatPreferred = false;
+        if (!analogClockOn) setAnalogClock(true, true);
+        else syncAmbientClockShell();
+      });
+
       let analogClockDownMs = 0;
       let analogClockHeld = false;
+      let lastClockClickMs = 0;
       /** @type {number | undefined} */
       let analogClockHoldTimer;
       const cancelClockHold = () => {
@@ -575,13 +614,30 @@
       el.analogClock?.addEventListener('click', (e) => {
         if (closestEl(e.target, '.clock-cal-hit, .clock-crown')) return;
         if (clockTimerRinging) {
+          lastClockClickMs = 0;
           stopClockTimerAlarm(true);
           analogClockDownMs = 0;
           return;
         }
-        if (analogClockHeld) { analogClockHeld = false; return; }
+        if (analogClockHeld) {
+          lastClockClickMs = 0;
+          analogClockHeld = false;
+          return;
+        }
+        const nowMs = analogClockDownMs || performance.now();
+        if (Boolean(s?.ambient?.purr?.on) && !breathOn && !clockTimerRinging && clockTimerEndMs <= 0
+          && lastClockClickMs > 0 && (nowMs - lastClockClickMs) <= 380) {
+          lastClockClickMs = 0;
+          hideClockCrown();
+          ctx.sound?.resetPulseTaps?.();
+          purrCatPreferred = true;
+          syncAmbientClockShell();
+          analogClockDownMs = 0;
+          return;
+        }
+        lastClockClickMs = nowMs;
         showClockCrown(2500);
-        handleBgTap(analogClockDownMs || performance.now());
+        handleBgTap(nowMs);
         analogClockDownMs = 0;
       });
       el.clockCalArc?.addEventListener('click', (e) => {
@@ -713,9 +769,10 @@
       setClockBreath,
       showClockCrown,
       syncCompactClockSlot,
+      onPurrChange,
       stopClockTimerAlarm,
       onTabVisible: () => {
-        if (analogClockOn) startAnalogClockLoop();
+        if (analogClockOn && !isPurrCatVisible()) startAnalogClockLoop();
         if (calendarOn) renderCalendarScale();
         if (clockTimerEndMs > 0 && Date.now() >= clockTimerEndMs) triggerClockTimerAlarm();
         else if (clockTimerEndMs > 0) updateClockTimerVisual();
@@ -726,7 +783,7 @@
       clearAudioDuckFlags: () => { breathDucking = false; clockTimerDucking = false; },
       clearNoiseDuckFlags: () => { breathNoiseDucking = false; clockTimerNoiseDucking = false; },
       getState: () => ({
-        analogClockOn, calendarOn, breathOn,
+        analogClockOn, purrCatVisible: isPurrCatVisible(), calendarOn, breathOn,
         breathDucking, breathNoiseDucking,
         clockTimerDucking, clockTimerNoiseDucking,
         clockTimerRinging, clockTimerEndMs
