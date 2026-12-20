@@ -20,6 +20,53 @@
     }
   }
 
+  function isMobileDevice() {
+    try {
+      if (window.matchMedia?.('(pointer: coarse)')?.matches) return true;
+    } catch {}
+    try {
+      return /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '');
+    } catch {
+      return false;
+    }
+  }
+
+  function createSilentWavUrl() {
+    const sampleRate = 8000;
+    const durationSec = 10;
+    const numSamples = sampleRate * durationSec;
+    const dataSize = numSamples * 2;
+    const buffer = new ArrayBuffer(44 + dataSize);
+    const view = new DataView(buffer);
+    const writeAscii = (/** @type {number} */ offset, /** @type {string} */ str) => {
+      for (let i = 0; i < str.length; i++) view.setUint8(offset + i, str.charCodeAt(i));
+    };
+    writeAscii(0, 'RIFF');
+    view.setUint32(4, 36 + dataSize, true);
+    writeAscii(8, 'WAVE');
+    writeAscii(12, 'fmt ');
+    view.setUint32(16, 16, true);
+    view.setUint16(20, 1, true);
+    view.setUint16(22, 1, true);
+    view.setUint32(24, sampleRate, true);
+    view.setUint32(28, sampleRate * 2, true);
+    view.setUint16(32, 2, true);
+    view.setUint16(34, 16, true);
+    writeAscii(36, 'data');
+    view.setUint32(40, dataSize, true);
+    try {
+      if (typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function' && typeof Blob !== 'undefined') {
+        return URL.createObjectURL(new Blob([buffer], { type: 'audio/wav' }));
+      }
+    } catch {}
+    const bytes = new Uint8Array(buffer);
+    let bin = '';
+    for (let i = 0; i < bytes.length; i += 8192) {
+      bin += String.fromCharCode(...bytes.subarray(i, i + 8192));
+    }
+    return `data:audio/wav;base64,${btoa(bin)}`;
+  }
+
   /**
    * @param {'lowpass' | 'highpass' | 'bandpass'} type
    * @param {number} sr
@@ -325,6 +372,293 @@
     let bgNoiseGain = null;
     /** @type {number | undefined} */
     let bgNoiseStopTimer;
+    /** @type {HTMLAudioElement | null} */
+    let keepaliveAudio = null;
+    /** @type {string | null} */
+    let keepaliveSrc = null;
+    let keepaliveWantPlay = false;
+    let keepaliveGen = 0;
+    let keepalivePrimed = false;
+    let ambientExternallyMuted = false;
+    let ambientTrackSwitchDucked = false;
+    /** @type {number | undefined} */
+    let trackSwitchRestoreTimer;
+    /** @type {'keepalive' | 'main' | null} */
+    let ambientPausedSource = null;
+    /** @type {number | undefined} */
+    let ambientSuspendTimer;
+    let localMainPausePending = false;
+    /** @type {number | undefined} */
+    let localMainPauseResetTimer;
+
+    function hasAnyAmbientOn() {
+      return Boolean(s.bgNoiseOn || s.ambient?.purr?.on || s.ambient?.fire?.on);
+    }
+
+    function isMainAudioPaused() {
+      return !el.audio || Boolean(el.audio.paused);
+    }
+
+    /** @param {'playing' | 'paused'} state */
+    function setMediaSessionPlaybackState(state) {
+      if ('mediaSession' in navigator) {
+        try { navigator.mediaSession.playbackState = state; } catch {}
+      }
+    }
+
+    function isAmbientGainSuppressed() {
+      return ambientExternallyMuted || ambientTrackSwitchDucked;
+    }
+
+    /**
+     * @param {number} fadeMs
+     * @param {number} noiseTau
+     */
+    function syncAmbientLayerGains(fadeMs, noiseTau) {
+      if (s.bgNoiseOn && bgNoiseGain && chimeAudioCtx) {
+        syncBgNoiseVolume(noiseTau);
+      }
+      for (const kind of /** @type {const} */ (['purr', 'fire'])) {
+        if (s.ambient?.[kind]?.on && ambientNodes[kind].gain && chimeAudioCtx) {
+          rampGainNode(ambientNodes[kind].gain, isAmbientGainSuppressed() ? 0 : s.ambient[kind].vol, fadeMs);
+        }
+      }
+    }
+
+    /**
+     * @param {boolean} muted
+     * @param {number} [fadeMs]
+     */
+    function applyAmbientMuteState(muted, fadeMs = 80) {
+      ambientExternallyMuted = Boolean(muted);
+      clearTimeout(ambientSuspendTimer);
+      ambientSuspendTimer = undefined;
+      if (!ambientExternallyMuted && chimeAudioCtx && chimeAudioCtx.state === 'suspended') {
+        chimeAudioCtx.resume().catch(() => {});
+      }
+      syncAmbientLayerGains(fadeMs, ambientExternallyMuted ? 0.02 : 0.08);
+      if (ambientExternallyMuted) {
+        ambientSuspendTimer = window.setTimeout(() => {
+          ambientSuspendTimer = undefined;
+          if (ambientExternallyMuted && isMainAudioPaused() && chimeAudioCtx && typeof chimeAudioCtx.suspend === 'function') {
+            chimeAudioCtx.suspend().catch(() => {});
+          }
+        }, Math.max(80, fadeMs + 40));
+      }
+    }
+
+    function ensureKeepaliveAudio() {
+      if (keepaliveAudio) return keepaliveAudio;
+      const audio = document.createElement('audio');
+      keepaliveSrc = keepaliveSrc || createSilentWavUrl();
+      audio.src = keepaliveSrc;
+      audio.loop = true;
+      audio.preload = 'auto';
+      audio.volume = 1;
+      audio.muted = false;
+      audio.setAttribute('playsinline', '');
+      audio.addEventListener('pause', () => {
+        if (!keepaliveWantPlay || !keepaliveAudio || !keepaliveAudio.paused) return;
+        if (!hasAnyAmbientOn() || (!isMainAudioPaused() && !s.fadingToPause)) {
+          keepaliveWantPlay = false;
+          return;
+        }
+        ambientPausedSource = 'keepalive';
+        applyAmbientMuteState(true, 60);
+        setMediaSessionPlaybackState('paused');
+      });
+      audio.addEventListener('play', () => {
+        if (!keepaliveWantPlay || !hasAnyAmbientOn() || (!isMainAudioPaused() && !s.fadingToPause)) {
+          stopAmbientKeepalive();
+          return;
+        }
+        if (ambientExternallyMuted) {
+          ambientPausedSource = null;
+          applyAmbientMuteState(false, 220);
+        }
+        if (isMainAudioPaused()) {
+          setMediaSessionPlaybackState('playing');
+        }
+      });
+      keepaliveAudio = audio;
+      return audio;
+    }
+
+    function primeAmbientKeepalive() {
+      if (!isMobileDevice() || keepalivePrimed || !hasAnyAmbientOn()) return;
+      const audio = ensureKeepaliveAudio();
+      keepalivePrimed = true;
+      if (!audio.paused) return;
+      keepaliveWantPlay = false;
+      try {
+        const p = audio.play();
+        if (p && typeof p.then === 'function') {
+          p.then(() => {
+            if (!keepaliveWantPlay && !audio.paused) {
+              try { audio.pause(); } catch {}
+            }
+          }).catch(() => { keepalivePrimed = false; });
+        } else if (!keepaliveWantPlay && !audio.paused) {
+          try { audio.pause(); } catch {}
+        }
+      } catch {
+        keepalivePrimed = false;
+      }
+    }
+
+    function startAmbientKeepalive() {
+      if (!isMobileDevice() || !hasAnyAmbientOn() || s.applyingFolder) return;
+      if (!isMainAudioPaused() && !s.fadingToPause) return;
+      const audio = ensureKeepaliveAudio();
+      keepaliveWantPlay = true;
+      if (!audio.paused) {
+        if (isMainAudioPaused()) setMediaSessionPlaybackState('playing');
+        return;
+      }
+      const gen = ++keepaliveGen;
+      try {
+        const p = audio.play();
+        if (p && typeof p.then === 'function') {
+          p.then(() => {
+            keepalivePrimed = true;
+            if (gen === keepaliveGen && keepaliveWantPlay && isMainAudioPaused()) {
+              setMediaSessionPlaybackState('playing');
+            }
+          }).catch(() => {
+            if (gen === keepaliveGen) keepaliveWantPlay = false;
+          });
+        } else {
+          keepalivePrimed = true;
+          if (isMainAudioPaused()) setMediaSessionPlaybackState('playing');
+        }
+      } catch {
+        if (gen === keepaliveGen) keepaliveWantPlay = false;
+      }
+    }
+
+    function stopAmbientKeepalive() {
+      keepaliveWantPlay = false;
+      keepaliveGen++;
+      if (keepaliveAudio && !keepaliveAudio.paused) {
+        try { keepaliveAudio.pause(); } catch {}
+      }
+    }
+
+    function syncAmbientKeepalive({ userAction = false } = {}) {
+      if (hasAnyAmbientOn()) {
+        if (userAction && ambientExternallyMuted) {
+          ambientPausedSource = null;
+          applyAmbientMuteState(false, 200);
+        }
+        if (!ambientExternallyMuted && (isMainAudioPaused() || s.fadingToPause)) {
+          startAmbientKeepalive();
+        } else if (userAction && !isMainAudioPaused() && !s.fadingToPause) {
+          primeAmbientKeepalive();
+        }
+      } else {
+        stopAmbientKeepalive();
+        ambientPausedSource = null;
+        if (ambientExternallyMuted) applyAmbientMuteState(false, 50);
+      }
+    }
+
+    function markLocalMainPause() {
+      localMainPausePending = true;
+      clearTimeout(localMainPauseResetTimer);
+      localMainPauseResetTimer = window.setTimeout(() => {
+        localMainPauseResetTimer = undefined;
+        localMainPausePending = false;
+      }, 500);
+    }
+
+    function prepareAmbientKeepalive() {
+      if (!hasAnyAmbientOn()) return;
+      if (ambientExternallyMuted) {
+        ambientPausedSource = null;
+        applyAmbientMuteState(false, 200);
+      }
+      startAmbientKeepalive();
+    }
+
+    function beginTrackSwitchAmbientFade() {
+      if (!hasAnyAmbientOn()) return;
+      ambientTrackSwitchDucked = true;
+      clearTimeout(trackSwitchRestoreTimer);
+      syncAmbientLayerGains(120, 0.03);
+      trackSwitchRestoreTimer = window.setTimeout(() => {
+        trackSwitchRestoreTimer = undefined;
+        endTrackSwitchAmbientFade();
+      }, 5000);
+    }
+
+    function endTrackSwitchAmbientFade() {
+      clearTimeout(trackSwitchRestoreTimer);
+      trackSwitchRestoreTimer = undefined;
+      if (!ambientTrackSwitchDucked) return;
+      ambientTrackSwitchDucked = false;
+      if (!ambientExternallyMuted) {
+        syncAmbientLayerGains(600, 0.22);
+        if (isMainAudioPaused() && hasAnyAmbientOn()) startAmbientKeepalive();
+      }
+    }
+
+    function onMainAudioPlay() {
+      localMainPausePending = false;
+      clearTimeout(localMainPauseResetTimer);
+      localMainPauseResetTimer = undefined;
+      stopAmbientKeepalive();
+      ambientPausedSource = null;
+      if (ambientExternallyMuted) applyAmbientMuteState(false, 220);
+    }
+
+    function onMainAudioPlaying() {
+      if (!ambientTrackSwitchDucked) return;
+      clearTimeout(trackSwitchRestoreTimer);
+      trackSwitchRestoreTimer = window.setTimeout(() => {
+        trackSwitchRestoreTimer = undefined;
+        endTrackSwitchAmbientFade();
+      }, 1200);
+    }
+
+    function onMainAudioPause() {
+      const wasLocal = localMainPausePending;
+      localMainPausePending = false;
+      clearTimeout(localMainPauseResetTimer);
+      localMainPauseResetTimer = undefined;
+      if (ambientTrackSwitchDucked) return;
+      if (s.applyingFolder || !hasAnyAmbientOn() || !isMobileDevice()) return;
+      if (el.audio?.ended && s.sleepEndOfTrack) return;
+      if (wasLocal || el.audio?.ended) {
+        startAmbientKeepalive();
+      } else {
+        stopAmbientKeepalive();
+        ambientPausedSource = 'main';
+        applyAmbientMuteState(true, 60);
+      }
+    }
+
+    function isAmbientKeepalivePlaying() {
+      return Boolean(keepaliveWantPlay && keepaliveAudio && !keepaliveAudio.paused);
+    }
+
+    function isAmbientPausedViaKeepalive() {
+      return ambientExternallyMuted && ambientPausedSource === 'keepalive';
+    }
+
+    function pauseAmbientKeepaliveExternal() {
+      if (!isAmbientKeepalivePlaying() || !keepaliveAudio) return;
+      ambientPausedSource = 'keepalive';
+      applyAmbientMuteState(true, 60);
+      setMediaSessionPlaybackState('paused');
+      try { keepaliveAudio.pause(); } catch {}
+    }
+
+    function resumeAmbientKeepalive() {
+      if (!hasAnyAmbientOn() || !isMainAudioPaused()) return;
+      ambientPausedSource = null;
+      applyAmbientMuteState(false, 220);
+      startAmbientKeepalive();
+    }
 
     /** @type {Record<'purr' | 'fire', { label: string, build: (ctx: AudioContext) => AudioBuffer, buffer: AudioBuffer | null, src: AudioBufferSourceNode | null, gain: GainNode | null, stopTimer: number | undefined, generation: number }>} */
     const ambientNodes = {
@@ -367,6 +701,7 @@
           node.src = null;
           node.gain = null;
           if (kind === 'purr') ctx.clock?.onPurrChange?.(false);
+          syncAmbientKeepalive();
           ctx.library.savePrefs();
           console.error(`Unable to play ${node.label.toLowerCase()} audio`, error);
           showToast(`${node.label}: playback failed`);
@@ -393,9 +728,13 @@
             node.src = src;
             node.gain = gain;
           }
+          if (ambientExternallyMuted && persist) {
+            ambientPausedSource = null;
+            applyAmbientMuteState(false, 200);
+          }
           const scheduleRampIn = () => {
             if (generation !== node.generation || !state.on || !node.gain || !chimeAudioCtx) return;
-            rampGainNode(node.gain, state.vol, 550);
+            rampGainNode(node.gain, isAmbientGainSuppressed() ? 0 : state.vol, 550);
           };
           if (audioCtx.state === 'suspended') {
             audioCtx.resume().then(scheduleRampIn).catch(fail);
@@ -407,8 +746,10 @@
           return;
         }
         if (kind === 'purr') ctx.clock?.onPurrChange?.(true);
+        syncAmbientKeepalive({ userAction: persist });
       } else {
         if (kind === 'purr') ctx.clock?.onPurrChange?.(false);
+        syncAmbientKeepalive();
         const offMs = Math.max(50, Number(fadeMs) || 1400);
         if (node.gain && chimeAudioCtx) rampGainNode(node.gain, 0, offMs);
         node.stopTimer = window.setTimeout(() => {
@@ -428,7 +769,12 @@
       const node = ambientNodes[kind];
       const state = s.ambient[kind];
       state.vol = Math.round(clamp(volume, 0.05, 1) * 100) / 100;
-      if (state.on && node.gain && chimeAudioCtx) rampGainNode(node.gain, state.vol, 80);
+      if (state.on && ambientExternallyMuted) {
+        ambientPausedSource = null;
+        applyAmbientMuteState(false, 200);
+      }
+      if (state.on && node.gain && chimeAudioCtx) rampGainNode(node.gain, isAmbientGainSuppressed() ? 0 : state.vol, 80);
+      if (state.on) syncAmbientKeepalive({ userAction: true });
       if (persist) ctx.library.savePrefs();
       showToast(`${node.label}: ${Math.round(state.vol * 100)}%`);
     }
@@ -491,6 +837,7 @@
     }
 
     function getBgNoiseTargetGain() {
+      if (isAmbientGainSuppressed()) return 0;
       let effVol = s.bgNoiseVol;
       const cs = ctx.clock.getState();
       if (cs.breathNoiseDucking) effVol = Math.min(effVol, 0.5);
@@ -515,6 +862,7 @@
     function setBgNoiseVolume(nextVol, persist = true) {
       ctx.clock.clearNoiseDuckFlags();
       s.bgNoiseVol = Math.round(clamp(nextVol, 0.05, 1) * 100) / 100;
+      if (s.bgNoiseOn) syncAmbientKeepalive({ userAction: true });
       syncBgNoiseVolume();
       if (persist) ctx.library.savePrefs();
       showToast(`Noise: ${Math.round(s.bgNoiseVol * 100)}%`);
@@ -572,27 +920,35 @@
             bgNoiseSrc = src;
             bgNoiseGain = gain;
           }
+          if (ambientExternallyMuted && persist) {
+            ambientPausedSource = null;
+            applyAmbientMuteState(false, 200);
+          }
           const scheduleRampIn = () => {
             if (!s.bgNoiseOn || !bgNoiseGain || !chimeAudioCtx) return;
             const now = chimeAudioCtx.currentTime;
             const startGain = isNew ? 0.0001 : Math.max(0.0001, bgNoiseGain.gain.value);
+            const targetGain = isAmbientGainSuppressed() ? 0 : Math.max(0.0002, getBgNoiseTargetGain());
             bgNoiseGain.gain.cancelScheduledValues(now);
             bgNoiseGain.gain.setValueAtTime(startGain, now);
-            bgNoiseGain.gain.setTargetAtTime(Math.max(0.0002, getBgNoiseTargetGain()), now, 0.55);
+            bgNoiseGain.gain.setTargetAtTime(targetGain, now, 0.55);
           };
           if (audioCtx.state === 'suspended') {
             audioCtx.resume().then(scheduleRampIn).catch(() => {});
           } else {
             scheduleRampIn();
           }
+          syncAmbientKeepalive({ userAction: persist });
           if (!silent) showToast(`Noise: ON (${Math.round(s.bgNoiseVol * 100)}%)`);
         } catch {
           s.bgNoiseOn = false;
           document.body.classList.remove('noise-on');
+          syncAmbientKeepalive();
         }
         return;
       }
 
+      syncAmbientKeepalive();
       const offMs = Math.max(50, Number(fadeMs) || 1400);
       if (bgNoiseGain && chimeAudioCtx) {
         try {
@@ -1037,6 +1393,19 @@
       setBgNoise,
       setAmbient,
       setAmbientVolume,
+      markLocalMainPause,
+      primeAmbientKeepalive,
+      prepareAmbientKeepalive,
+      beginTrackSwitchAmbientFade,
+      endTrackSwitchAmbientFade,
+      stopAmbientKeepalive,
+      onMainAudioPlay,
+      onMainAudioPlaying,
+      onMainAudioPause,
+      isAmbientKeepalivePlaying,
+      isAmbientPausedViaKeepalive,
+      pauseAmbientKeepaliveExternal,
+      resumeAmbientKeepalive,
       runChimeAudioSequence,
       clearSheetChime,
       clearSheetChimeTimer,

@@ -38,6 +38,8 @@ Zero-build offline PWA audio player for long mixes, podcasts, and local folders.
 
 **Minimal view:** hides the cassette deck; track title appears as a toast on track switch or player click (which also pins/unpins time labels). An **Update** button appears automatically when a new PWA version is ready.
 
+**Mobile Bluetooth ambient:** on mobile with ambient sound active, pausing from UI or headset/lockscreen keeps ambient running smoothly via a silent keepalive stream (2nd **Pause** pauses ambient too); **Next/Previous track** stops keepalive and resumes the current music track without skipping.
+
 ## Shortcuts
 
 > Letter shortcuts work in any keyboard layout.

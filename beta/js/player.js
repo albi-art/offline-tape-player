@@ -116,6 +116,7 @@
           ctx.modes.syncRadioLivePos();
         }
         if (wasPaused) {
+          ctx.sound.primeAmbientKeepalive?.();
           el.audio.volume = 0;
           const p = el.audio.play();
           if (p && typeof p.then === 'function') {
@@ -125,19 +126,24 @@
             ctx.sound.rampAudioVolume(0, targetVol, PLAY_FADE_MS);
           }
         } else {
+          ctx.sound.stopAmbientKeepalive?.();
           ctx.sound.rampAudioVolume(el.audio.volume, targetVol, PLAY_FADE_MS);
         }
       } else {
         cancelPlayFade();
         if (targetVol <= 0.01) {
+          ctx.sound.markLocalMainPause?.();
           el.audio.pause();
+          ctx.sound.prepareAmbientKeepalive?.();
           return;
         }
         s.fadingToPause = true;
+        ctx.sound.prepareAmbientKeepalive?.();
         ctx.sound.rampAudioVolume(el.audio.volume, 0, PLAY_FADE_MS);
         playFadeTimer = window.setTimeout(() => {
           playFadeTimer = undefined;
           s.fadingToPause = false;
+          ctx.sound.markLocalMainPause?.();
           el.audio.pause();
           el.audio.volume = getTargetAudioVolume();
         }, PLAY_FADE_MS + 10);
@@ -251,6 +257,9 @@
         ? ctx.library.resolveEffectivePos(baseT, savedD, origTs)
         : 0;
 
+      ctx.sound.markLocalMainPause?.();
+      if (shouldPlay && !s.applyingFolder) ctx.sound.beginTrackSwitchAmbientFade?.();
+      if (!el.audio.paused) el.audio.pause();
       setAudioFile(tr.file);
       ctx.modes.syncAudioLoopToRadio();
       el.audio.playbackRate = s.curSpeed;
@@ -297,7 +306,7 @@
         ctx.playlist.updatePlaylistItem(index);
         syncMediaPosition();
         syncLayout();
-        if (shouldPlay) el.audio.play().catch(() => {});
+        if (shouldPlay) el.audio.play().catch(() => { ctx.sound.endTrackSwitchAmbientFade?.(); });
       };
 
       if (prevIdx >= 0 && prevIdx !== index) ctx.playlist.updatePlaylistItem(prevIdx);

@@ -1644,3 +1644,529 @@ test('[beta/index.html] pasted or dropped image persists in IndexedDB and enable
   assert.equal(state2.bgCustomImageUrl, 'blob:bg-2');
   assert.equal(state2.bgMode, 'custom');
 });
+
+function createKeepaliveTestHarness(relPath, { mobile = true, includeAmbient = true } = {}) {
+  const loaded = loadPlayerModule(relPath);
+  const { window, advanceTime } = loaded;
+  const createdAudio = [];
+  const gains = new Map();
+  let audioCtxInstance = null;
+  let suspendCount = 0;
+  let resumeCount = 0;
+  let saves = 0;
+
+  const mediaSession = {
+    playbackState: 'none',
+    handlers: new Map(),
+    setActionHandler(k, fn) { this.handlers.set(k, fn); }
+  };
+  window.navigator = {
+    userAgent: mobile
+      ? 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36'
+      : 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/131.0 Safari/537.36',
+    mediaSession
+  };
+  window.matchMedia = () => ({ matches: mobile });
+
+  // Force data URI fallback so test can inspect actual RIFF/WAVE bytes directly
+  window.URL = { createObjectURL: undefined };
+
+  const origCreateElement = window.document.createElement.bind(window.document);
+  window.document.createElement = (tag) => {
+    const node = origCreateElement(tag);
+    if (tag === 'audio') {
+      const listeners = new Map();
+      node.listeners = listeners;
+      node.playCalls = 0;
+      node.pauseCalls = 0;
+      node.muted = false;
+      node.volume = 1;
+      node.loop = false;
+      node.paused = true;
+      node.addEventListener = (type, fn) => {
+        if (!listeners.has(type)) listeners.set(type, []);
+        listeners.get(type).push(fn);
+      };
+      node.emit = (type) => {
+        for (const fn of (listeners.get(type) || [])) fn({ type, target: node });
+      };
+      node.play = () => {
+        node.playCalls++;
+        node.paused = false;
+        node.emit('play');
+        return Promise.resolve();
+      };
+      node.pause = () => {
+        node.pauseCalls++;
+        node.paused = true;
+        node.emit('pause');
+      };
+      createdAudio.push(node);
+    }
+    return node;
+  };
+
+  window.AudioContext = class {
+    constructor() {
+      this.state = 'running';
+      this.currentTime = 0;
+      this.sampleRate = 44100;
+      this.destination = {};
+      audioCtxInstance = this;
+    }
+    resume() {
+      resumeCount++;
+      this.state = 'running';
+      return Promise.resolve();
+    }
+    suspend() {
+      suspendCount++;
+      this.state = 'suspended';
+      return Promise.resolve();
+    }
+    createBuffer(channels, length, sampleRate) {
+      const data = Array.from({ length: channels }, () => new Float32Array(length));
+      return { numberOfChannels: channels, length, sampleRate, getChannelData: (ch) => data[ch] };
+    }
+    createBufferSource() {
+      return { buffer: null, loop: false, connect() {}, start() {}, stop() {} };
+    }
+    createBiquadFilter() {
+      return { type: 'lowpass', frequency: { value: 0 }, Q: { value: 0 }, connect() {} };
+    }
+    createGain() {
+      const gain = {
+        value: 0,
+        cancelScheduledValues() {},
+        setValueAtTime(v) { this.value = v; },
+        linearRampToValueAtTime(v) { this.value = v; },
+        setTargetAtTime(v) { this.value = v; }
+      };
+      const id = gains.size;
+      gains.set(id, gain);
+      return { gain, connect() {} };
+    }
+  };
+
+  const mainAudio = { src: 'blob:track', paused: true, ended: false, volume: 1 };
+  const state = {
+    bgNoiseOn: false,
+    bgNoiseVol: 0.5,
+    applyingFolder: false,
+    fadingToPause: false,
+    sleepEndOfTrack: false,
+    ...(includeAmbient ? { ambient: { purr: { on: false, vol: 0.4 }, fire: { on: false, vol: 0.3 } } } : {})
+  };
+  const sound = window.TapeBeta.sound.createSoundController({
+    el: { audio: mainAudio },
+    ICONS: {},
+    state,
+    ui: { showToast() {} },
+    clock: { getState: () => ({ breathNoiseDucking: false, clockTimerNoiseDucking: false }), clearNoiseDuckFlags() {} },
+    library: { savePrefs: () => { saves++; } }
+  });
+
+  return {
+    sound,
+    state,
+    mainAudio,
+    createdAudio,
+    gains,
+    mediaSession,
+    advanceTime,
+    getAudioCtx: () => audioCtxInstance,
+    getSuspendCount: () => suspendCount,
+    getResumeCount: () => resumeCount,
+    getSaves: () => saves
+  };
+}
+
+test('[beta/index.html] desktop does not start silent keepalive audio for ambient layers', async () => {
+  const h = createKeepaliveTestHarness('beta/index.html', { mobile: false });
+  h.sound.setBgNoise(true);
+  h.sound.setAmbient('purr', true);
+  await new Promise(setImmediate);
+  assert.equal(h.createdAudio.length, 0);
+  assert.equal(h.sound.isAmbientKeepalivePlaying(), false);
+});
+
+test('[beta/index.html] mobile keepalive uses valid 10s silent WAV and handles external pause/resume', async () => {
+  const h = createKeepaliveTestHarness('beta/index.html', { mobile: true });
+  h.sound.setBgNoise(true);
+  h.sound.setAmbient('purr', true);
+  await new Promise(setImmediate);
+
+  assert.equal(h.createdAudio.length, 1);
+  const keepalive = h.createdAudio[0];
+  assert.equal(keepalive.loop, true);
+  assert.equal(keepalive.muted, false);
+  assert.equal(keepalive.volume, 1);
+  assert.equal(keepalive.getAttribute('playsinline'), '');
+  assert.equal(keepalive.paused, false);
+  assert.equal(h.sound.isAmbientKeepalivePlaying(), true);
+  assert.equal(h.mediaSession.playbackState, 'playing');
+
+  // Validate WAV header and 10s silence payload
+  assert.ok(keepalive.src.startsWith('data:audio/wav;base64,'));
+  const wav = Buffer.from(keepalive.src.slice('data:audio/wav;base64,'.length), 'base64');
+  assert.equal(wav.toString('ascii', 0, 4), 'RIFF');
+  assert.equal(wav.toString('ascii', 8, 12), 'WAVE');
+  const sampleRate = wav.readUInt32LE(24);
+  const dataSize = wav.readUInt32LE(40);
+  assert.equal(sampleRate, 8000);
+  assert.equal(dataSize, 8000 * 10 * 2);
+  assert.equal(wav.length, 44 + dataSize);
+  assert.ok(wav.subarray(44).every((b) => b === 0), 'keepalive WAV payload must be PCM silence');
+
+  const noiseGain = h.gains.get(0);
+  const purrGain = h.gains.get(1);
+  assert.ok(noiseGain.value > 0);
+  assert.equal(purrGain.value, 0.4);
+  const savesBefore = h.getSaves();
+
+  // Simulate OS / other app interrupting keepalive stream
+  keepalive.paused = true;
+  keepalive.emit('pause');
+  assert.equal(noiseGain.value, 0);
+  assert.equal(purrGain.value, 0);
+  assert.equal(h.state.bgNoiseOn, true);
+  assert.equal(h.state.ambient.purr.on, true);
+  assert.equal(h.sound.isAmbientPausedViaKeepalive(), true);
+  assert.equal(h.mediaSession.playbackState, 'paused');
+  assert.equal(h.getSaves(), savesBefore, 'external pause must not overwrite prefs');
+
+  h.advanceTime(150);
+  assert.equal(h.getSuspendCount(), 1);
+  assert.equal(h.getAudioCtx().state, 'suspended');
+
+  // Simulate OS / Bluetooth resuming keepalive stream
+  keepalive.paused = false;
+  keepalive.emit('play');
+  assert.equal(h.getAudioCtx().state, 'running');
+  assert.ok(noiseGain.value > 0);
+  assert.equal(purrGain.value, 0.4);
+  assert.equal(h.sound.isAmbientPausedViaKeepalive(), false);
+  assert.equal(h.mediaSession.playbackState, 'playing');
+
+  // Simulate external pause followed by user pressing Play in main player UI
+  keepalive.paused = true;
+  keepalive.emit('pause');
+  h.advanceTime(150);
+  assert.equal(h.getAudioCtx().state, 'suspended');
+  assert.equal(purrGain.value, 0);
+
+  h.mainAudio.paused = false;
+  h.sound.onMainAudioPlay();
+  assert.equal(h.getAudioCtx().state, 'running');
+  assert.ok(noiseGain.value > 0);
+  assert.equal(purrGain.value, 0.4);
+  assert.equal(h.sound.isAmbientPausedViaKeepalive(), false);
+  assert.equal(h.sound.isAmbientKeepalivePlaying(), false);
+});
+
+test('[beta/index.html] mobile local main pause starts keepalive; external main pause mutes ambient', async () => {
+  const h = createKeepaliveTestHarness('beta/index.html', { mobile: true });
+  h.mainAudio.paused = false;
+  h.sound.setBgNoise(true);
+  await new Promise(setImmediate);
+  assert.equal(h.createdAudio.length, 1, 'should prime keepalive element during user gesture');
+  assert.equal(h.createdAudio[0].paused, true, 'primed keepalive must remain paused while main track is playing');
+  assert.equal(h.sound.isAmbientKeepalivePlaying(), false, 'must not start keepalive while main track is playing');
+
+  // Local UI pause -> starts keepalive and keeps noise audible
+  h.sound.markLocalMainPause();
+  h.mainAudio.paused = true;
+  h.sound.onMainAudioPause();
+  await new Promise(setImmediate);
+  assert.equal(h.createdAudio.length, 1);
+  assert.equal(h.createdAudio[0].paused, false);
+  assert.ok(h.gains.get(0).value > 0);
+
+  // Resume main track -> stops keepalive (without triggering external mute)
+  h.mainAudio.paused = false;
+  h.sound.onMainAudioPlay();
+  assert.equal(h.createdAudio[0].paused, true);
+  assert.ok(h.gains.get(0).value > 0);
+  assert.equal(h.sound.isAmbientPausedViaKeepalive(), false);
+
+  // External pause on main track (no markLocalMainPause) -> mutes ambient, does not hijack focus
+  h.mainAudio.paused = true;
+  h.sound.onMainAudioPause();
+  assert.equal(h.createdAudio[0].paused, true);
+  assert.equal(h.gains.get(0).value, 0);
+  assert.equal(h.sound.isAmbientPausedViaKeepalive(), false);
+
+  // Main track plays again -> restores ambient
+  h.mainAudio.paused = false;
+  h.sound.onMainAudioPlay();
+  assert.ok(h.gains.get(0).value > 0);
+});
+
+test('[beta/index.html] turning off all ambient stops keepalive cleanly and lockscreen pause/resume works', async () => {
+  const h = createKeepaliveTestHarness('beta/index.html', { mobile: true });
+  h.sound.setBgNoise(true);
+  await new Promise(setImmediate);
+  const keepalive = h.createdAudio[0];
+  assert.equal(h.sound.isAmbientKeepalivePlaying(), true);
+
+  // External pause via helper (MediaSession 'pause' path) and resume via helper (MediaSession 'play' path)
+  h.sound.pauseAmbientKeepaliveExternal();
+  assert.equal(keepalive.paused, true);
+  assert.equal(h.gains.get(0).value, 0);
+  assert.equal(h.sound.isAmbientPausedViaKeepalive(), true);
+  assert.equal(h.mediaSession.playbackState, 'paused');
+
+  h.sound.resumeAmbientKeepalive();
+  await new Promise(setImmediate);
+  assert.equal(keepalive.paused, false);
+  assert.ok(h.gains.get(0).value > 0);
+  assert.equal(h.sound.isAmbientKeepalivePlaying(), true);
+
+  // Turning off last ambient layer stops keepalive without setting external mute state
+  h.sound.setBgNoise(false);
+  assert.equal(keepalive.paused, true);
+  assert.equal(h.sound.isAmbientKeepalivePlaying(), false);
+  assert.equal(h.sound.isAmbientPausedViaKeepalive(), false);
+});
+
+test('[beta/index.html] mediaSession nexttrack and previoustrack resume main track when keepalive is active', async () => {
+  const { api, window } = loadPlayerModule('beta/index.html');
+  window.Element = class Element {};
+  const handlers = new Map();
+  window.navigator = {
+    mediaSession: { setActionHandler: (k, fn) => handlers.set(k, fn) }
+  };
+
+  let keepalivePlaying = false;
+  let keepalivePaused = false;
+  let stopKeepaliveCalls = 0;
+  let markLocalPauseCalls = 0;
+  let prepareKeepaliveCalls = 0;
+  let pauseExternalCalls = 0;
+  let mainPlayCalls = 0;
+  let mainPauseCalls = 0;
+  const stepTrackCalls = [];
+  api.el.audio.src = 'blob:track';
+  api.el.audio.paused = true;
+  api.el.audio.play = () => { mainPlayCalls++; api.el.audio.paused = false; return Promise.resolve(); };
+  api.el.audio.pause = () => { mainPauseCalls++; api.el.audio.paused = true; };
+
+  const noop = () => {};
+  window.TapeBeta.events.bindEvents({
+    el: api.el,
+    ICONS: {},
+    KEYS: { prefs: 'tape_prefs' },
+    MODES: { MODE_NORMAL: 0, MODE_RANDOM_PLUS: 1, MODE_RADIO: 2 },
+    state: { sleepPreset: '0', sleepWaitReturn: false, curVolume: 1, tracks: [], curIdx: -1, mode: 0 },
+    ui: { showToast: noop, setTip: noop, bindTooltips: noop, closeQrPopup: noop },
+    gestures: { bindVolumeControl: noop, bindPlaySpeedMenu: noop, bindSheetSleepBar: noop, bindStepSeek: noop },
+    library: { persistCurrentProgress: noop },
+    clock: { bindEvents: noop, getState: () => ({ analogClockOn: false, calendarOn: false, breathOn: false }), syncCompactClockSlot: noop },
+    obsidian: { bindEvents: noop, closeObsidianModal: noop, openObsidianNote: noop },
+    player: { stepTrack: (dir, play) => stepTrackCalls.push([dir, play]) },
+    playlist: { updatePlaylistItem: noop },
+    modes: { setMode: noop, setShuffle: noop, setLoop: noop },
+    timers: { updateSleepBarUI: noop },
+    sound: {
+      isAmbientKeepalivePlaying: () => keepalivePlaying,
+      isAmbientPausedViaKeepalive: () => keepalivePaused,
+      stopAmbientKeepalive: () => { stopKeepaliveCalls++; keepalivePlaying = false; keepalivePaused = false; },
+      markLocalMainPause: () => { markLocalPauseCalls++; },
+      prepareAmbientKeepalive: () => { prepareKeepaliveCalls++; keepalivePlaying = true; },
+      pauseAmbientKeepaliveExternal: () => { pauseExternalCalls++; keepalivePlaying = false; keepalivePaused = true; }
+    },
+    setSheets: noop
+  });
+
+  // 1st headset/lockscreen Pause while main track is playing -> marks local pause, pauses main, starts keepalive
+  api.el.audio.paused = false;
+  handlers.get('pause')();
+  assert.equal(markLocalPauseCalls, 1);
+  assert.equal(mainPauseCalls, 1);
+  assert.equal(api.el.audio.paused, true);
+  assert.equal(prepareKeepaliveCalls, 1);
+  assert.equal(pauseExternalCalls, 0);
+
+  // Desynced headset 'play' while keepalive is already playing -> pauses keepalive instead of resuming main track
+  handlers.get('play')();
+  assert.equal(pauseExternalCalls, 1);
+  assert.equal(mainPlayCalls, 0);
+  assert.equal(keepalivePlaying, false);
+  assert.equal(keepalivePaused, true);
+
+  // 2nd headset/lockscreen Pause while keepalive is playing -> pauses ambient too
+  keepalivePaused = false;
+  keepalivePlaying = true;
+  handlers.get('pause')();
+  assert.equal(pauseExternalCalls, 2);
+  assert.equal(keepalivePlaying, false);
+  assert.equal(keepalivePaused, true);
+
+  // Keepalive playing + main track paused -> nexttrack stops keepalive and resumes main track
+  keepalivePaused = false;
+  keepalivePlaying = true;
+  handlers.get('nexttrack')();
+  await new Promise(setImmediate);
+  assert.equal(stopKeepaliveCalls, 1);
+  assert.equal(mainPlayCalls, 1);
+  assert.equal(stepTrackCalls.length, 0);
+
+  // Keepalive externally paused + main track paused -> previoustrack stops keepalive and resumes main track
+  api.el.audio.paused = true;
+  keepalivePaused = true;
+  handlers.get('previoustrack')();
+  await new Promise(setImmediate);
+  assert.equal(stopKeepaliveCalls, 2);
+  assert.equal(mainPlayCalls, 2);
+  assert.equal(stepTrackCalls.length, 0);
+
+  // Main track playing -> nexttrack/previoustrack switch tracks normally
+  keepalivePlaying = true;
+  api.el.audio.paused = false;
+  handlers.get('nexttrack')();
+  handlers.get('previoustrack')();
+  assert.deepEqual(stepTrackCalls, [[1, true], [-1, true]]);
+  assert.equal(mainPlayCalls, 2);
+
+  // Main track paused, no keepalive active -> nexttrack/previoustrack switch tracks normally
+  api.el.audio.paused = true;
+  keepalivePlaying = false;
+  keepalivePaused = false;
+  handlers.get('nexttrack')();
+  handlers.get('previoustrack')();
+  assert.deepEqual(stepTrackCalls, [[1, true], [-1, true], [1, true], [-1, true]]);
+  assert.equal(mainPlayCalls, 2);
+});
+
+test('[beta/index.html] selectTrack smoothly ducks ambient during track switch and restores on next track play or failure', async () => {
+  const h = createKeepaliveTestHarness('beta/index.html', { mobile: true });
+  const { api, window } = loadPlayerModule('beta/index.html');
+  window.URL = { createObjectURL: (f) => `blob:${f.name}`, revokeObjectURL: () => {} };
+  const noop = () => {};
+  const audio = api.el.audio;
+  let rejectNextPlay = false;
+  audio.paused = false;
+  audio.src = 'blob:t1.mp3';
+  audio.pause = () => {
+    audio.paused = true;
+    h.mainAudio.paused = true;
+    h.sound.onMainAudioPause();
+  };
+  audio.play = () => {
+    if (rejectNextPlay) return Promise.reject(new Error('play failed'));
+    audio.paused = false;
+    h.mainAudio.paused = false;
+    h.sound.onMainAudioPlay();
+    return Promise.resolve();
+  };
+
+  // Start white noise + purr while Track 1 is playing
+  h.mainAudio.paused = false;
+  h.sound.setBgNoise(true);
+  h.sound.setAmbient('purr', true);
+  await new Promise(setImmediate);
+  const noiseGain = h.gains.get(0);
+  const purrGain = h.gains.get(1);
+  assert.ok(noiseGain.value > 0);
+  assert.equal(purrGain.value, 0.4);
+  assert.equal(h.sound.isAmbientKeepalivePlaying(), false);
+
+  const player = window.TapeBeta.player.createPlayerController({
+    el: api.el,
+    ICONS: {},
+    MODES: { MODE_NORMAL: 0, MODE_RANDOM_PLUS: 1, MODE_RADIO: 2 },
+    state: {
+      curVolume: 1,
+      curSpeed: 1,
+      curIdx: 0,
+      tracks: [
+        { id: 't1', name: 't1.mp3', file: { name: 't1.mp3' }, duration: 100 },
+        { id: 't2', name: 't2.mp3', file: { name: 't2.mp3' }, duration: 100 }
+      ],
+      progressCache: {},
+      applyingFolder: false,
+      radioOn: false,
+      shuffleOn: false,
+      minimalView: false,
+      appClean: false,
+      fadingToPause: false
+    },
+    ui: { setTip: noop, showToast: noop },
+    sound: h.sound,
+    clock: { getState: () => ({ breathDucking: false, clockTimerDucking: false }), syncCompactClockSlot: noop },
+    library: { saveLastTrack: noop, getRadioRefTs: () => null, getInitTrackOffset: () => 0, resolveEffectivePos: (t) => t },
+    modes: { syncAudioLoopToRadio: noop },
+    playlist: { updateCountUI: noop, updatePlaylistItem: noop, renderTapeArc: noop },
+    timers: { isStopwatchRunning: () => false }
+  });
+
+  // Switch Track 1 -> Track 2: ambient fades to 0, AudioContext stays running, keepalive does NOT start
+  player.selectTrack(1, true, false);
+  await new Promise(setImmediate);
+  assert.equal(audio.paused, true);
+  assert.equal(noiseGain.value, 0);
+  assert.equal(purrGain.value, 0);
+  assert.equal(h.getAudioCtx().state, 'running');
+  assert.equal(h.sound.isAmbientKeepalivePlaying(), false);
+
+  // Track 2 calls play() (onplay fires): ambient MUST stay muted until onplaying + 1200ms
+  audio.duration = 100;
+  audio.onloadedmetadata();
+  await new Promise(setImmediate);
+  assert.equal(audio.paused, false);
+  assert.equal(noiseGain.value, 0);
+  assert.equal(purrGain.value, 0);
+  assert.equal(h.sound.isAmbientKeepalivePlaying(), false);
+
+  // onplaying arrives -> still muted for 1200ms settle window
+  h.sound.onMainAudioPlaying();
+  h.advanceTime(1199);
+  assert.equal(noiseGain.value, 0);
+  assert.equal(purrGain.value, 0);
+
+  // After 1200ms settle -> ambient fades back in, keepalive stays off
+  h.advanceTime(1);
+  assert.ok(noiseGain.value > 0);
+  assert.equal(purrGain.value, 0.4);
+  assert.equal(h.sound.isAmbientKeepalivePlaying(), false);
+
+  // Rapid skip during the 1200ms settle window cancels the first restore timer
+  player.selectTrack(0, true, false);
+  audio.onloadedmetadata();
+  h.sound.onMainAudioPlaying();
+  h.advanceTime(800);
+  assert.equal(noiseGain.value, 0);
+  player.selectTrack(1, true, false);
+  audio.onloadedmetadata();
+  h.sound.onMainAudioPlaying();
+  h.advanceTime(800);
+  assert.equal(noiseGain.value, 0, 'first restore timer must have been cancelled on rapid skip');
+  h.advanceTime(400);
+  assert.ok(noiseGain.value > 0);
+  assert.equal(purrGain.value, 0.4);
+
+  // Safety fallback: if next track play() rejects, ambient restores and keepalive takes over on mobile
+  rejectNextPlay = true;
+  player.selectTrack(0, true, false);
+  assert.equal(noiseGain.value, 0);
+  assert.equal(purrGain.value, 0);
+  audio.onloadedmetadata();
+  await new Promise(setImmediate);
+  assert.ok(noiseGain.value > 0);
+  assert.equal(purrGain.value, 0.4);
+  assert.equal(h.sound.isAmbientKeepalivePlaying(), true);
+
+  // Timeout fallback: if onplaying never fires, 5000ms timer restores ambient and starts keepalive
+  h.mainAudio.paused = false;
+  h.sound.onMainAudioPlay();
+  audio.paused = false;
+  player.selectTrack(1, true, false);
+  assert.equal(noiseGain.value, 0);
+  h.advanceTime(4999);
+  assert.equal(noiseGain.value, 0);
+  h.advanceTime(1);
+  await new Promise(setImmediate);
+  assert.ok(noiseGain.value > 0);
+  assert.equal(purrGain.value, 0.4);
+  assert.equal(h.sound.isAmbientKeepalivePlaying(), true);
+});

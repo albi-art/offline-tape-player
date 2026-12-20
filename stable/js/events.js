@@ -431,12 +431,43 @@
     };
 
     if ('mediaSession' in navigator) {
+      const resumeMainTrackFromKeepalive = () => {
+        if (!el.audio.paused || !el.audio.src) return false;
+        if (!ctx.sound.isAmbientKeepalivePlaying?.() && !ctx.sound.isAmbientPausedViaKeepalive?.()) return false;
+        ctx.sound.stopAmbientKeepalive?.();
+        el.audio.play().then(() => { s.sleepWaitReturn = s.sleepPreset !== '0'; }).catch(() => {});
+        return true;
+      };
       /** @type {[MediaSessionAction, MediaSessionActionHandler][]} */
       const handlers = [
-        ['play', () => el.audio.play().then(() => { s.sleepWaitReturn = s.sleepPreset !== '0' }).catch(() => {})],
-        ['pause', () => el.audio.pause()],
-        ['previoustrack', () => ctx.player.stepTrack(-1, true)],
-        ['nexttrack', () => ctx.player.stepTrack(1, true)],
+        ['play', () => {
+          if (el.audio.paused && ctx.sound.isAmbientPausedViaKeepalive?.()) {
+            ctx.sound.resumeAmbientKeepalive();
+            return;
+          }
+          if (el.audio.paused && ctx.sound.isAmbientKeepalivePlaying?.()) {
+            ctx.sound.pauseAmbientKeepaliveExternal();
+            return;
+          }
+          el.audio.play().then(() => { s.sleepWaitReturn = s.sleepPreset !== '0'; }).catch(() => {});
+        }],
+        ['pause', () => {
+          if (!el.audio.paused) {
+            ctx.sound.markLocalMainPause?.();
+            el.audio.pause();
+            ctx.sound.prepareAmbientKeepalive?.();
+          } else if (ctx.sound.isAmbientKeepalivePlaying?.()) {
+            ctx.sound.pauseAmbientKeepaliveExternal();
+          }
+        }],
+        ['previoustrack', () => {
+          if (resumeMainTrackFromKeepalive()) return;
+          ctx.player.stepTrack(-1, true);
+        }],
+        ['nexttrack', () => {
+          if (resumeMainTrackFromKeepalive()) return;
+          ctx.player.stepTrack(1, true);
+        }],
         ['seekbackward', (d) => ctx.player.applySeekSec((el.audio.currentTime || 0) - (d?.seekOffset || 15), true)],
         ['seekforward', (d) => ctx.player.applySeekSec((el.audio.currentTime || 0) + (d?.seekOffset || 15), true)],
         ['seekto', (d) => { if (d?.seekTime !== undefined && Number.isFinite(d.seekTime)) ctx.player.applySeekSec(d.seekTime, true); }]
@@ -451,11 +482,15 @@
         s.radioPausedAtMs = 0;
         ctx.modes.syncRadioLivePos();
       }
+      ctx.sound.onMainAudioPlay?.();
       ctx.sound.resumeSpatialIfActive();
       ctx.modes.scheduleRadioDriftReport();
       ctx.player.updatePlayUI();
       ctx.library.persistCurrentProgress();
       if ('mediaSession' in navigator) { navigator.mediaSession.playbackState = 'playing'; ctx.player.syncMediaPosition(); }
+    };
+    el.audio.onplaying = () => {
+      ctx.sound.onMainAudioPlaying?.();
     };
     el.audio.onpause = () => {
       ctx.modes.cancelRadioDriftReport();
@@ -463,7 +498,11 @@
       ctx.player.updatePlayUI();
       ctx.library.persistCurrentProgress();
       if (s.curIdx >= 0) ctx.playlist.updatePlaylistItem(s.curIdx);
-      if ('mediaSession' in navigator) { navigator.mediaSession.playbackState = 'paused'; ctx.player.syncMediaPosition(); }
+      if ('mediaSession' in navigator) {
+        if (!ctx.sound.isAmbientKeepalivePlaying?.()) navigator.mediaSession.playbackState = 'paused';
+        ctx.player.syncMediaPosition();
+      }
+      ctx.sound.onMainAudioPause?.();
     };
     el.audio.ontimeupdate = () => {
       if (!s.seeking && el.audio.duration > 0) {

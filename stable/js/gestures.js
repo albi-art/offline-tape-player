@@ -385,6 +385,7 @@
           holding = false;
           if (wasPausedBeforeHold) {
             wasPausedBeforeHold = false;
+            ctx.sound.markLocalMainPause?.();
             el.audio.pause();
           }
           if (s.curIdx >= 0) { ctx.library.saveLastTrack(s.tracks[s.curIdx].id, el.audio.currentTime); ctx.playlist.updatePlaylistItem(s.curIdx); }
