@@ -199,6 +199,7 @@
         if (announce && elapsedSec > 0) showSheetPulse(formatStopwatch(elapsedSec), { visMs: 5000 });
       }
       syncAmbientClockShell();
+      ctx.ui?.syncBgColor?.();
       if (announce) showToast(breathOn ? 'Meditation: Begin' : 'Meditation: Done');
     }
 

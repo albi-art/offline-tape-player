@@ -21,11 +21,19 @@
   transition: opacity 0.55s ease, transform 0.55s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 0s;
 }
 .analog-clock:not(.visible) * { pointer-events: none !important; }
-body.has-folder-bg .analog-clock { position: relative; isolation: isolate; }
-body.has-folder-bg .analog-clock::before {
+.analog-clock { position: relative; isolation: isolate; }
+.analog-clock::before,
+.purr-cat::before {
   content: ''; position: absolute; inset: 4%; z-index: -1; border-radius: 50%; pointer-events: none;
   background: rgba(0, 0, 0, 0.5);
   -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+  opacity: 0; visibility: hidden;
+  transition: opacity 0.55s ease, visibility 0s linear 0.55s;
+}
+body.has-folder-bg .analog-clock::before,
+body.has-folder-bg .purr-cat::before {
+  opacity: 1; visibility: visible;
+  transition: opacity 0.55s ease, visibility 0s linear 0s;
 }
 .analog-clock.visible:active { transform: scale(0.97); transition: transform 0.14s ease; }
 .analog-clock svg { width: 100%; height: 100%; display: block; overflow: visible; }
@@ -35,7 +43,7 @@ body.has-folder-bg .analog-clock::before {
 .clock-face { display: none; opacity: 0.3; transition: opacity 0.2s ease; }
 .clock-face.visible { display: block; }
 .analog-clock:hover .clock-face { opacity: 0.85; }
-.clock-dot { fill: #6e5a4f; }
+.clock-dot { fill: var(--accent); }
 .clock-breath-ring {
   fill: none; stroke: var(--accent-hi); stroke-width: 1.5;
   transform-box: fill-box; transform-origin: center;
@@ -78,8 +86,8 @@ body.has-folder-bg .analog-clock::before {
 .clock-crown.shown:hover, .clock-crown.dragging { opacity: 0.92; pointer-events: auto; }
 .clock-crown.ringing { opacity: 0.95; pointer-events: auto; animation: clockTimerRing 1.3s ease-in-out infinite; }
 .clock-crown-hit { fill: transparent; stroke: none; pointer-events: all; }
-.clock-crown-body { fill: #2a211d; stroke: #8c6f5e; stroke-width: 1; }
-.clock-crown-knurl { stroke: #6e5a4f; stroke-width: 0.8; stroke-linecap: round; pointer-events: none; }
+.clock-crown-body { fill: var(--surface-2); stroke: var(--accent-mid); stroke-width: 1; }
+.clock-crown-knurl { stroke: var(--accent); stroke-width: 0.8; stroke-linecap: round; pointer-events: none; }
 .clock-cal-arc { display: none; opacity: 1; transition: opacity 0.6s ease; }
 .clock-cal-arc.visible { display: block; }
 .analog-clock.breathing .clock-cal-arc,
@@ -103,7 +111,7 @@ body.has-folder-bg .analog-clock::before {
 .clock-hand-offset { transform-origin: 60px 60px; transition: transform 1.8s cubic-bezier(0.22, 1, 0.36, 1); }
 .clock-hand-offset.winding { transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1); }
 .clock-hand-h {
-  stroke: #9e887a; stroke-width: 2.3; stroke-linecap: round;
+  stroke: var(--accent-mid); stroke-width: 2.3; stroke-linecap: round;
   stroke-dasharray: 30 60; stroke-dashoffset: 0; transition: stroke-dashoffset 0.75s ease;
 }
 .clock-hand-m {
@@ -118,7 +126,7 @@ body.has-folder-bg .analog-clock::before {
   display: grid; place-items: center;
   width: 188px; height: 188px;
   padding: 0; background: transparent; border-radius: 50%;
-  color: #8c6f5e;
+  color: var(--accent-mid);
   opacity: 0; visibility: hidden; pointer-events: none;
   transform: scale(0.92) translateY(6px);
   cursor: pointer; touch-action: manipulation;
@@ -130,12 +138,7 @@ body.has-folder-bg .analog-clock::before {
   transition: opacity 0.65s ease, transform 0.65s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 0s;
 }
 .purr-cat.visible:active { transform: scale(0.97); transition: transform 0.14s ease; }
-body.has-folder-bg .purr-cat { position: relative; isolation: isolate; }
-body.has-folder-bg .purr-cat::before {
-  content: ''; position: absolute; inset: 4%; z-index: -1; border-radius: 50%; pointer-events: none;
-  background: rgba(0, 0, 0, 0.5);
-  -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
-}
+.purr-cat { position: relative; isolation: isolate; }
 .purr-cat-svg {
   width: 158px; height: auto; display: block;
   fill: currentColor; overflow: visible;

@@ -1039,3 +1039,608 @@ test('[beta/index.html] purr cat replaces clock slot, clicks to clock, double-cl
   assert.equal(api.el.purrCat.classList.contains('visible'), false);
   assert.equal(api.el.analogClock.classList.contains('visible'), true);
 });
+
+test('[beta/index.html] background horizontal swipe changes session color, left edge resets, and meditation reverts to black', () => {
+  const { api, window } = loadPlayerModule('beta/index.html');
+  window.Element = class {};
+  window.document.body.hasPointerCapture = () => false;
+  window.document.body.releasePointerCapture = () => {};
+  window.document.body.setPointerCapture = () => {};
+  window.document.querySelector = () => null;
+  window.document.querySelectorAll = () => [];
+  window.matchMedia = () => ({ matches: false, addEventListener() {} });
+
+  const makeEmitter = (target) => {
+    const map = new Map();
+    target.addEventListener = (type, fn) => {
+      if (!map.has(type)) map.set(type, []);
+      map.get(type).push(fn);
+    };
+    return (type, event = {}) => {
+      for (const fn of map.get(type) || []) fn({ target, preventDefault() {}, stopPropagation() {}, ...event });
+    };
+  };
+  const emitDoc = makeEmitter(window.document);
+  const emitWin = makeEmitter(window);
+
+  const toasts = [];
+  const ambientCalls = [];
+  const noop = () => {};
+  const state = {
+    tracks: [],
+    curIdx: -1,
+    curVolume: 0.5,
+    mode: 0,
+    shuffleOn: false,
+    loopOn: false,
+    radioOn: false,
+    bgNoiseOn: false,
+    bgNoiseVol: 0.35,
+    ambient: { purr: { on: false, vol: 0.35 }, fire: { on: false, vol: 0.35 } },
+    fadingToPause: false,
+    minimalView: false,
+    sleepPreset: '0',
+    pickingFolder: false,
+    bgColorHue: null,
+    bgLastColorHue: null,
+    bgMode: 'color',
+    bgCustomImageUrl: null,
+    bgFolderImageUrl: null
+  };
+
+  api.el.launcher.classList.add('hidden');
+  api.el.bgColorPop.offsetWidth = 204;
+
+  const ctx = {
+    el: api.el,
+    ICONS: {},
+    KEYS: { prefs: 'tape_prefs', bgColor: 'tape_bg_color' },
+    ALLOWED_EXTS: new Set(),
+    MODES: { MODE_NORMAL: 0, MODE_RANDOM_PLUS: 1, MODE_RADIO: 2 },
+    state,
+    ui: {
+      showToast: (msg) => toasts.push(msg),
+      setTip: noop,
+      hideTooltip: noop,
+      bindTooltips: noop,
+      renderQrPopup: noop,
+      closeQrPopup: noop,
+      getCurrentQrLink: () => '',
+      syncBgColor() {
+        const hasCustom = window.TapeBeta.utils.parseGrayLevel(state.bgColorHue) !== null || (typeof state.bgColorHue === 'number' && Number.isFinite(state.bgColorHue));
+        const isBlack = state.bgMode === 'black';
+        const activeImgUrl = state.bgMode === 'custom' ? state.bgCustomImageUrl : (state.bgMode === 'folder' ? state.bgFolderImageUrl : null);
+        const meditating = Boolean(ctx.clock.getState().breathOn);
+        const showImg = Boolean(activeImgUrl && !meditating);
+        const hasActiveBg = hasCustom || isBlack || Boolean(activeImgUrl);
+        window.document.body.classList.toggle('has-custom-bg', hasCustom || isBlack);
+        window.document.body.classList.toggle('has-folder-bg', showImg);
+        window.document.body.classList.toggle('meditation-bg', hasActiveBg && meditating);
+        const rootStyle = window.document.documentElement.style;
+        const themeVars = [
+          '--bg', '--bg-rgb', '--bg-deep', '--surface', '--surface-rgb', '--surface-2',
+          '--surface-2-hover', '--surface-3', '--border-sub', '--border', '--border-hi',
+          '--text-hi', '--text', '--text-rgb', '--text-2', '--text-dim', '--muted-hi',
+          '--muted', '--muted-dim', '--accent', '--accent-rgb', '--accent-hi',
+          '--accent-hi-rgb', '--accent-mid', '--accent-soft', '--accent-hover'
+        ];
+        const palette = window.TapeBeta.utils.buildThemePalette(state.bgColorHue);
+        if (palette) {
+          for (const prop of themeVars) rootStyle.setProperty(prop, palette[prop]);
+        } else {
+          for (const prop of themeVars) rootStyle.removeProperty(prop);
+        }
+        if (isBlack) {
+          rootStyle.setProperty('--bg', '#000000');
+          rootStyle.setProperty('--bg-rgb', '0, 0, 0');
+        }
+        window.document.body.style.backgroundColor = isBlack
+          ? '#000000'
+          : (hasActiveBg && meditating ? '#000000' : (hasCustom && palette ? palette['--bg'] : ''));
+      },
+      syncBgImageUI() {
+        const hasCustomImg = Boolean(state.bgCustomImageUrl);
+        api.el.bgColorPop.classList.toggle('has-custom-bg-image', hasCustomImg);
+        if (api.el.bgColorCustomImg) {
+          api.el.bgColorCustomImg.style.backgroundImage = hasCustomImg ? `url("${state.bgCustomImageUrl}")` : '';
+        }
+        const hasFolderImg = Boolean(state.bgFolderImageUrl);
+        api.el.bgColorPop.classList.toggle('has-bg-image', hasFolderImg);
+        if (api.el.bgColorImg) {
+          api.el.bgColorImg.style.backgroundImage = hasFolderImg ? `url("${state.bgFolderImageUrl}")` : '';
+        }
+      },
+      syncBgLastColorUI() {
+        const hasLast = typeof state.bgLastColorHue === 'number' && Number.isFinite(state.bgLastColorHue);
+        api.el.bgColorPop.classList.toggle('has-last-color', hasLast);
+        if (api.el.bgColorLast) {
+          api.el.bgColorLast.style.backgroundColor = hasLast ? `hsl(${state.bgLastColorHue}, 43%, 16%)` : '';
+        }
+      },
+      setBgColor(hue, persist = true) {
+        const grayLevel = window.TapeBeta.utils.parseGrayLevel(hue);
+        if (grayLevel !== null) {
+          state.bgColorHue = grayLevel === 0 ? 'gray' : `gray:${grayLevel}`;
+        } else if (hue === null || hue === undefined || hue === '' || !Number.isFinite(Number(hue))) {
+          state.bgColorHue = null;
+        } else {
+          state.bgColorHue = ((Math.round(Number(hue)) % 360) + 360) % 360;
+        }
+        ctx.ui.syncBgColor();
+        if (persist) {
+          if (state.bgColorHue === null) window.sessionStorage.removeItem('tape_bg_color');
+          else window.sessionStorage.setItem('tape_bg_color', String(state.bgColorHue));
+          if (typeof state.bgColorHue === 'number' && Number.isFinite(state.bgColorHue)) {
+            state.bgLastColorHue = state.bgColorHue;
+            ctx.library.savePrefs();
+            ctx.ui.syncBgLastColorUI();
+          }
+        }
+      },
+      setBgMode(mode, persist = true) {
+        state.bgMode = (mode === 'black' || mode === 'custom' || mode === 'folder') ? mode : 'color';
+        ctx.ui.syncBgColor();
+        if (persist) ctx.library.savePrefs();
+      },
+      loadBgColor() {
+        ctx.ui.syncBgLastColorUI();
+        const raw = window.sessionStorage.getItem('tape_bg_color');
+        if (window.TapeBeta.utils.parseGrayLevel(raw) !== null) {
+          ctx.ui.setBgColor(raw, false);
+          return;
+        }
+        if (raw !== null && raw !== '' && Number.isFinite(Number(raw))) {
+          ctx.ui.setBgColor(Number(raw), false);
+          return;
+        }
+        ctx.ui.syncBgColor();
+      }
+    },
+    setSheets: noop,
+    toggleAboutHeading: noop,
+    sound: {
+      setBgNoise: (v) => ambientCalls.push(['noise', v]),
+      setBgNoiseVolume: noop,
+      syncBgNoiseVolume: noop,
+      setAmbient: (k, v) => ambientCalls.push([k, v]),
+      setAmbientVolume: noop,
+      rampAudioVolume: noop,
+      getSharedAudioCtx: () => null,
+      resetPulseTaps: noop,
+      handleBgTap: noop,
+      scheduleHalfHourChime: noop,
+      clearSheetChime: noop,
+      showSheetPulse: noop
+    },
+    timers: { bindEvents: noop, updateSleepBarUI: noop, formatStopwatch: (sec) => `${sec}s` },
+    playlist: { bindEvents: noop, updatePlaylistExpandUI: noop },
+    modes: { bindEvents: noop, setShuffle: noop, setLoop: noop },
+    player: {
+      bindEvents: noop,
+      getTargetAudioVolume: () => state.curVolume,
+      setMinimalView: (v) => { state.minimalView = v; },
+      syncLayout: noop,
+      stopReelLoop: noop,
+      startReelLoop: noop
+    },
+    gestures: {
+      bindVolumeControl: noop,
+      bindPlaySpeedMenu: noop,
+      bindStepSeek: noop,
+      bindSheetSleepBar: noop
+    },
+    library: { savePrefs: noop, persistCurrentProgress: noop, handleFileDrop: noop },
+    obsidian: { bindEvents: noop, openObsidianNote: noop }
+  };
+  ctx.clock = window.TapeBeta.clock.createClockController(ctx);
+  ctx.library = window.TapeBeta.library.createLibraryController(ctx);
+  window.TapeBeta.events.bindEvents(ctx);
+
+  // Horizontal swipe sets session background color without toggling ambient audio
+  emitDoc('pointerdown', { pointerId: 1, pointerType: 'touch', button: 0, clientX: 400, clientY: 300, target: window.document.body });
+  emitWin('pointermove', { pointerId: 1, clientX: 500, clientY: 302 });
+  assert.equal(api.el.bgColorPop.classList.contains('open'), true);
+  assert.equal(window.document.body.classList.contains('color-dragging'), true);
+  emitWin('pointerup', { pointerId: 1, clientX: 500, clientY: 302 });
+  assert.equal(api.el.bgColorPop.classList.contains('open'), false);
+  assert.equal(window.document.body.classList.contains('color-dragging'), false);
+  assert.match(window.document.body.style.backgroundColor, /^rgb\(\d+, \d+, \d+\)$/);
+  const savedColor = window.document.body.style.backgroundColor;
+  const savedHue = window.sessionStorage.getItem('tape_bg_color');
+  assert.ok(savedHue !== null && Number.isFinite(Number(savedHue)));
+  assert.equal(JSON.parse(window.localStorage.getItem('tape_prefs')).bgLastColor, Number(savedHue));
+  assert.equal(window.localStorage.getItem('tape_bg_last_color'), null);
+  assert.equal(state.bgLastColorHue, Number(savedHue));
+  assert.equal(api.el.bgColorPop.classList.contains('has-last-color'), true);
+  assert.equal(api.el.bgColorLast.style.backgroundColor, `hsl(${savedHue}, 43%, 16%)`);
+  const rootStyle = window.document.documentElement.style;
+  for (const prop of ['--bg', '--surface', '--surface-2', '--text', '--muted', '--accent', '--accent-hi']) {
+    assert.ok(rootStyle.getPropertyValue(prop), `Expected ${prop} to be set`);
+  }
+  const savedAccent = rootStyle.getPropertyValue('--accent');
+  assert.deepEqual(ambientCalls, []);
+
+  // Reloading from sessionStorage restores custom background color
+  ctx.ui.setBgColor(null, false);
+  assert.equal(window.document.body.style.backgroundColor, '');
+  ctx.ui.loadBgColor();
+  assert.equal(window.document.body.style.backgroundColor, savedColor);
+
+  // Meditation reverts custom color to black while preserving sessionStorage
+  ctx.clock.setAnalogClock(true, false);
+  ctx.clock.setClockBreath(true);
+  assert.equal(window.document.body.style.backgroundColor, '#000000');
+  assert.equal(window.document.body.classList.contains('meditation-bg'), true);
+  assert.equal(window.sessionStorage.getItem('tape_bg_color'), savedHue);
+  assert.equal(rootStyle.getPropertyValue('--accent'), savedAccent);
+
+  // Ending meditation restores custom session color
+  ctx.clock.setClockBreath(false);
+  assert.equal(window.document.body.style.backgroundColor, savedColor);
+  assert.equal(window.document.body.classList.contains('meditation-bg'), false);
+
+  // Switching to Black while a colored theme is active turns off only the background color
+  emitDoc('pointerdown', { pointerId: 30, pointerType: 'touch', button: 0, clientX: 400, clientY: 300, target: window.document.body });
+  emitWin('pointermove', { pointerId: 30, clientX: 420, clientY: 300 });
+  const blackStripLeft = parseFloat(api.el.bgColorPop.style.left);
+  emitWin('pointermove', { pointerId: 30, clientX: blackStripLeft + 204 * 0.965, clientY: 300 });
+  assert.equal(api.el.bgColorPop.classList.contains('blacking'), true);
+  emitWin('pointerup', { pointerId: 30, clientX: blackStripLeft + 204 * 0.965, clientY: 300 });
+  assert.equal(api.el.bgColorPop.classList.contains('blacking'), false);
+  assert.equal(state.bgMode, 'black');
+  assert.equal(JSON.parse(window.localStorage.getItem('tape_prefs')).bgMode, 'black');
+  assert.equal(window.document.body.style.backgroundColor, '#000000');
+  assert.equal(rootStyle.getPropertyValue('--bg'), '#000000');
+  assert.equal(state.bgColorHue, Number(savedHue));
+  assert.equal(rootStyle.getPropertyValue('--accent'), savedAccent);
+
+  // Dragging to the left edge resets both theme color and bgMode
+  emitDoc('pointerdown', { pointerId: 2, pointerType: 'touch', button: 0, clientX: 500, clientY: 300, target: window.document.body });
+  emitWin('pointermove', { pointerId: 2, clientX: 200, clientY: 300 });
+  assert.equal(api.el.bgColorPop.classList.contains('resetting'), true);
+  emitWin('pointerup', { pointerId: 2, clientX: 200, clientY: 300 });
+  assert.equal(window.document.body.style.backgroundColor, '');
+  assert.equal(state.bgColorHue, null);
+  assert.equal(state.bgMode, 'color');
+  assert.equal(JSON.parse(window.localStorage.getItem('tape_prefs')).bgMode, undefined);
+  for (const prop of ['--bg', '--surface', '--surface-2', '--text', '--muted', '--accent', '--accent-hi']) {
+    assert.equal(rootStyle.getPropertyValue(prop), '', `Expected ${prop} to be cleared on reset`);
+  }
+  assert.equal(window.sessionStorage.getItem('tape_bg_color'), null);
+  assert.equal(JSON.parse(window.localStorage.getItem('tape_prefs')).bgLastColor, Number(savedHue));
+  assert.equal(window.localStorage.getItem('tape_bg_last_color'), null);
+  assert.ok(toasts.includes('Background: Default'));
+
+  // Legacy bgBlack: true migrates to bgMode: 'black' on loadPrefs
+  const legacyPrefs = JSON.parse(window.localStorage.getItem('tape_prefs'));
+  delete legacyPrefs.bgMode;
+  legacyPrefs.bgBlack = true;
+  window.localStorage.setItem('tape_prefs', JSON.stringify(legacyPrefs));
+  state.bgMode = 'color';
+  ctx.library.loadPrefs();
+  assert.equal(state.bgMode, 'black');
+  ctx.ui.setBgMode('color', true);
+
+  // Switching to Black on default theme keeps :root accent untouched and persists across sessions
+  emitDoc('pointerdown', { pointerId: 31, pointerType: 'touch', button: 0, clientX: 400, clientY: 300, target: window.document.body });
+  emitWin('pointermove', { pointerId: 31, clientX: 420, clientY: 300 });
+  const defaultBlackLeft = parseFloat(api.el.bgColorPop.style.left);
+  emitWin('pointermove', { pointerId: 31, clientX: defaultBlackLeft + 204 * 0.965, clientY: 300 });
+  assert.equal(api.el.bgColorPop.classList.contains('blacking'), true);
+  emitWin('pointerup', { pointerId: 31, clientX: defaultBlackLeft + 204 * 0.965, clientY: 300 });
+  assert.equal(state.bgMode, 'black');
+  assert.equal(state.bgColorHue, null);
+  assert.equal(window.document.body.style.backgroundColor, '#000000');
+  assert.equal(rootStyle.getPropertyValue('--bg'), '#000000');
+  assert.equal(rootStyle.getPropertyValue('--accent'), '');
+  state.bgMode = 'color';
+  ctx.library.loadPrefs();
+  ctx.ui.loadBgColor();
+  assert.equal(state.bgMode, 'black');
+  assert.equal(window.document.body.style.backgroundColor, '#000000');
+
+  // Dragging from Black into left edge of gray scale keeps bgMode 'black' and picks bright neutral gray
+  emitDoc('pointerdown', { pointerId: 3, pointerType: 'touch', button: 0, clientX: 400, clientY: 300, target: window.document.body });
+  emitWin('pointermove', { pointerId: 3, clientX: 420, clientY: 300 });
+  const stripLeft = parseFloat(api.el.bgColorPop.style.left);
+  emitWin('pointermove', { pointerId: 3, clientX: stripLeft + 204 * 0.794, clientY: 300 });
+  assert.equal(api.el.bgColorPop.classList.contains('graying'), true);
+  emitWin('pointerup', { pointerId: 3, clientX: stripLeft + 204 * 0.794, clientY: 300 });
+  assert.equal(state.bgMode, 'black');
+  assert.equal(JSON.parse(window.localStorage.getItem('tape_prefs')).bgMode, 'black');
+  const brightGrayLevel = window.TapeBeta.utils.parseGrayLevel(state.bgColorHue);
+  assert.ok(brightGrayLevel !== null && brightGrayLevel <= 5, `Expected bright gray level, got ${state.bgColorHue}`);
+  assert.equal(window.document.body.style.backgroundColor, '#000000');
+  for (const prop of ['--surface', '--text', '--muted', '--accent', '--accent-hi']) {
+    const gm = rootStyle.getPropertyValue(prop).match(/^rgb\((\d+), (\d+), (\d+)\)$/);
+    assert.ok(gm && gm[1] === gm[2] && gm[2] === gm[3], `Expected neutral gray for ${prop}`);
+  }
+  // Reset turns bgMode back to 'color' so gray background renders normally
+  ctx.ui.setBgMode('color', true);
+  assert.equal(JSON.parse(window.localStorage.getItem('tape_prefs')).bgMode, undefined);
+  assert.equal(window.document.body.style.backgroundColor, 'rgb(8, 8, 8)');
+  assert.equal(window.sessionStorage.getItem('tape_bg_color'), state.bgColorHue);
+  assert.equal(JSON.parse(window.localStorage.getItem('tape_prefs')).bgLastColor, Number(savedHue));
+  assert.equal(window.localStorage.getItem('tape_bg_last_color'), null);
+  ctx.ui.setBgColor(null, false);
+  ctx.ui.loadBgColor();
+  assert.equal(window.document.body.style.backgroundColor, 'rgb(8, 8, 8)');
+
+  // Dragging to right end of gray scale selects a dimmed monochrome level and persists in sessionStorage
+  emitDoc('pointerdown', { pointerId: 32, pointerType: 'touch', button: 0, clientX: 400, clientY: 300, target: window.document.body });
+  emitWin('pointermove', { pointerId: 32, clientX: 420, clientY: 300 });
+  const dimGrayLeft = parseFloat(api.el.bgColorPop.style.left);
+  emitWin('pointermove', { pointerId: 32, clientX: dimGrayLeft + 204 * 0.92, clientY: 300 });
+  assert.equal(api.el.bgColorPop.classList.contains('graying'), true);
+  emitWin('pointerup', { pointerId: 32, clientX: dimGrayLeft + 204 * 0.92, clientY: 300 });
+  assert.match(String(state.bgColorHue), /^gray:\d+$/);
+  assert.equal(window.sessionStorage.getItem('tape_bg_color'), state.bgColorHue);
+  const dimBgMatch = window.document.body.style.backgroundColor.match(/^rgb\((\d+), \1, \1\)$/);
+  assert.ok(dimBgMatch && Number(dimBgMatch[1]) < 8, `Expected dimmed gray bg, got ${window.document.body.style.backgroundColor}`);
+  const dimTextMatch = rootStyle.getPropertyValue('--text').match(/^rgb\((\d+), \1, \1\)$/);
+  assert.ok(dimTextMatch && Number(dimTextMatch[1]) < 229, `Expected dimmed gray text, got ${rootStyle.getPropertyValue('--text')}`);
+  const savedDimGray = state.bgColorHue;
+  ctx.ui.setBgColor(null, false);
+  ctx.ui.loadBgColor();
+  assert.equal(state.bgColorHue, savedDimGray);
+
+  // New session starts dark while keeping the persisted last color swatch available
+  window.sessionStorage.removeItem('tape_bg_color');
+  state.bgLastColorHue = null;
+  ctx.library.loadPrefs();
+  ctx.ui.setBgColor(null, false);
+  ctx.ui.loadBgColor();
+  assert.equal(window.document.body.style.backgroundColor, '');
+  assert.equal(api.el.bgColorPop.classList.contains('has-last-color'), true);
+  assert.equal(state.bgLastColorHue, Number(savedHue));
+
+  // Dragging onto last color swatch restores the remembered hue
+  emitDoc('pointerdown', { pointerId: 4, pointerType: 'touch', button: 0, clientX: 400, clientY: 300, target: window.document.body });
+  emitWin('pointermove', { pointerId: 4, clientX: 420, clientY: 300 });
+  const newStripLeft = parseFloat(api.el.bgColorPop.style.left);
+  emitWin('pointermove', { pointerId: 4, clientX: newStripLeft + 204 * 0.0875, clientY: 300 });
+  assert.equal(api.el.bgColorPop.classList.contains('lasting'), true);
+  emitWin('pointerup', { pointerId: 4, clientX: newStripLeft + 204 * 0.0875, clientY: 300 });
+  assert.equal(api.el.bgColorPop.classList.contains('lasting'), false);
+  assert.equal(state.bgColorHue, Number(savedHue));
+  assert.equal(window.document.body.style.backgroundColor, savedColor);
+  assert.equal(window.sessionStorage.getItem('tape_bg_color'), savedHue);
+
+  // Folder background image populates the far-right swatch without auto-enabling, and keeps accents independent
+  state.bgFolderImageUrl = 'blob:folder-bg';
+  state.bgMode = 'color';
+  ctx.ui.syncBgImageUI();
+  ctx.ui.syncBgColor();
+  assert.equal(api.el.bgColorPop.classList.contains('has-bg-image'), true);
+  assert.equal(window.document.body.classList.contains('has-folder-bg'), false);
+
+  // Swiping to far-right image swatch enables bgMode 'folder' and preserves the active accent
+  emitDoc('pointerdown', { pointerId: 40, pointerType: 'touch', button: 0, clientX: 400, clientY: 300, target: window.document.body });
+  emitWin('pointermove', { pointerId: 40, clientX: 420, clientY: 300 });
+  const imgStripLeft = parseFloat(api.el.bgColorPop.style.left);
+  emitWin('pointermove', { pointerId: 40, clientX: imgStripLeft + 204 * 0.965, clientY: 300 });
+  assert.equal(api.el.bgColorPop.classList.contains('imaging'), true);
+  emitWin('pointerup', { pointerId: 40, clientX: imgStripLeft + 204 * 0.965, clientY: 300 });
+  assert.equal(api.el.bgColorPop.classList.contains('imaging'), false);
+  assert.equal(state.bgMode, 'folder');
+  assert.equal(JSON.parse(window.localStorage.getItem('tape_prefs')).bgMode, 'folder');
+  assert.equal(window.document.body.classList.contains('has-folder-bg'), true);
+  assert.equal(rootStyle.getPropertyValue('--accent'), savedAccent);
+
+  // While folder image is active, swiping on spectrum changes only accent and keeps folder image on
+  emitDoc('pointerdown', { pointerId: 41, pointerType: 'touch', button: 0, clientX: 400, clientY: 300, target: window.document.body });
+  emitWin('pointermove', { pointerId: 41, clientX: 420, clientY: 300 });
+  const imgSpecLeft = parseFloat(api.el.bgColorPop.style.left);
+  emitWin('pointermove', { pointerId: 41, clientX: imgSpecLeft + 204 * 0.5, clientY: 300 });
+  emitWin('pointerup', { pointerId: 41, clientX: imgSpecLeft + 204 * 0.5, clientY: 300 });
+  assert.equal(state.bgMode, 'folder');
+  assert.equal(window.document.body.classList.contains('has-folder-bg'), true);
+
+  // Meditation temporarily hides folder image and shows pure black, then restores it
+  ctx.clock.setClockBreath(true);
+  assert.equal(window.document.body.classList.contains('has-folder-bg'), false);
+  assert.equal(window.document.body.style.backgroundColor, '#000000');
+  ctx.clock.setClockBreath(false);
+  assert.equal(window.document.body.classList.contains('has-folder-bg'), true);
+
+  // Swiping to Black switches bgMode from 'folder' to 'black' while keeping accent
+  const accentBeforeBlack = rootStyle.getPropertyValue('--accent');
+  emitDoc('pointerdown', { pointerId: 42, pointerType: 'touch', button: 0, clientX: 400, clientY: 300, target: window.document.body });
+  emitWin('pointermove', { pointerId: 42, clientX: 420, clientY: 300 });
+  const imgBlackLeft = parseFloat(api.el.bgColorPop.style.left);
+  emitWin('pointermove', { pointerId: 42, clientX: imgBlackLeft + 204 * 0.9125, clientY: 300 });
+  assert.equal(api.el.bgColorPop.classList.contains('blacking'), true);
+  emitWin('pointerup', { pointerId: 42, clientX: imgBlackLeft + 204 * 0.9125, clientY: 300 });
+  assert.equal(state.bgMode, 'black');
+  assert.equal(JSON.parse(window.localStorage.getItem('tape_prefs')).bgMode, 'black');
+  assert.equal(window.document.body.classList.contains('has-folder-bg'), false);
+  assert.equal(rootStyle.getPropertyValue('--accent'), accentBeforeBlack);
+
+  // Custom IDB image appears next to Last Color and stays available after Reset
+  state.bgCustomImageUrl = 'blob:custom-bg';
+  ctx.ui.syncBgImageUI();
+  assert.equal(api.el.bgColorPop.classList.contains('has-custom-bg-image'), true);
+  emitDoc('pointerdown', { pointerId: 43, pointerType: 'touch', button: 0, clientX: 500, clientY: 300, target: window.document.body });
+  emitWin('pointermove', { pointerId: 43, clientX: 100, clientY: 300 });
+  assert.equal(api.el.bgColorPop.classList.contains('resetting'), true);
+  emitWin('pointerup', { pointerId: 43, clientX: 100, clientY: 300 });
+  assert.equal(state.bgMode, 'color');
+  assert.equal(JSON.parse(window.localStorage.getItem('tape_prefs')).bgMode, undefined);
+  assert.equal(state.bgColorHue, null);
+  assert.equal(window.document.body.classList.contains('has-folder-bg'), false);
+  assert.equal(api.el.bgColorPop.classList.contains('has-custom-bg-image'), true);
+
+  // Swiping onto custom IDB swatch next to Last Color activates bgMode 'custom'
+  emitDoc('pointerdown', { pointerId: 44, pointerType: 'touch', button: 0, clientX: 400, clientY: 300, target: window.document.body });
+  emitWin('pointermove', { pointerId: 44, clientX: 420, clientY: 300 });
+  const customStripLeft = parseFloat(api.el.bgColorPop.style.left);
+  emitWin('pointermove', { pointerId: 44, clientX: customStripLeft + 204 * 0.1225, clientY: 300 });
+  assert.equal(api.el.bgColorPop.classList.contains('custom-imaging'), true);
+  emitWin('pointerup', { pointerId: 44, clientX: customStripLeft + 204 * 0.1225, clientY: 300 });
+  assert.equal(api.el.bgColorPop.classList.contains('custom-imaging'), false);
+  assert.equal(state.bgMode, 'custom');
+  assert.equal(JSON.parse(window.localStorage.getItem('tape_prefs')).bgMode, 'custom');
+  assert.equal(window.document.body.classList.contains('has-folder-bg'), true);
+
+  state.bgFolderImageUrl = null;
+  state.bgCustomImageUrl = null;
+  ctx.ui.syncBgImageUI();
+
+  // Hue 0 is falsy and must still round-trip through tape_prefs
+  state.bgLastColorHue = 0;
+  ctx.library.savePrefs();
+  state.bgLastColorHue = null;
+  ctx.library.loadPrefs();
+  assert.equal(state.bgLastColorHue, 0);
+
+  // buildThemePalette preserves surface separation and perceptual luminance across hues and neutral gray
+  assert.equal(window.TapeBeta.utils.buildThemePalette(null), null);
+  const parseRgbLum = (val) => {
+    const m = val.match(/^rgb\((\d+), (\d+), (\d+)\)$/);
+    assert.ok(m, `Expected rgb() string, got ${val}`);
+    const lin = (c) => {
+      const n = Number(c) / 255;
+      return n <= 0.03928 ? n / 12.92 : Math.pow((n + 0.055) / 1.055, 2.4);
+    };
+    return 0.2126 * lin(m[1]) + 0.7152 * lin(m[2]) + 0.0722 * lin(m[3]);
+  };
+  for (const hue of [0, 23, 60, 120, 140, 180, 240, 300, 'gray']) {
+    const p = window.TapeBeta.utils.buildThemePalette(hue);
+    assert.ok(p);
+    const bgLum = parseRgbLum(p['--bg']);
+    assert.ok(Math.abs(bgLum - 0.00249) <= 0.0002, `bg luminance mismatch for ${hue}: ${bgLum}`);
+    const surfLum = parseRgbLum(p['--surface']);
+    const surf2Lum = parseRgbLum(p['--surface-2']);
+    const surf3Lum = parseRgbLum(p['--surface-3']);
+    assert.ok(surfLum > bgLum, `surface must be brighter than bg for ${hue}`);
+    assert.ok(surf2Lum > surfLum, `surface-2 must be brighter than surface for ${hue}`);
+    assert.ok(surf3Lum > surf2Lum, `surface-3 must be brighter than surface-2 for ${hue}`);
+    assert.ok(Math.abs(parseRgbLum(p['--text']) - 0.7837) <= 0.012, `text luminance mismatch for ${hue}`);
+    assert.ok(Math.abs(parseRgbLum(p['--muted']) - 0.2206) <= 0.010, `muted luminance mismatch for ${hue}`);
+    assert.ok(Math.abs(parseRgbLum(p['--accent']) - 0.0952) <= 0.008, `accent luminance mismatch for ${hue}`);
+    assert.ok(Math.abs(parseRgbLum(p['--accent-hi']) - 0.5070) <= 0.008, `accent-hi luminance mismatch for ${hue}`);
+    if (hue === 'gray') {
+      for (const prop of ['--surface', '--text', '--muted', '--accent', '--accent-hi']) {
+        const gm = p[prop].match(/^rgb\((\d+), (\d+), (\d+)\)$/);
+        assert.ok(gm && gm[1] === gm[2] && gm[2] === gm[3], `Expected neutral gray for ${prop}`);
+      }
+    }
+  }
+
+  assert.equal(window.TapeBeta.utils.buildThemePalette(140)['--bg'], 'rgb(4, 10, 6)');
+  const g0 = window.TapeBeta.utils.buildThemePalette('gray');
+  const g50 = window.TapeBeta.utils.buildThemePalette('gray:50');
+  const g100 = window.TapeBeta.utils.buildThemePalette('gray:100');
+  assert.ok(parseRgbLum(g100['--text']) < parseRgbLum(g50['--text']));
+  assert.ok(parseRgbLum(g50['--text']) < parseRgbLum(g0['--text']));
+  assert.ok(parseRgbLum(g100['--surface-3']) > parseRgbLum(g100['--surface-2']));
+  assert.ok(parseRgbLum(g100['--surface-2']) > parseRgbLum(g100['--surface']));
+  assert.ok(parseRgbLum(g100['--surface']) > parseRgbLum(g100['--bg']));
+
+  // Horizontal swipe on start screen changes full theme and suppresses accidental folder open
+  let openFolderCalls = 0;
+  ctx.library.openFolder = () => { openFolderCalls++; };
+  api.el.launcher.classList.remove('hidden');
+  ctx.ui.setBgMode('color', false);
+  ctx.ui.setBgColor(null, false);
+  emitDoc('pointerdown', { pointerId: 5, pointerType: 'touch', button: 0, clientX: 300, clientY: 300, target: api.el.openBtn });
+  emitWin('pointermove', { pointerId: 5, clientX: 460, clientY: 302 });
+  assert.equal(api.el.bgColorPop.classList.contains('open'), true);
+  assert.equal(window.document.body.classList.contains('color-dragging'), true);
+  emitWin('pointerup', { pointerId: 5, clientX: 460, clientY: 302 });
+  assert.equal(api.el.bgColorPop.classList.contains('open'), false);
+  assert.ok(rootStyle.getPropertyValue('--surface'), 'launcher swipe should update --surface');
+  api.el.openBtn.onclick();
+  assert.equal(openFolderCalls, 0);
+  assert.deepEqual(ambientCalls, []);
+});
+
+test('[beta/index.html] pasted or dropped image persists in IndexedDB and enables bgMode custom', async () => {
+  const { api, window } = loadPlayerModule('beta/index.html');
+  const idbData = new Map();
+  let urlSeq = 0;
+  window.Blob = Blob;
+  window.indexedDB = {
+    open() {
+      const req = {
+        result: {
+          objectStoreNames: { contains: () => true },
+          createObjectStore() {},
+          transaction() {
+            const tx = {
+              objectStore() {
+                return {
+                  get(key) {
+                    const r = { result: idbData.get(key) };
+                    queueMicrotask(() => r.onsuccess?.());
+                    return r;
+                  },
+                  put(val, key) {
+                    idbData.set(key, val);
+                    queueMicrotask(() => tx.oncomplete?.());
+                  },
+                  delete(key) {
+                    idbData.delete(key);
+                    queueMicrotask(() => tx.oncomplete?.());
+                  }
+                };
+              }
+            };
+            return tx;
+          }
+        }
+      };
+      queueMicrotask(() => { req.onupgradeneeded?.(); req.onsuccess?.(); });
+      return req;
+    }
+  };
+  window.URL = { createObjectURL: () => `blob:bg-${++urlSeq}`, revokeObjectURL() {} };
+  window.Image = class {
+    constructor() { this.naturalWidth = 800; this.naturalHeight = 600; }
+    set src(_v) { queueMicrotask(() => this.onload?.()); }
+  };
+  const makeCtrl = (state) => {
+    const modesSet = [];
+    const library = window.TapeBeta.library.createLibraryController({
+      el: api.el,
+      KEYS: { prefs: 'tape_prefs' },
+      ALLOWED_EXTS: new Set(),
+      MODES: { MODE_NORMAL: 0, MODE_RANDOM_PLUS: 1, MODE_RADIO: 2 },
+      state,
+      ui: {
+        setTip() {},
+        showToast() {},
+        syncBgImageUI() {},
+        syncBgColor() {},
+        setBgMode(mode, persist) {
+          modesSet.push([mode, persist]);
+          state.bgMode = mode;
+          if (persist) library.savePrefs();
+        }
+      },
+      clock: { getState: () => ({ analogClockOn: false, calendarOn: false }) }
+    });
+    return { library, modesSet };
+  };
+
+  const state1 = { bgMode: 'color', bgCustomImageUrl: null, bgFolderImageUrl: null, bgColorHue: null, bgLastColorHue: null, ambient: { purr: { on: false, vol: 0.35 }, fire: { on: false, vol: 0.35 } } };
+  const first = makeCtrl(state1);
+  const pastedBlob = new Blob(['png-bytes'], { type: 'image/png' });
+  pastedBlob.name = 'bg.png';
+  assert.equal(first.library.setPastedBackground(pastedBlob), true);
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(state1.bgCustomImageUrl, 'blob:bg-1');
+  assert.equal(state1.bgMode, 'custom');
+  assert.deepEqual(first.modesSet, [['custom', true]]);
+  assert.equal(JSON.parse(window.localStorage.getItem('tape_prefs')).bgMode, 'custom');
+  assert.ok(idbData.get('custom_bg') instanceof Blob);
+
+  // Fresh controller restores custom image from IndexedDB and keeps priority over folder _bg.*
+  const state2 = { bgMode: 'color', bgCustomImageUrl: null, bgFolderImageUrl: 'blob:folder', bgColorHue: null, bgLastColorHue: null, ambient: { purr: { on: false, vol: 0.35 }, fire: { on: false, vol: 0.35 } } };
+  const second = makeCtrl(state2);
+  second.library.loadPrefs();
+  assert.equal(state2.bgMode, 'custom');
+  await second.library.loadCustomBackground();
+  assert.equal(state2.bgCustomImageUrl, 'blob:bg-2');
+  assert.equal(state2.bgMode, 'custom');
+});

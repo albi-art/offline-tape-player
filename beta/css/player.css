@@ -4,17 +4,17 @@
   overflow: visible; pointer-events: none; opacity: 0.35; transition: opacity 0.2s ease;
 }
 .tape-arc-svg.hovering { opacity: 0.95; }
-.tape-arc-seg { fill: none; stroke: #2c231f; stroke-width: 2; stroke-linecap: round; transition: stroke 0.16s ease, stroke-width 0.16s ease; }
-.tape-arc-seg.current { stroke: #9b7964; stroke-width: 2.5; }
-.tape-arc-svg.hovering .tape-arc-seg { stroke: #443630; }
-.tape-arc-svg.hovering .tape-arc-seg.hovered { stroke: #c2a089; stroke-width: 3; }
+.tape-arc-seg { fill: none; stroke: var(--border-sub); stroke-width: 2; stroke-linecap: round; transition: stroke 0.16s ease, stroke-width 0.16s ease; }
+.tape-arc-seg.current { stroke: var(--accent-mid); stroke-width: 2.5; }
+.tape-arc-svg.hovering .tape-arc-seg { stroke: var(--border-hi); }
+.tape-arc-svg.hovering .tape-arc-seg.hovered { stroke: var(--accent-hi); stroke-width: 3; }
 .tape-arc-svg.hovering .tape-arc-seg.current { stroke: var(--accent-hi); }
 .tape-arc-hit { fill: none; stroke: transparent; stroke-width: 12; stroke-linecap: butt; pointer-events: stroke; cursor: pointer; }
 
 .player-main { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: space-between; gap: 6px; }
 .cassette-window {
   position: relative; width: 100%; border-radius: 10px; overflow: hidden;
-  background-color: #130f0e;
+  background-color: var(--bg-deep);
   user-select: none; -webkit-user-select: none;
   transition: opacity 0.14s ease;
 }
@@ -48,18 +48,18 @@
 }
 .cassette-window.minimal .seek-track {
   display: block; position: relative; width: 100%; height: 6px;
-  background-color: #151110; border-radius: 999px; overflow: hidden;
+  background-color: var(--bg-deep); border-radius: 999px; overflow: hidden;
 }
 .cassette-window.minimal .seek-fill {
   display: block; position: absolute; inset: 0 auto 0 0; width: 0%;
-  background-color: #6e5648; border-radius: 999px;
+  background-color: var(--accent); border-radius: 999px;
 }
 .player-card:hover .cassette-window.minimal .seek-fill,
-.cassette-window.minimal .seek-wrap.dragging .seek-fill { background-color: #6a4936; }
+.cassette-window.minimal .seek-wrap.dragging .seek-fill { background-color: var(--accent-hover); }
 .track-title {
   position: absolute; left: 50%; top: 41%; transform: translate(-50%, -50%); z-index: 3;
   max-width: 36%; margin: 0; padding: 2px 4px; text-align: center;
-  font-size: 12.5px; font-weight: 600; letter-spacing: -0.01em; line-height: 1.25; color: #cfc5bc;
+  font-size: 12.5px; font-weight: 600; letter-spacing: -0.01em; line-height: 1.25; color: var(--text-2);
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word;
   user-select: none; -webkit-user-select: none; cursor: pointer;
   opacity: 0.24; transition: opacity 0.18s ease, color 0.15s ease;
@@ -67,23 +67,23 @@
 .track-title:hover { opacity: 0.9; }
 .track-title.copied { color: var(--accent-hi); opacity: 0.95; }
 .cassette-svg { display: block; width: 100%; height: auto; user-select: none; -webkit-user-select: none; }
-.tape-strand { stroke: #382c25; stroke-width: 1.5; stroke-linecap: round; fill: none; transition: stroke 0.16s ease; }
-.cassette-window:hover .tape-strand, .cassette-window.dragging .tape-strand { stroke: #574439; }
-.tape-base { fill: #201916; }
-.tape-played { fill: #6e5648; transition: fill 0.16s ease; }
-.cassette-window:hover .tape-played, .cassette-window.dragging .tape-played { fill: #8c6b58; }
-.tape-motion { stroke: rgba(212, 184, 166, 0.16); stroke-width: 1; stroke-dasharray: 3 9; fill: none; }
-.tape-playhead { fill: #c4a693; opacity: 0.85; transition: fill 0.14s ease, opacity 0.14s ease; }
+.tape-strand { stroke: var(--border); stroke-width: 1.5; stroke-linecap: round; fill: none; transition: stroke 0.16s ease; }
+.cassette-window:hover .tape-strand, .cassette-window.dragging .tape-strand { stroke: var(--accent-soft); }
+.tape-base { fill: var(--surface-2); }
+.tape-played { fill: var(--accent); transition: fill 0.16s ease; }
+.cassette-window:hover .tape-played, .cassette-window.dragging .tape-played { fill: var(--accent-mid); }
+.tape-motion { stroke: rgba(var(--accent-hi-rgb), 0.16); stroke-width: 1; stroke-dasharray: 3 9; fill: none; }
+.tape-playhead { fill: var(--accent-hi); opacity: 0.82; transition: fill 0.14s ease, opacity 0.14s ease; }
 .cassette-window:hover .tape-playhead, .cassette-window.dragging .tape-playhead { fill: var(--accent-hi); opacity: 1; }
 #reelL, #reelR { cursor: pointer; touch-action: manipulation; }
 .reel-hit-area { fill: transparent; pointer-events: all; }
-.reel-pack { fill: #221a17; stroke: #3a2d26; stroke-width: 1; transition: stroke 0.14s ease; }
-.reel-hub-outer { fill: #151110; stroke: #5a463b; stroke-width: 1.5; transition: stroke 0.14s ease; }
-#reelL:hover .reel-hub-outer, #reelR:hover .reel-hub-outer { stroke: #8c6f5e; }
-.reel-hub-tooth { fill: #9e8373; opacity: 0.65; transition: opacity 0.2s ease; }
+.reel-pack { fill: var(--surface-2); stroke: var(--border); stroke-width: 1; transition: stroke 0.14s ease; }
+.reel-hub-outer { fill: var(--bg-deep); stroke: var(--accent-soft); stroke-width: 1.5; transition: stroke 0.14s ease; }
+#reelL:hover .reel-hub-outer, #reelR:hover .reel-hub-outer { stroke: var(--accent-mid); }
+.reel-hub-tooth { fill: var(--accent-mid); opacity: 0.68; transition: opacity 0.2s ease; }
 .player-card.playing .reel-hub-tooth { opacity: 0.9; }
-.reel-hub-hole { fill: #0d0b0b; }
-.guide-roller { fill: #3f312a; }
+.reel-hub-hole { fill: var(--bg); }
+.guide-roller { fill: var(--border); }
 
 .seek-wrap {
   position: absolute; left: 11.818%; width: 76.364%; bottom: 0; height: 26px;
@@ -101,7 +101,7 @@
   position: absolute; bottom: calc(100% + 2px); left: 0;
   transform: translateX(-50%); pointer-events: none; z-index: 5;
   padding: 2px 6px; border-radius: 5px;
-  background-color: #1c1715; border: 1px solid #352b26; color: var(--accent-hi);
+  background-color: var(--surface); border: 1px solid var(--border); color: var(--accent-hi);
   font-family: var(--mono); font-size: 10.5px; line-height: 1.25; white-space: nowrap;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.55);
   opacity: 0; transition: opacity 0.1s ease;
@@ -120,51 +120,51 @@
 
 .controls-row { display: flex; align-items: stretch; gap: 7px; margin-top: 2px; }
 .ctrl-btn {
-  flex: 1; height: 34px; padding: 0 8px; border-radius: 8px; background-color: #211b19; color: #b8aca2;
+  flex: 1; height: 34px; padding: 0 8px; border-radius: 8px; background-color: var(--surface-2); color: var(--text-dim);
   display: inline-flex; align-items: center; justify-content: center; touch-action: manipulation;
   opacity: 0.2; transition: opacity 0.18s ease, background-color 0.15s ease, color 0.15s ease;
 }
 .ctrl-btn svg { width: 16px; height: 16px; }
-.ctrl-btn:hover, .ctrl-btn:focus-visible { background-color: #2a2320; color: #cfc5bc; opacity: 0.95; }
-.ctrl-btn:active, .ctrl-btn.holding { background-color: #332a27; color: var(--text); opacity: 1; }
+.ctrl-btn:hover, .ctrl-btn:focus-visible { background-color: var(--surface-2-hover); color: var(--text-2); opacity: 0.95; }
+.ctrl-btn:active, .ctrl-btn.holding { background-color: var(--surface-3); color: var(--text); opacity: 1; }
 .play-wrap { position: relative; flex: 1.5; display: flex; }
-.ctrl-btn.play-main { width: 100%; background-color: var(--accent); color: #f3ece6; font-size: 16px; font-weight: 600; gap: 6px; opacity: 0.5; touch-action: none; }
-.ctrl-btn.play-main:hover, .ctrl-btn.play-main:focus-visible { background-color: #6a4936; opacity: 0.95; }
-.ctrl-btn.play-main.holding { background-color: #5b473b; opacity: 1; }
+.ctrl-btn.play-main { width: 100%; background-color: var(--accent); color: var(--text-hi); font-size: 16px; font-weight: 600; gap: 6px; opacity: 0.5; touch-action: none; }
+.ctrl-btn.play-main:hover, .ctrl-btn.play-main:focus-visible { background-color: var(--accent-hover); opacity: 0.95; }
+.ctrl-btn.play-main.holding { background-color: var(--accent-soft); opacity: 1; }
 .play-icon-glyph { display: inline-flex; width: 16px; height: 16px; }
 .play-speed-tag { font-size: 11.5px; font-weight: 600; }
 
 .speed-menu {
   position: absolute; left: 0; right: 0; bottom: calc(100% + 8px); top: auto; z-index: 60;
-  background-color: #1e1918; border-radius: 12px; padding: 4px;
+  background-color: var(--surface); border-radius: 12px; padding: 4px;
   display: none; flex-direction: column; gap: 3px; box-shadow: 0 14px 30px rgba(0, 0, 0, 0.72);
 }
 .speed-menu.open { display: flex; }
-.speed-opt { background: transparent; color: #d8cec5; font-size: 12.5px; font-weight: 500; padding: 9px 12px; border-radius: 8px; }
-.speed-opt:hover, .speed-opt.hover-opt { background-color: #2e2623; color: var(--text); }
-.speed-opt.active { background-color: var(--accent); color: #f3ece6; font-weight: 600; }
+.speed-opt { background: transparent; color: var(--text-2); font-size: 12.5px; font-weight: 500; padding: 9px 12px; border-radius: 8px; }
+.speed-opt:hover, .speed-opt.hover-opt { background-color: var(--surface-2-hover); color: var(--text); }
+.speed-opt.active { background-color: var(--accent); color: var(--text-hi); font-weight: 600; }
 
 .volume-rail { position: relative; display: flex; align-items: stretch; flex-shrink: 0; touch-action: none; padding: 0 6px; margin: 0 -6px; cursor: pointer; opacity: 0.2; transition: opacity 0.18s ease; }
 .volume-rail:hover, .volume-rail:focus-within, .volume-rail:has(.volume-strip.dragging) { opacity: 0.95; }
 .balance-pop {
   position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%) scale(0.96);
   width: 124px; height: 14px; padding: 0 5px; border-radius: 999px;
-  background-color: rgba(21, 17, 16, 0.78); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px);
+  background-color: rgba(var(--surface-rgb), 0.82); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px);
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
   display: flex; align-items: center; justify-content: space-between; overflow: hidden; z-index: 95;
   opacity: 0; pointer-events: none; transition: opacity 0.14s ease, transform 0.14s ease;
 }
 .balance-pop.open { opacity: 0.78; transform: translate(-50%, -50%) scale(1); }
-.balance-end { position: relative; z-index: 2; font-family: var(--mono); font-size: 8px; line-height: 1; color: #c2b8af; opacity: 0.6; user-select: none; }
-.balance-center { position: absolute; left: 50%; top: 2px; bottom: 2px; width: 1px; background-color: #4a3c35; transform: translateX(-50%); z-index: 1; }
+.balance-end { position: relative; z-index: 2; font-family: var(--mono); font-size: 8px; line-height: 1; color: var(--text-2); opacity: 0.6; user-select: none; }
+.balance-center { position: absolute; left: 50%; top: 2px; bottom: 2px; width: 1px; background-color: var(--border-hi); transform: translateX(-50%); z-index: 1; }
 .balance-fill {
   position: absolute; top: 0; bottom: 0; left: 50%; width: 0;
-  background-color: #7c5c48; border-radius: 999px;
+  background-color: var(--accent-mid); border-radius: 999px;
 }
-.volume-strip { position: relative; width: 10px; min-height: 148px; background-color: #151110; border-radius: 999px; overflow: hidden; cursor: pointer; }
-.volume-strip:hover, .volume-strip.dragging { background-color: #1d1715; }
-.volume-fill { position: absolute; inset: auto 0 0 0; height: 100%; background-color: #554033; border-radius: 999px; transition: height 0.1s ease, background-color 0.16s ease; }
-.volume-strip.spatial-on .volume-fill { background-color: #7c5c48; }
+.volume-strip { position: relative; width: 10px; min-height: 148px; background-color: var(--bg-deep); border-radius: 999px; overflow: hidden; cursor: pointer; }
+.volume-strip:hover, .volume-strip.dragging { background-color: var(--surface-2); }
+.volume-fill { position: absolute; inset: auto 0 0 0; height: 100%; background-color: var(--accent-soft); border-radius: 999px; transition: height 0.1s ease, background-color 0.16s ease; }
+.volume-strip.spatial-on .volume-fill { background-color: var(--accent-mid); }
 .volume-strip.spatial-hrtf .volume-fill { background-color: var(--accent-hi); }
-.volume-strip:hover .volume-fill, .volume-strip.dragging .volume-fill { background-color: #6b5040; }
+.volume-strip:hover .volume-fill, .volume-strip.dragging .volume-fill { background-color: var(--accent); }
 .volume-strip.dragging .volume-fill { transition: none; }

@@ -5,7 +5,7 @@
   const ns = /** @type {any} */ (window).TapeBeta;
   const {
     clamp, storage, clampPlaybackPos, formatTime, formatCompactDuration, stripExtension,
-    hashTrackName, encodeBase64Url, decodeBase64Url, registerOfflineServiceWorker
+    hashTrackName, encodeBase64Url, decodeBase64Url, registerOfflineServiceWorker, buildThemePalette, parseGrayLevel
   } = ns.utils;
   const { sanitizeHref, parseTimestampSec, renderMarkdown } = ns.markdown;
   const { CASSETTE } = ns.cassette;
@@ -47,9 +47,8 @@
     init: PREFIX + 'init',
     clockOffset: PREFIX + 'clock_offset',
     sleepTs: PREFIX + 'sleep_ts',
-    obsidian: PREFIX + 'obsidian',
-    ffFolderBg: PREFIX + 'ff_folder_bg',
-    ffCustomBg: PREFIX + 'ff_custom_bg'
+    bgColor: PREFIX + 'bg_color',
+    obsidian: PREFIX + 'obsidian'
   };
   const ALLOWED_EXTS = new Set(['opus', 'ogg', 'mp3', 'm4a', 'wav', 'flac', 'aac']);
 
@@ -76,7 +75,7 @@
     aboutBtn: $('aboutToggleBtn'), aboutSheet: $('aboutSheet'), aboutBody: $('aboutBody'),
     plSheet: $('playlistSheet'), plExpandBtn: $('playlistExpandBtn'), hideInactiveBtn: $('hideInactiveBtn'), resetSessionBtn: $('resetSessionBtn'), sheetBtn: $('sheetToggleBtn'), sheetSleepFill: $('sheetSleepFill'), chevron: $('sheetToggleChevron'),
     modeBtn: $('modeBtn'),
-    volRail: $('volumeRail'), volStrip: $('volumeStrip'), volFill: $('volumeFill'), balancePop: $('balancePop'), balanceThumb: $('balanceThumb'),
+    volRail: $('volumeRail'), volStrip: $('volumeStrip'), volFill: $('volumeFill'), balancePop: $('balancePop'), balanceThumb: $('balanceThumb'), bgColorPop: $('bgColorPop'), bgColorLast: $('bgColorLast'), bgColorCustomImg: $('bgColorCustomImg'), bgColorImg: $('bgColorImg'), bgColorThumb: $('bgColorThumb'),
     shuffleBtn: $('shuffleBtn'),
     audio: /** @type {HTMLAudioElement} */ ($('audio')), seekWrap: $('seekWrap'), seekFill: $('seekFill'), seekHoverMark: $('seekHoverMark'), seekHoverTime: $('seekHoverTime'), seekBar: /** @type {HTMLInputElement} */ ($('seekBar')),
     cassetteWindow: $('cassetteWindow'), reelL: $('reelL'), reelR: $('reelR'), reelPackL: $('reelPackL'), reelPackR: $('reelPackR'),
@@ -145,6 +144,16 @@
   let sleepPreset = '0';
   let sleepEndOfTrack = false;
   let sleepWaitReturn = false;
+  /** @type {number | string | null} */
+  let bgColorHue = null;
+  /** @type {'color' | 'black' | 'custom' | 'folder'} */
+  let bgMode = 'color';
+  /** @type {string | null} */
+  let bgCustomImageUrl = null;
+  /** @type {string | null} */
+  let bgFolderImageUrl = null;
+  /** @type {number | null} */
+  let bgLastColorHue = null;
 
   // =========================================================================
   // Startup
@@ -201,8 +210,171 @@
     get sleepTotalMs() { return sleepTotalMs; }, set sleepTotalMs(v) { sleepTotalMs = v; },
     get sleepPreset() { return sleepPreset; }, set sleepPreset(v) { sleepPreset = v; },
     get sleepEndOfTrack() { return sleepEndOfTrack; }, set sleepEndOfTrack(v) { sleepEndOfTrack = v; },
-    get sleepWaitReturn() { return sleepWaitReturn; }, set sleepWaitReturn(v) { sleepWaitReturn = v; }
+    get sleepWaitReturn() { return sleepWaitReturn; }, set sleepWaitReturn(v) { sleepWaitReturn = v; },
+    get bgColorHue() { return bgColorHue; }, set bgColorHue(v) { bgColorHue = v; },
+    get bgLastColorHue() { return bgLastColorHue; }, set bgLastColorHue(v) { bgLastColorHue = v; },
+    get bgMode() { return bgMode; }, set bgMode(v) { bgMode = (v === 'black' || v === 'custom' || v === 'folder') ? v : 'color'; },
+    get bgCustomImageUrl() { return bgCustomImageUrl; }, set bgCustomImageUrl(v) { bgCustomImageUrl = v; },
+    get bgFolderImageUrl() { return bgFolderImageUrl; }, set bgFolderImageUrl(v) { bgFolderImageUrl = v; }
   };
+
+  const THEME_VARS = [
+    '--bg', '--bg-rgb', '--bg-deep', '--surface', '--surface-rgb', '--surface-2',
+    '--surface-2-hover', '--surface-3', '--border-sub', '--border', '--border-hi',
+    '--text-hi', '--text', '--text-rgb', '--text-2', '--text-dim', '--muted-hi',
+    '--muted', '--muted-dim', '--accent', '--accent-rgb', '--accent-hi',
+    '--accent-hi-rgb', '--accent-mid', '--accent-soft', '--accent-hover'
+  ];
+  let appliedThemeKey = '';
+  /** @type {Record<string, string> | null} */
+  let appliedThemePalette = null;
+  /** @type {number | undefined} */
+  let folderBgDetachTimer;
+
+  function syncThemePalette() {
+    const isBlack = bgMode === 'black';
+    const key = `${bgColorHue}:${isBlack ? 1 : 0}`;
+    if (key === appliedThemeKey) return appliedThemePalette;
+    appliedThemeKey = key;
+    const palette = buildThemePalette(bgColorHue);
+    appliedThemePalette = palette;
+    const rootStyle = document.documentElement?.style;
+    if (rootStyle) {
+      if (palette) {
+        for (const prop of THEME_VARS) rootStyle.setProperty(prop, palette[prop]);
+      } else {
+        for (const prop of THEME_VARS) rootStyle.removeProperty?.(prop);
+      }
+      if (isBlack) {
+        rootStyle.setProperty('--bg', '#000000');
+        rootStyle.setProperty('--bg-rgb', '0, 0, 0');
+      }
+    }
+    return palette;
+  }
+
+  function syncBgColor() {
+    const hasCustom = parseGrayLevel(bgColorHue) !== null || (typeof bgColorHue === 'number' && Number.isFinite(bgColorHue));
+    const isBlack = bgMode === 'black';
+    const activeImgUrl = bgMode === 'custom' ? bgCustomImageUrl : (bgMode === 'folder' ? bgFolderImageUrl : null);
+    const meditating = Boolean(ctx.clock?.getState?.().breathOn);
+    const showImg = Boolean(activeImgUrl && !meditating);
+    const hasActiveBg = hasCustom || isBlack || Boolean(activeImgUrl);
+    document.body.classList.toggle('has-custom-bg', hasCustom || isBlack);
+    document.body.classList.toggle('meditation-bg', hasActiveBg && meditating);
+    let layer = document.getElementById?.('folderBg') || null;
+    if (showImg) {
+      clearTimeout(folderBgDetachTimer);
+      folderBgDetachTimer = undefined;
+      if (!layer && document.createElement) {
+        layer = document.createElement('div');
+        layer.id = 'folderBg';
+        layer.className = 'folder-bg';
+        layer.setAttribute('aria-hidden', 'true');
+        document.body.prepend?.(layer);
+        layer.style.backgroundImage = !document.hidden ? `url("${activeImgUrl}")` : '';
+        void layer.offsetWidth;
+      } else if (layer) {
+        layer.style.backgroundImage = !document.hidden ? `url("${activeImgUrl}")` : '';
+      }
+    }
+    document.body.classList.toggle('has-folder-bg', showImg);
+    if (!showImg && layer) {
+      clearTimeout(folderBgDetachTimer);
+      folderBgDetachTimer = undefined;
+      if (document.hidden) {
+        layer.style.backgroundImage = '';
+      } else {
+        const targetLayer = layer;
+        folderBgDetachTimer = window.setTimeout(() => {
+          folderBgDetachTimer = undefined;
+          if (!document.body.classList.contains('has-folder-bg')) targetLayer.style.backgroundImage = '';
+        }, 600);
+      }
+    }
+    const palette = syncThemePalette();
+    const color = isBlack
+      ? '#000000'
+      : (hasActiveBg && meditating ? '#000000' : (hasCustom && palette ? palette['--bg'] : ''));
+    document.body.style.backgroundColor = color;
+    try {
+      document.querySelector?.('meta[name="theme-color"]')?.setAttribute('content', color || '#090808');
+    } catch {}
+  }
+
+  function syncBgImageUI() {
+    const hasCustomImg = Boolean(bgCustomImageUrl);
+    el.bgColorPop?.classList.toggle('has-custom-bg-image', hasCustomImg);
+    if (el.bgColorCustomImg) {
+      el.bgColorCustomImg.style.backgroundImage = hasCustomImg ? `url("${bgCustomImageUrl}")` : '';
+    }
+    const hasFolderImg = Boolean(bgFolderImageUrl);
+    el.bgColorPop?.classList.toggle('has-bg-image', hasFolderImg);
+    if (el.bgColorImg) {
+      el.bgColorImg.style.backgroundImage = hasFolderImg ? `url("${bgFolderImageUrl}")` : '';
+    }
+  }
+
+  function syncBgLastColorUI() {
+    const hasLast = typeof bgLastColorHue === 'number' && Number.isFinite(bgLastColorHue);
+    el.bgColorPop?.classList.toggle('has-last-color', hasLast);
+    if (el.bgColorLast) {
+      el.bgColorLast.style.backgroundColor = hasLast ? `hsl(${bgLastColorHue}, 43%, 16%)` : '';
+    }
+  }
+
+  /**
+   * @param {number | string | null | undefined} hue
+   * @param {boolean} [persist]
+   */
+  function setBgColor(hue, persist = true) {
+    const grayLevel = parseGrayLevel(hue);
+    if (grayLevel !== null) {
+      bgColorHue = grayLevel === 0 ? 'gray' : `gray:${grayLevel}`;
+    } else if (hue === null || hue === undefined || hue === '' || !Number.isFinite(Number(hue))) {
+      bgColorHue = null;
+    } else {
+      bgColorHue = ((Math.round(Number(hue)) % 360) + 360) % 360;
+    }
+    syncBgColor();
+    if (persist) {
+      try {
+        if (bgColorHue === null) window.sessionStorage?.removeItem(KEYS.bgColor);
+        else window.sessionStorage?.setItem(KEYS.bgColor, String(bgColorHue));
+      } catch {}
+      if (typeof bgColorHue === 'number' && Number.isFinite(bgColorHue)) {
+        bgLastColorHue = bgColorHue;
+        ctx.library?.savePrefs?.();
+        syncBgLastColorUI();
+      }
+    }
+  }
+
+  /**
+   * @param {'color' | 'black' | 'custom' | 'folder'} mode
+   * @param {boolean} [persist]
+   */
+  function setBgMode(mode, persist = true) {
+    bgMode = (mode === 'black' || mode === 'custom' || mode === 'folder') ? mode : 'color';
+    syncBgColor();
+    if (persist) ctx.library?.savePrefs?.();
+  }
+
+  function loadBgColor() {
+    syncBgLastColorUI();
+    try {
+      const raw = window.sessionStorage?.getItem(KEYS.bgColor);
+      if (parseGrayLevel(raw) !== null) {
+        setBgColor(raw, false);
+        return;
+      }
+      if (raw !== null && raw !== '' && Number.isFinite(Number(raw))) {
+        setBgColor(Number(raw), false);
+        return;
+      }
+    } catch {}
+    syncBgColor();
+  }
 
   /** @type {any} */
   const ctx = {
@@ -212,7 +384,7 @@
     ALLOWED_EXTS,
     MODES: { MODE_NORMAL, MODE_RANDOM_PLUS, MODE_RADIO },
     state: appState,
-    ui: { showToast, showSliderToast, setTip, hideTooltip, bindTooltips, renderQrPopup, closeQrPopup, getCurrentQrLink },
+    ui: { showToast, showSliderToast, setTip, hideTooltip, bindTooltips, renderQrPopup, closeQrPopup, getCurrentQrLink, syncBgColor, setBgColor, setBgMode, syncBgImageUI, loadBgColor },
     setSheets: (/** @type {boolean} */ plOpen, /** @type {boolean} */ abOpen, /** @type {boolean} */ hkOpen) => setSheets(plOpen, abOpen, hkOpen),
     toggleAboutHeading: (/** @type {Element | null} */ hEl, /** @type {boolean | undefined} */ forceOpen) => toggleAboutHeading(hEl, forceOpen)
   };
@@ -270,6 +442,8 @@
     setMinimalView(minimalView, false);
     setAnalogClock(initClockPref, false);
     setCalendarScale(initCalPref, false);
+    loadBgColor();
+    libraryCtrl.loadCustomBackground();
     loadObsidianConfig();
     bindEvents(ctx);
 

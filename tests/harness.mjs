@@ -110,7 +110,8 @@ export function loadPlayerModule(relPath, { nowMs = 1_700_000_000_000, rafThrows
     ...(typeof setAnalogClock === 'function' ? { setAnalogClock, updateAnalogClock, setCalendarScale, renderCalendarScale } : {}),
     ...(typeof buildObsidianOpenUrl === 'function' ? { buildObsidianOpenUrl, saveObsidianConfig, openObsidianModal, openObsidianNote } : {}),
     ...(typeof setMinimalView === 'function' ? { setMinimalView, getMinimalView: () => minimalView } : {}),
-    ...(typeof renderCassetteTape === 'function' ? { renderCassetteTape, CASSETTE } : {})
+    ...(typeof renderCassetteTape === 'function' ? { renderCassetteTape, CASSETTE } : {}),
+    ...(typeof setBgColor === 'function' ? { setBgColor, loadBgColor, syncBgColor } : {})
   };
 })();`;
 
@@ -125,7 +126,11 @@ export function loadPlayerModule(relPath, { nowMs = 1_700_000_000_000, rafThrows
       value: '0',
       textContent: '',
       innerHTML: '',
-      style: { setProperty: (k, v) => { el.style[k] = String(v); } },
+      style: {
+        setProperty: (k, v) => { el.style[k] = String(v); },
+        removeProperty: (k) => { delete el.style[k]; },
+        getPropertyValue: (k) => el.style[k] || ''
+      },
       src: '',
       paused: true,
       loop: false,
@@ -161,6 +166,12 @@ export function loadPlayerModule(relPath, { nowMs = 1_700_000_000_000, rafThrows
     getItem: (k) => (store.has(k) ? store.get(k) : null),
     setItem: (k, v) => store.set(k, String(v)),
     removeItem: (k) => store.delete(k)
+  };
+  const sessionStore = new Map();
+  const sessionStorage = {
+    getItem: (k) => (sessionStore.has(k) ? sessionStore.get(k) : null),
+    setItem: (k, v) => sessionStore.set(k, String(v)),
+    removeItem: (k) => sessionStore.delete(k)
   };
 
   let currentMs = nowMs;
@@ -261,6 +272,7 @@ export function loadPlayerModule(relPath, { nowMs = 1_700_000_000_000, rafThrows
   const windowObj = {
     document,
     localStorage,
+    sessionStorage,
     location: { protocol: 'https:', href: 'https://example.com/', search: '', hash: '', replace: () => {} },
     history: { replaceState: () => {} },
     navigator: {},
