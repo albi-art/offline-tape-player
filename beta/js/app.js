@@ -119,6 +119,10 @@
   let chimeOn = false;
   let bgNoiseOn = false;
   let bgNoiseVol = 0.35;
+  const ambient = {
+    purr: { on: false, vol: 0.35 },
+    fire: { on: false, vol: 0.35 }
+  };
   let spatialMode = 0;
   let audioBalance = 0;
   let minimalView = false;
@@ -170,6 +174,7 @@
     get chimeOn() { return chimeOn; }, set chimeOn(v) { chimeOn = v; },
     get bgNoiseOn() { return bgNoiseOn; }, set bgNoiseOn(v) { bgNoiseOn = v; },
     get bgNoiseVol() { return bgNoiseVol; }, set bgNoiseVol(v) { bgNoiseVol = v; },
+    ambient,
     get spatialMode() { return spatialMode; }, set spatialMode(v) { spatialMode = v; },
     get audioBalance() { return audioBalance; }, set audioBalance(v) { audioBalance = v; },
     get minimalView() { return minimalView; }, set minimalView(v) { minimalView = v; },

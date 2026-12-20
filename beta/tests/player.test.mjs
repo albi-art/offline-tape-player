@@ -5,6 +5,238 @@ import { readRepoFile, extractInlineScripts, checkHtmlAssets, loadPlayerModule, 
 
 test('[beta/index.html] assets and syntax integrity', () => {
   checkHtmlAssets('beta/index.html');
+  const swSource = readRepoFile('sw.js');
+  assert.doesNotMatch(swSource, /assets\/ambient\/(purr|fireplace)\.mp3/);
+  const betaHtml = readRepoFile('beta/index.html');
+  assert.doesNotMatch(betaHtml, /ambient(Purr|Fire)/);
+});
+
+test('[beta/index.html] ambient layers play, adjust and fade independently', async () => {
+  const { window, advanceTime } = loadPlayerModule('beta/index.html');
+  const state = { ambient: { purr: { on: false, vol: 0.35 }, fire: { on: false, vol: 0.35 } } };
+  const gains = [];
+  const buffers = [];
+  const sources = [];
+  window.AudioContext = class {
+    constructor() { this.state = 'running'; this.currentTime = 0; this.sampleRate = 44100; this.destination = {}; }
+    createBuffer(channels, length, sampleRate) {
+      const channelData = Array.from({ length: channels }, () => new Float32Array(length));
+      const buf = { numberOfChannels: channels, length, sampleRate, getChannelData: (ch) => channelData[ch] };
+      buffers.push(buf);
+      return buf;
+    }
+    createBufferSource() {
+      const src = {
+        buffer: null,
+        loop: false,
+        started: false,
+        stopped: false,
+        connect: () => {},
+        start() { this.started = true; },
+        stop() { this.stopped = true; }
+      };
+      sources.push(src);
+      return src;
+    }
+    createGain() {
+      const gain = {
+        value: 0,
+        cancelScheduledValues: () => {},
+        setValueAtTime(value) { this.value = value; },
+        linearRampToValueAtTime(value) { this.value = value; }
+      };
+      gains.push(gain);
+      return { gain, connect: () => {} };
+    }
+  };
+  let saves = 0;
+  const sound = window.TapeBeta.sound.createSoundController({
+    el: {}, ICONS: {}, state,
+    ui: { showToast: () => {} },
+    library: { savePrefs: () => { saves++; } }
+  });
+  sound.setAmbient('purr', true);
+  sound.setAmbient('fire', true);
+  await new Promise(setImmediate);
+  advanceTime(600);
+  assert.equal(buffers.length, 2);
+
+  // Verify purr mono buffer
+  assert.equal(buffers[0].numberOfChannels, 1);
+  assert.equal(buffers[0].length, 44100 * 16);
+  const purrData = buffers[0].getChannelData(0);
+  let purrPeak = 0;
+  let purrSumSq = 0;
+  for (let i = 0; i < purrData.length; i++) {
+    const v = purrData[i];
+    assert.ok(Number.isFinite(v), `non-finite purr sample at ${i}`);
+    const abs = Math.abs(v);
+    if (abs > purrPeak) purrPeak = abs;
+    purrSumSq += v * v;
+  }
+  const purrRms = Math.sqrt(purrSumSq / purrData.length);
+  assert.ok(Math.abs(purrPeak - 0.75) < 0.01, `expected purr peak ~0.75, got ${purrPeak}`);
+  assert.ok(purrRms > 0.1 && purrRms < 0.35, `expected purr rms in (0.1, 0.35), got ${purrRms}`);
+  assert.ok(Math.abs(purrData[0] - purrData[purrData.length - 1]) < 0.05, `expected smooth purr loop splice, got ${Math.abs(purrData[0] - purrData[purrData.length - 1])}`);
+
+  // Verify fire stereo buffer
+  assert.equal(buffers[1].numberOfChannels, 2);
+  assert.equal(buffers[1].length, 44100 * 16);
+  const fireL = buffers[1].getChannelData(0);
+  const fireR = buffers[1].getChannelData(1);
+  let firePeak = 0;
+  let fireSumSq = 0;
+  let maxDiff = 0;
+  for (let i = 0; i < fireL.length; i++) {
+    const l = fireL[i];
+    const r = fireR[i];
+    assert.ok(Number.isFinite(l) && Number.isFinite(r), `non-finite fire sample at ${i}`);
+    const absMax = Math.max(Math.abs(l), Math.abs(r));
+    if (absMax > firePeak) firePeak = absMax;
+    const diff = Math.abs(l - r);
+    if (diff > maxDiff) maxDiff = diff;
+    fireSumSq += l * l + r * r;
+  }
+  const fireRms = Math.sqrt(fireSumSq / (2 * fireL.length));
+  assert.ok(maxDiff > 0.05, `expected stereo difference in fire buffer, got ${maxDiff}`);
+  assert.ok(firePeak > 0.35 && firePeak < 0.81, `expected fire peak in (0.35, 0.81), got ${firePeak}`);
+  assert.ok(fireRms > 0.03 && fireRms < 0.14, `expected fire rms in (0.03, 0.14), got ${fireRms}`);
+  assert.ok(Math.abs(fireL[0] - fireL[fireL.length - 1]) < 0.05, `expected smooth fire L loop splice, got ${Math.abs(fireL[0] - fireL[fireL.length - 1])}`);
+  assert.ok(Math.abs(fireR[0] - fireR[fireR.length - 1]) < 0.05, `expected smooth fire R loop splice, got ${Math.abs(fireR[0] - fireR[fireR.length - 1])}`);
+  const win = Math.round(44100 * 0.25);
+  let minWinRms = Infinity;
+  let maxWinRms = 0;
+  for (let i = 0; i + win <= fireL.length; i += win) {
+    let winSq = 0;
+    for (let j = 0; j < win; j++) {
+      winSq += fireL[i + j] * fireL[i + j] + fireR[i + j] * fireR[i + j];
+    }
+    const winRms = Math.sqrt(winSq / (2 * win));
+    if (winRms < minWinRms) minWinRms = winRms;
+    if (winRms > maxWinRms) maxWinRms = winRms;
+  }
+  assert.ok(maxWinRms / minWinRms < 1.6, `expected steady fire 250ms RMS ratio < 1.6, got ${maxWinRms / minWinRms}`);
+
+  assert.equal(sources.length, 2);
+  assert.equal(sources[0].loop, true);
+  assert.equal(sources[0].started, true);
+  assert.equal(sources[1].loop, true);
+  assert.equal(sources[1].started, true);
+  assert.equal(gains[0].value, 0.35);
+  assert.equal(gains[1].value, 0.35);
+  sound.setAmbientVolume('purr', 0.7);
+  advanceTime(100);
+  assert.equal(gains[0].value, 0.7);
+  assert.equal(gains[1].value, 0.35);
+  sound.setAmbientVolume('fire', 0.5);
+  advanceTime(100);
+  assert.equal(gains[0].value, 0.7);
+  assert.equal(gains[1].value, 0.5);
+  sound.setAmbient('purr', false);
+  assert.equal(gains[0].value, 0);
+  advanceTime(1450);
+  assert.equal(sources[0].stopped, true);
+  assert.equal(sources[1].stopped, false);
+  assert.equal(state.ambient.fire.on, true);
+  sound.setAmbient('fire', false);
+  assert.equal(gains[1].value, 0);
+  advanceTime(1450);
+  assert.equal(sources[1].stopped, true);
+  sound.setAmbient('purr', true);
+  sound.setAmbient('fire', true);
+  assert.equal(buffers.length, 2, 'ambient buffers should be cached and reused');
+  assert.equal(sources.length, 4);
+  assert.equal(sources[2].started, true);
+  assert.equal(sources[3].started, true);
+  assert.equal(saves, 8);
+});
+
+test('[beta/index.html] file ambient purr and fire synthesize via AudioBufferSourceNode without createMediaElementSource', async () => {
+  const { window, advanceTime } = loadPlayerModule('beta/index.html');
+  window.location.protocol = 'file:';
+  const sources = [];
+  window.AudioContext = class {
+    constructor() { this.state = 'running'; this.currentTime = 0; this.sampleRate = 44100; this.destination = {}; }
+    createMediaElementSource() { throw new Error('must not use createMediaElementSource for ambient layers'); }
+    createBuffer(channels, length, sampleRate) {
+      const channelData = Array.from({ length: channels }, () => new Float32Array(length));
+      return { numberOfChannels: channels, length, sampleRate, getChannelData: (ch) => channelData[ch] };
+    }
+    createBufferSource() {
+      const src = { buffer: null, loop: false, started: false, stopped: false, connect: () => {}, start() { this.started = true; }, stop() { this.stopped = true; } };
+      sources.push(src);
+      return src;
+    }
+    createGain() {
+      return {
+        gain: { value: 0, cancelScheduledValues: () => {}, setValueAtTime(v) { this.value = v; }, linearRampToValueAtTime(v) { this.value = v; } },
+        connect: () => {}
+      };
+    }
+  };
+  const state = { ambient: { purr: { on: false, vol: 0.35 }, fire: { on: false, vol: 0.6 } } };
+  const sound = window.TapeBeta.sound.createSoundController({
+    el: {}, ICONS: {}, state,
+    ui: { showToast() {} },
+    library: { savePrefs() {} }
+  });
+  sound.setAmbient('purr', true);
+  sound.setAmbient('fire', true);
+  await new Promise(setImmediate);
+  advanceTime(600);
+  assert.equal(sources.length, 2);
+  assert.equal(sources[0].loop, true);
+  assert.equal(sources[0].started, true);
+  assert.equal(sources[1].loop, true);
+  assert.equal(sources[1].started, true);
+});
+
+test('[beta/index.html] ambient settings restore and persist in tape_prefs', () => {
+  const { api, window } = loadPlayerModule('beta/index.html');
+  window.localStorage.setItem('tape_prefs', JSON.stringify({
+    ambient: { purr: { on: true, vol: 0.7 }, fire: { on: false, vol: 0.2 } }
+  }));
+  const state = { ambient: { purr: { on: false, vol: 0.35 }, fire: { on: false, vol: 0.35 } } };
+  const library = window.TapeBeta.library.createLibraryController({
+    el: api.el,
+    KEYS: { prefs: 'tape_prefs' },
+    ALLOWED_EXTS: new Set(),
+    MODES: { MODE_NORMAL: 0, MODE_RANDOM_PLUS: 1, MODE_RADIO: 2 },
+    state,
+    ui: { setTip() {}, showToast() {} },
+    clock: { getState: () => ({}) }
+  });
+  library.loadPrefs();
+  assert.equal(state.ambient.purr.on, true);
+  assert.equal(state.ambient.purr.vol, 0.7);
+  assert.equal(state.ambient.fire.on, false);
+  assert.equal(state.ambient.fire.vol, 0.2);
+  library.savePrefs();
+  assert.equal(JSON.parse(window.localStorage.getItem('tape_prefs')).ambient.purr.vol, 0.7);
+  assert.equal(window.localStorage.getItem('tape_ambient'), null);
+});
+
+test('[beta/index.html] sleep timer stops all active ambient layers', () => {
+  const { api, window } = loadPlayerModule('beta/index.html');
+  const stopped = [];
+  const state = {
+    curVolume: 1, bgNoiseOn: true,
+    ambient: { purr: { on: true }, fire: { on: true } }
+  };
+  const timers = window.TapeBeta.timers.createTimersController({
+    el: api.el,
+    KEYS: { sleepTs: 'tape_sleep_ts' },
+    state,
+    ui: { setTip() {}, showToast() {} },
+    modes: { syncAudioLoopToRadio() {}, exitRadioIfActive() {} },
+    sound: {
+      setBgNoise: () => stopped.push('noise'),
+      setAmbient: (kind) => stopped.push(kind),
+      cancelAudioDuck() {}
+    }
+  });
+  timers.finishSleepTimer({ immediate: true });
+  assert.deepEqual(stopped, ['noise', 'purr', 'fire']);
 });
 
 test('root router follows saved version and preserves query and hash', () => {
@@ -666,6 +898,7 @@ test('[beta/index.html] opening a folder with _state.b64 replaces stale local st
     mode: 0,
     radioOn: false,
     bgNoiseOn: false,
+    ambient: { purr: { on: false, vol: 0.35 }, fire: { on: false, vol: 0.35 } },
     applyingFolder: false
   };
   const noop = () => {};

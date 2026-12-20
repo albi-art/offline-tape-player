@@ -334,6 +334,9 @@
         probeDurations();
         ctx.player.syncLayout();
         if (s.bgNoiseOn) ctx.sound.setBgNoise(true, { persist: false, silent: true });
+        for (const kind of ['purr', 'fire']) {
+          if (s.ambient[kind].on) ctx.sound.setAmbient(kind, true, { persist: false, silent: true });
+        }
 
         let idx = (s.activeTrackId && s.trackIndexById[s.activeTrackId] !== undefined) ? s.trackIndexById[s.activeTrackId] : -1;
         if (idx < 0 || !ctx.playlist.isTrackActive(s.tracks[idx])) idx = ctx.player.getNextTrackIndex(1);
@@ -610,6 +613,7 @@
         chime: !!s.chimeOn,
         noise: !!s.bgNoiseOn,
         noiseVol: s.bgNoiseVol,
+        ...(isObj(s.ambient) ? { ambient: s.ambient } : {}),
         spatial: s.spatialMode || 0,
         ...(s.audioBalance ? { balance: s.audioBalance } : {}),
         ...(typeof previousPrefs?.beta === 'boolean' ? { beta: previousPrefs.beta } : {}),
@@ -635,6 +639,16 @@
       s.chimeOn = Boolean(p.chime);
       s.bgNoiseOn = Boolean(p.noise);
       if (Number.isFinite(Number(p.noiseVol))) s.bgNoiseVol = clamp(Number(p.noiseVol), 0.05, 1);
+      if (isObj(p.ambient) && isObj(s.ambient)) {
+        for (const kind of ['purr', 'fire']) {
+          const saved = p.ambient[kind];
+          if (!isObj(saved) || !isObj(s.ambient[kind])) continue;
+          s.ambient[kind].on = Boolean(saved.on);
+          if (typeof saved.vol === 'number' && Number.isFinite(saved.vol)) {
+            s.ambient[kind].vol = clamp(saved.vol, 0.05, 1);
+          }
+        }
+      }
       s.spatialMode = [0, 1, 2].includes(Number(p.spatial)) ? Number(p.spatial) : 0;
       s.audioBalance = Number.isFinite(Number(p.balance)) ? Math.round(clamp(Number(p.balance), -1, 1) * 100) / 100 : 0;
       s.minimalView = Boolean(p.minimal);

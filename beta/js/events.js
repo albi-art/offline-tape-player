@@ -756,6 +756,16 @@
     let bgHoldTimer;
     let bgStartY = 0;
     let bgStartVol = s.bgNoiseVol;
+    /** @type {'purr' | 'noise' | 'fire'} */
+    let bgKind = 'noise';
+    const bgIsOn = () => bgKind === 'noise' ? s.bgNoiseOn : s.ambient[bgKind].on;
+    const bgVolume = () => bgKind === 'noise' ? s.bgNoiseVol : s.ambient[bgKind].vol;
+    const bgLabel = () => bgKind === 'noise' ? 'Noise' : bgKind === 'purr' ? 'Purr' : 'Fire';
+    /** @param {boolean} on */
+    const setBg = (on) => bgKind === 'noise' ? ctx.sound.setBgNoise(on) : ctx.sound.setAmbient(bgKind, on);
+    /** @param {number} volume */
+    const setBgVolume = (volume) => bgKind === 'noise'
+      ? ctx.sound.setBgNoiseVolume(volume, false) : ctx.sound.setAmbientVolume(bgKind, volume, false);
     let bgDownMs = 0;
     let bgWasOn = false;
     let bgHeld = false;
@@ -782,7 +792,7 @@
         ctx.library.savePrefs();
       } else if (wasHeld) {
         ctx.sound.resetPulseTaps();
-        if (wasAlreadyOn) ctx.sound.setBgNoise(false);
+        if (wasAlreadyOn) setBg(false);
       } else if (el.plSheet.classList.contains('open')) {
         ctx.sound.resetPulseTaps();
         ctx.setSheets(false, false, false);
@@ -792,12 +802,14 @@
     };
 
     document.addEventListener('pointerdown', (e) => {
-      if ((e.pointerType === 'mouse' && e.button !== 0) || !isBgTarget(e)) return;
+      if (bgDragId !== -1 || (e.pointerType === 'mouse' && e.button !== 0) || !isBgTarget(e)) return;
       bgDragId = e.pointerId;
+      bgKind = e.clientX < window.innerWidth / 3 ? 'purr'
+        : e.clientX < window.innerWidth * 2 / 3 ? 'noise' : 'fire';
       bgStartY = e.clientY;
-      bgStartVol = s.bgNoiseVol;
+      bgStartVol = bgVolume();
       bgDownMs = performance.now();
-      bgWasOn = s.bgNoiseOn;
+      bgWasOn = bgIsOn();
       bgHeld = false;
       bgDragged = false;
       try { document.body.setPointerCapture(e.pointerId); } catch {}
@@ -806,10 +818,10 @@
         if (bgDragId !== e.pointerId) return;
         bgHeld = true;
         document.body.classList.add('noise-dragging');
-        if (!s.bgNoiseOn) {
-          ctx.sound.setBgNoise(true);
+        if (!bgIsOn()) {
+          setBg(true);
         } else {
-          showToast(`Noise: ${Math.round(s.bgNoiseVol * 100)}%`);
+          showToast(`${bgLabel()}: ${Math.round(bgVolume() * 100)}%`);
         }
       }, 280);
     });
@@ -830,10 +842,10 @@
         bgHoldTimer = undefined;
         document.body.classList.add('noise-dragging');
         bgStartY = e.clientY;
-        bgStartVol = s.bgNoiseVol;
+        bgStartVol = bgVolume();
       }
       const rangePx = Math.max(180, Math.min(300, window.innerHeight * 0.35));
-      ctx.sound.setBgNoiseVolume(bgStartVol + (bgStartY - e.clientY) / rangePx, false);
+      setBgVolume(bgStartVol + (bgStartY - e.clientY) / rangePx);
     });
 
     window.addEventListener('pointerup', (e) => {
