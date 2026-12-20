@@ -260,6 +260,20 @@ test('[stable/index.html] mobile white noise keepalive starts on pause, mutes on
   assert.ok(gains[0].value > 0);
   assert.equal(sound.isAmbientKeepalivePlaying(), false);
   assert.equal(sound.isAmbientPausedViaKeepalive(), false);
+
+  // External pause + disableAllAmbient turns off noise cleanly and stays silent on main play
+  sound.markLocalMainPause();
+  mainAudio.paused = true;
+  sound.onMainAudioPause();
+  await new Promise(setImmediate);
+  sound.pauseAmbientKeepaliveExternal();
+  assert.equal(sound.isAmbientPausedViaKeepalive(), true);
+  sound.disableAllAmbient({ persist: false, silent: true, fadeMs: 50 });
+  assert.equal(state.bgNoiseOn, false);
+  assert.equal(sound.isAmbientPausedViaKeepalive(), false);
+  mainAudio.paused = false;
+  sound.onMainAudioPlay();
+  assert.ok(gains[0].value <= 0.0001);
 });
 
 test('[stable/index.html] mediaSession nexttrack and previoustrack resume main track when keepalive is active', async () => {
@@ -273,6 +287,7 @@ test('[stable/index.html] mediaSession nexttrack and previoustrack resume main t
   let keepalivePlaying = false;
   let keepalivePaused = false;
   let stopKeepaliveCalls = 0;
+  let disableAmbientArgs = [];
   let markLocalPauseCalls = 0;
   let prepareKeepaliveCalls = 0;
   let pauseExternalCalls = 0;
@@ -303,6 +318,7 @@ test('[stable/index.html] mediaSession nexttrack and previoustrack resume main t
     sound: {
       isAmbientKeepalivePlaying: () => keepalivePlaying,
       isAmbientPausedViaKeepalive: () => keepalivePaused,
+      disableAllAmbient: (opts) => { disableAmbientArgs.push(opts ? { ...opts } : opts); },
       stopAmbientKeepalive: () => { stopKeepaliveCalls++; keepalivePlaying = false; keepalivePaused = false; },
       markLocalMainPause: () => { markLocalPauseCalls++; },
       prepareAmbientKeepalive: () => { prepareKeepaliveCalls++; keepalivePlaying = true; },
@@ -335,22 +351,24 @@ test('[stable/index.html] mediaSession nexttrack and previoustrack resume main t
   assert.equal(keepalivePlaying, false);
   assert.equal(keepalivePaused, true);
 
-  // Keepalive playing + main track paused -> nexttrack stops keepalive and resumes main track
+  // Keepalive playing + main track paused -> nexttrack stops keepalive and resumes main track WITHOUT disabling ambient
   keepalivePaused = false;
   keepalivePlaying = true;
   handlers.get('nexttrack')();
   await new Promise(setImmediate);
   assert.equal(stopKeepaliveCalls, 1);
   assert.equal(mainPlayCalls, 1);
+  assert.equal(disableAmbientArgs.length, 0);
   assert.equal(stepTrackCalls.length, 0);
 
-  // Keepalive externally paused + main track paused -> previoustrack stops keepalive and resumes main track
+  // Keepalive externally paused + main track paused -> previoustrack disables ambient, stops keepalive, and resumes main track
   api.el.audio.paused = true;
   keepalivePaused = true;
   handlers.get('previoustrack')();
   await new Promise(setImmediate);
   assert.equal(stopKeepaliveCalls, 2);
   assert.equal(mainPlayCalls, 2);
+  assert.deepEqual(disableAmbientArgs, [{ persist: false, silent: true, fadeMs: 50 }]);
   assert.equal(stepTrackCalls.length, 0);
 
   // Main track playing -> nexttrack/previoustrack switch tracks normally

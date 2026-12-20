@@ -433,7 +433,9 @@
     if ('mediaSession' in navigator) {
       const resumeMainTrackFromKeepalive = () => {
         if (!el.audio.paused || !el.audio.src) return false;
-        if (!ctx.sound.isAmbientKeepalivePlaying?.() && !ctx.sound.isAmbientPausedViaKeepalive?.()) return false;
+        const ambientPaused = Boolean(ctx.sound.isAmbientPausedViaKeepalive?.());
+        if (!ctx.sound.isAmbientKeepalivePlaying?.() && !ambientPaused) return false;
+        if (ambientPaused) ctx.sound.disableAllAmbient?.({ persist: false, silent: true, fadeMs: 50 });
         ctx.sound.stopAmbientKeepalive?.();
         el.audio.play().then(() => { s.sleepWaitReturn = s.sleepPreset !== '0'; }).catch(() => {});
         return true;

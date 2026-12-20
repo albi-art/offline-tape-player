@@ -374,6 +374,11 @@
       startAmbientKeepalive();
     }
 
+    /** @param {{ persist?: boolean, silent?: boolean, fadeMs?: number }} [opts] */
+    function disableAllAmbient({ persist = false, silent = true, fadeMs = 50 } = {}) {
+      if (s.bgNoiseOn) setBgNoise(false, { persist, silent, fadeMs });
+    }
+
     const PULSE_TARGET = 10;
     const PULSE_RESET_MS = 2200;
     const PULSE_COOLDOWN_MS = 4000;
@@ -999,6 +1004,7 @@
       isAmbientPausedViaKeepalive,
       pauseAmbientKeepaliveExternal,
       resumeAmbientKeepalive,
+      disableAllAmbient,
       runChimeAudioSequence,
       clearSheetChime,
       clearSheetChimeTimer,

@@ -660,6 +660,14 @@
       startAmbientKeepalive();
     }
 
+    /** @param {{ persist?: boolean, silent?: boolean, fadeMs?: number }} [opts] */
+    function disableAllAmbient({ persist = false, silent = true, fadeMs = 50 } = {}) {
+      if (s.bgNoiseOn) setBgNoise(false, { persist, silent, fadeMs });
+      for (const kind of /** @type {const} */ (['purr', 'fire'])) {
+        if (s.ambient?.[kind]?.on) setAmbient(kind, false, { persist, silent, fadeMs });
+      }
+    }
+
     /** @type {Record<'purr' | 'fire', { label: string, build: (ctx: AudioContext) => AudioBuffer, buffer: AudioBuffer | null, src: AudioBufferSourceNode | null, gain: GainNode | null, stopTimer: number | undefined, generation: number }>} */
     const ambientNodes = {
       purr: { label: 'Purr', build: createPurrBuffer, buffer: null, src: null, gain: null, stopTimer: undefined, generation: 0 },
@@ -1406,6 +1414,7 @@
       isAmbientPausedViaKeepalive,
       pauseAmbientKeepaliveExternal,
       resumeAmbientKeepalive,
+      disableAllAmbient,
       runChimeAudioSequence,
       clearSheetChime,
       clearSheetChimeTimer,
