@@ -379,6 +379,10 @@
     let keepaliveWantPlay = false;
     let keepaliveGen = 0;
     let keepalivePrimed = false;
+    let keepaliveSleepSuppressed = false;
+    /** @type {{ noise: boolean, purr: boolean, fire: boolean } | null} */
+    let lastAmbientSet = null;
+    let disablingAllAmbient = false;
     let ambientExternallyMuted = false;
     let ambientTrackSwitchDucked = false;
     /** @type {number | undefined} */
@@ -393,6 +397,37 @@
 
     function hasAnyAmbientOn() {
       return Boolean(s.bgNoiseOn || s.ambient?.purr?.on || s.ambient?.fire?.on);
+    }
+
+    function isChimeKeepaliveMode() {
+      return Boolean(s.chimeOn && !keepaliveSleepSuppressed);
+    }
+
+    function shouldHoldKeepalive() {
+      return !keepaliveSleepSuppressed && (hasAnyAmbientOn() || Boolean(s.chimeOn));
+    }
+
+    function captureAmbientSet() {
+      if (!hasAnyAmbientOn()) return;
+      lastAmbientSet = {
+        noise: Boolean(s.bgNoiseOn),
+        purr: Boolean(s.ambient?.purr?.on),
+        fire: Boolean(s.ambient?.fire?.on)
+      };
+    }
+
+    function getAmbientRestoreSet() {
+      if (lastAmbientSet && (lastAmbientSet.noise || lastAmbientSet.purr || lastAmbientSet.fire)) {
+        return lastAmbientSet;
+      }
+      return { noise: true, purr: false, fire: false };
+    }
+
+    function restoreAmbientSet({ persist = false, silent = true } = {}) {
+      const target = getAmbientRestoreSet();
+      if (target.noise) setBgNoise(true, { persist, silent });
+      if (target.purr) setAmbient('purr', true, { persist, silent });
+      if (target.fire) setAmbient('fire', true, { persist, silent });
     }
 
     function isMainAudioPaused() {
@@ -459,7 +494,7 @@
       audio.setAttribute('playsinline', '');
       audio.addEventListener('pause', () => {
         if (!keepaliveWantPlay || !keepaliveAudio || !keepaliveAudio.paused) return;
-        if (!hasAnyAmbientOn() || (!isMainAudioPaused() && !s.fadingToPause)) {
+        if (!shouldHoldKeepalive() || (!isMainAudioPaused() && !s.fadingToPause)) {
           keepaliveWantPlay = false;
           return;
         }
@@ -468,7 +503,7 @@
         setMediaSessionPlaybackState('paused');
       });
       audio.addEventListener('play', () => {
-        if (!keepaliveWantPlay || !hasAnyAmbientOn() || (!isMainAudioPaused() && !s.fadingToPause)) {
+        if (!keepaliveWantPlay || !shouldHoldKeepalive() || (!isMainAudioPaused() && !s.fadingToPause)) {
           stopAmbientKeepalive();
           return;
         }
@@ -485,7 +520,7 @@
     }
 
     function primeAmbientKeepalive() {
-      if (!isMobileDevice() || keepalivePrimed || !hasAnyAmbientOn()) return;
+      if (!isMobileDevice() || keepalivePrimed || !shouldHoldKeepalive()) return;
       const audio = ensureKeepaliveAudio();
       keepalivePrimed = true;
       if (!audio.paused) return;
@@ -507,7 +542,7 @@
     }
 
     function startAmbientKeepalive() {
-      if (!isMobileDevice() || !hasAnyAmbientOn() || s.applyingFolder) return;
+      if (!isMobileDevice() || !shouldHoldKeepalive() || s.applyingFolder) return;
       if (!isMainAudioPaused() && !s.fadingToPause) return;
       const audio = ensureKeepaliveAudio();
       keepaliveWantPlay = true;
@@ -545,7 +580,7 @@
     }
 
     function syncAmbientKeepalive({ userAction = false } = {}) {
-      if (hasAnyAmbientOn()) {
+      if (shouldHoldKeepalive()) {
         if (userAction && ambientExternallyMuted) {
           ambientPausedSource = null;
           applyAmbientMuteState(false, 200);
@@ -572,7 +607,7 @@
     }
 
     function prepareAmbientKeepalive() {
-      if (!hasAnyAmbientOn()) return;
+      if (!shouldHoldKeepalive()) return;
       if (ambientExternallyMuted) {
         ambientPausedSource = null;
         applyAmbientMuteState(false, 200);
@@ -603,6 +638,7 @@
     }
 
     function onMainAudioPlay() {
+      keepaliveSleepSuppressed = false;
       localMainPausePending = false;
       clearTimeout(localMainPauseResetTimer);
       localMainPauseResetTimer = undefined;
@@ -626,7 +662,7 @@
       clearTimeout(localMainPauseResetTimer);
       localMainPauseResetTimer = undefined;
       if (ambientTrackSwitchDucked) return;
-      if (s.applyingFolder || !hasAnyAmbientOn() || !isMobileDevice()) return;
+      if (s.applyingFolder || !shouldHoldKeepalive() || !isMobileDevice()) return;
       if (el.audio?.ended && s.sleepEndOfTrack) return;
       if (wasLocal || el.audio?.ended) {
         startAmbientKeepalive();
@@ -654,7 +690,7 @@
     }
 
     function resumeAmbientKeepalive() {
-      if (!hasAnyAmbientOn() || !isMainAudioPaused()) return;
+      if (!shouldHoldKeepalive() || !isMainAudioPaused()) return;
       ambientPausedSource = null;
       applyAmbientMuteState(false, 220);
       startAmbientKeepalive();
@@ -662,10 +698,41 @@
 
     /** @param {{ persist?: boolean, silent?: boolean, fadeMs?: number }} [opts] */
     function disableAllAmbient({ persist = false, silent = true, fadeMs = 50 } = {}) {
-      if (s.bgNoiseOn) setBgNoise(false, { persist, silent, fadeMs });
-      for (const kind of /** @type {const} */ (['purr', 'fire'])) {
-        if (s.ambient?.[kind]?.on) setAmbient(kind, false, { persist, silent, fadeMs });
+      captureAmbientSet();
+      disablingAllAmbient = true;
+      try {
+        if (s.bgNoiseOn) setBgNoise(false, { persist, silent, fadeMs });
+        for (const kind of /** @type {const} */ (['purr', 'fire'])) {
+          if (s.ambient?.[kind]?.on) setAmbient(kind, false, { persist, silent, fadeMs });
+        }
+      } finally {
+        disablingAllAmbient = false;
       }
+    }
+
+    /** @param {boolean} enabled */
+    function onChimeChange(enabled) {
+      if (enabled) keepaliveSleepSuppressed = false;
+      syncAmbientKeepalive({ userAction: Boolean(enabled) });
+    }
+
+    function suppressKeepaliveForSleep() {
+      keepaliveSleepSuppressed = true;
+      stopAmbientKeepalive();
+    }
+
+    function toggleAmbientFromHeadset() {
+      if (!isAmbientKeepalivePlaying()) return false;
+      if (isChimeKeepaliveMode()) {
+        if (hasAnyAmbientOn()) {
+          disableAllAmbient({ persist: false, silent: true, fadeMs: 220 });
+        } else {
+          restoreAmbientSet({ persist: false, silent: true });
+        }
+        return true;
+      }
+      pauseAmbientKeepaliveExternal();
+      return true;
     }
 
     /** @type {Record<'purr' | 'fire', { label: string, build: (ctx: AudioContext) => AudioBuffer, buffer: AudioBuffer | null, src: AudioBufferSourceNode | null, gain: GainNode | null, stopTimer: number | undefined, generation: number }>} */
@@ -696,7 +763,9 @@
     function setAmbient(kind, enable, { persist = true, silent = false, fadeMs = 1400 } = {}) {
       const node = ambientNodes[kind];
       const state = s.ambient[kind];
+      if (!enable && !disablingAllAmbient && state.on) captureAmbientSet();
       state.on = Boolean(enable);
+      if (state.on) keepaliveSleepSuppressed = false;
       const generation = ++node.generation;
       clearTimeout(node.stopTimer);
       node.stopTimer = undefined;
@@ -754,6 +823,7 @@
           return;
         }
         if (kind === 'purr') ctx.clock?.onPurrChange?.(true);
+        captureAmbientSet();
         syncAmbientKeepalive({ userAction: persist });
       } else {
         if (kind === 'purr') ctx.clock?.onPurrChange?.(false);
@@ -881,7 +951,9 @@
      * @param {{ persist?: boolean, silent?: boolean, fadeMs?: number }} [opts]
      */
     function setBgNoise(enable, { persist = true, silent = false, fadeMs = 1400 } = {}) {
+      if (!enable && !disablingAllAmbient && s.bgNoiseOn) captureAmbientSet();
       s.bgNoiseOn = Boolean(enable);
+      if (s.bgNoiseOn) keepaliveSleepSuppressed = false;
       document.body.classList.toggle('noise-on', s.bgNoiseOn);
       if (persist) ctx.library.savePrefs();
       clearTimeout(bgNoiseStopTimer);
@@ -946,6 +1018,7 @@
           } else {
             scheduleRampIn();
           }
+          captureAmbientSet();
           syncAmbientKeepalive({ userAction: persist });
           if (!silent) showToast(`Noise: ON (${Math.round(s.bgNoiseVol * 100)}%)`);
         } catch {
@@ -1415,6 +1488,9 @@
       pauseAmbientKeepaliveExternal,
       resumeAmbientKeepalive,
       disableAllAmbient,
+      onChimeChange,
+      suppressKeepaliveForSleep,
+      toggleAmbientFromHeadset,
       runChimeAudioSequence,
       clearSheetChime,
       clearSheetChimeTimer,

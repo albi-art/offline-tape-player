@@ -354,6 +354,7 @@
     };
     const toggleChimeMode = () => {
       s.chimeOn = !s.chimeOn;
+      ctx.sound.onChimeChange?.(s.chimeOn);
       ctx.library.savePrefs();
       ctx.timers.updateSleepBarUI();
       if (s.chimeOn) { showToast('Chime: ON'); ctx.sound.triggerHalfHourChime(true); }
@@ -452,7 +453,7 @@
             return;
           }
           if (el.audio.paused && ctx.sound.isAmbientKeepalivePlaying?.()) {
-            ctx.sound.pauseAmbientKeepaliveExternal();
+            ctx.sound.toggleAmbientFromHeadset?.();
             return;
           }
           el.audio.play().then(() => { s.sleepWaitReturn = s.sleepPreset !== '0'; }).catch(() => {});
@@ -463,7 +464,7 @@
             el.audio.pause();
             ctx.sound.prepareAmbientKeepalive?.();
           } else if (ctx.sound.isAmbientKeepalivePlaying?.()) {
-            ctx.sound.pauseAmbientKeepaliveExternal();
+            ctx.sound.toggleAmbientFromHeadset?.();
           }
         }],
         ['previoustrack', () => {

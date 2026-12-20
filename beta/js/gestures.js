@@ -251,6 +251,7 @@
             ctx.timers.toggleStopwatch();
           } else {
             s.chimeOn = !s.chimeOn;
+            ctx.sound.onChimeChange?.(s.chimeOn);
             ctx.library.savePrefs();
             ctx.timers.updateSleepBarUI();
             if (s.chimeOn) { showToast('Chime: ON'); ctx.sound.triggerHalfHourChime(true); }

@@ -132,6 +132,7 @@
       const shouldFade = !immediate && Boolean(el.audio.src && !el.audio.paused && s.curVolume > 0.01);
       const fadeMs = shouldFade ? SLEEP_FADE_MS : 0;
       if (shouldFade) ctx.sound.rampAudioVolume(el.audio.volume, 0, fadeMs);
+      ctx.sound.suppressKeepaliveForSleep?.();
       if (s.bgNoiseOn) ctx.sound.setBgNoise(false, { persist: false, silent: true, fadeMs: fadeMs || 450 });
       for (const kind of ['purr', 'fire']) {
         if (s.ambient[kind].on) ctx.sound.setAmbient(kind, false, { persist: false, silent: true, fadeMs: fadeMs || 450 });

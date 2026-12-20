@@ -1960,7 +1960,7 @@ test('[beta/index.html] mediaSession nexttrack and previoustrack resume main tra
   let disableAmbientArgs = [];
   let markLocalPauseCalls = 0;
   let prepareKeepaliveCalls = 0;
-  let pauseExternalCalls = 0;
+  let toggleAmbientCalls = 0;
   let mainPlayCalls = 0;
   let mainPauseCalls = 0;
   const stepTrackCalls = [];
@@ -1992,7 +1992,7 @@ test('[beta/index.html] mediaSession nexttrack and previoustrack resume main tra
       stopAmbientKeepalive: () => { stopKeepaliveCalls++; keepalivePlaying = false; keepalivePaused = false; },
       markLocalMainPause: () => { markLocalPauseCalls++; },
       prepareAmbientKeepalive: () => { prepareKeepaliveCalls++; keepalivePlaying = true; },
-      pauseAmbientKeepaliveExternal: () => { pauseExternalCalls++; keepalivePlaying = false; keepalivePaused = true; }
+      toggleAmbientFromHeadset: () => { toggleAmbientCalls++; keepalivePlaying = false; keepalivePaused = true; return true; }
     },
     setSheets: noop
   });
@@ -2004,20 +2004,20 @@ test('[beta/index.html] mediaSession nexttrack and previoustrack resume main tra
   assert.equal(mainPauseCalls, 1);
   assert.equal(api.el.audio.paused, true);
   assert.equal(prepareKeepaliveCalls, 1);
-  assert.equal(pauseExternalCalls, 0);
+  assert.equal(toggleAmbientCalls, 0);
 
-  // Desynced headset 'play' while keepalive is already playing -> pauses keepalive instead of resuming main track
+  // Desynced headset 'play' while keepalive is already playing -> routes through toggleAmbientFromHeadset instead of resuming main track
   handlers.get('play')();
-  assert.equal(pauseExternalCalls, 1);
+  assert.equal(toggleAmbientCalls, 1);
   assert.equal(mainPlayCalls, 0);
   assert.equal(keepalivePlaying, false);
   assert.equal(keepalivePaused, true);
 
-  // 2nd headset/lockscreen Pause while keepalive is playing -> pauses ambient too
+  // 2nd headset/lockscreen Pause while keepalive is playing -> routes through toggleAmbientFromHeadset
   keepalivePaused = false;
   keepalivePlaying = true;
   handlers.get('pause')();
-  assert.equal(pauseExternalCalls, 2);
+  assert.equal(toggleAmbientCalls, 2);
   assert.equal(keepalivePlaying, false);
   assert.equal(keepalivePaused, true);
 
@@ -2190,4 +2190,93 @@ test('[beta/index.html] selectTrack smoothly ducks ambient during track switch a
   assert.ok(noiseGain.value > 0);
   assert.equal(purrGain.value, 0.4);
   assert.equal(h.sound.isAmbientKeepalivePlaying(), true);
+});
+
+test('[beta/index.html] mobile chime keeps silent keepalive active and headset Play/Pause toggles last ambient set', async () => {
+  const h = createKeepaliveTestHarness('beta/index.html', { mobile: true });
+  h.state.chimeOn = false;
+  h.mainAudio.paused = true;
+
+  // Chime OFF + no ambient -> keepalive stays off
+  h.sound.onChimeChange(false);
+  assert.equal(h.createdAudio.length, 0);
+  assert.equal(h.sound.isAmbientKeepalivePlaying(), false);
+
+  // Chime ON while paused with no ambient -> starts keepalive immediately
+  h.state.chimeOn = true;
+  h.sound.onChimeChange(true);
+  await new Promise(setImmediate);
+  assert.equal(h.createdAudio.length, 1);
+  const keepalive = h.createdAudio[0];
+  assert.equal(h.sound.isAmbientKeepalivePlaying(), true);
+  assert.equal(h.mediaSession.playbackState, 'playing');
+
+  // Headset Play/Pause with no prior ambient -> enables default white noise, keepalive stays playing
+  const savesBefore = h.getSaves();
+  assert.equal(h.sound.toggleAmbientFromHeadset(), true);
+  await new Promise(setImmediate);
+  assert.equal(h.state.bgNoiseOn, true);
+  assert.equal(h.state.ambient.purr.on, false);
+  assert.equal(h.state.ambient.fire.on, false);
+  assert.equal(h.sound.isAmbientKeepalivePlaying(), true);
+  assert.equal(h.getSaves(), savesBefore, 'headset toggle must not overwrite tape_prefs');
+
+  // Second headset toggle turns white noise off, keepalive stays playing for Chime
+  assert.equal(h.sound.toggleAmbientFromHeadset(), true);
+  assert.equal(h.state.bgNoiseOn, false);
+  assert.equal(h.sound.isAmbientKeepalivePlaying(), true);
+
+  // User enables noise + purr, then toggles off/on via headset -> restores both layers
+  h.sound.setBgNoise(true);
+  h.sound.setAmbient('purr', true);
+  await new Promise(setImmediate);
+  const savesWithSet = h.getSaves();
+  assert.equal(h.sound.toggleAmbientFromHeadset(), true);
+  assert.equal(h.state.bgNoiseOn, false);
+  assert.equal(h.state.ambient.purr.on, false);
+  assert.equal(h.sound.isAmbientKeepalivePlaying(), true);
+  assert.equal(h.sound.toggleAmbientFromHeadset(), true);
+  await new Promise(setImmediate);
+  assert.equal(h.state.bgNoiseOn, true);
+  assert.equal(h.state.ambient.purr.on, true);
+  assert.equal(h.getSaves(), savesWithSet);
+
+  // External OS pause during chime-only keepalive still yields focus and resumes cleanly
+  h.sound.toggleAmbientFromHeadset();
+  assert.equal(h.state.bgNoiseOn, false);
+  assert.equal(h.state.ambient.purr.on, false);
+  keepalive.paused = true;
+  keepalive.emit('pause');
+  assert.equal(h.sound.isAmbientPausedViaKeepalive(), true);
+  assert.equal(h.mediaSession.playbackState, 'paused');
+  keepalive.paused = false;
+  keepalive.emit('play');
+  assert.equal(h.sound.isAmbientPausedViaKeepalive(), false);
+  assert.equal(h.mediaSession.playbackState, 'playing');
+
+  // Sleep timer suppresses keepalive even while chimeOn is true until main audio plays again
+  h.sound.suppressKeepaliveForSleep();
+  assert.equal(h.sound.isAmbientKeepalivePlaying(), false);
+  h.sound.markLocalMainPause();
+  h.sound.onMainAudioPause();
+  assert.equal(h.sound.isAmbientKeepalivePlaying(), false);
+  h.mainAudio.paused = false;
+  h.sound.onMainAudioPlay();
+  h.sound.markLocalMainPause();
+  h.mainAudio.paused = true;
+  h.sound.onMainAudioPause();
+  await new Promise(setImmediate);
+  assert.equal(h.sound.isAmbientKeepalivePlaying(), true);
+
+  // Turning chime OFF while ambient is off stops keepalive
+  h.state.chimeOn = false;
+  h.sound.onChimeChange(false);
+  assert.equal(h.sound.isAmbientKeepalivePlaying(), false);
+
+  // Turning chime ON while main track is playing only primes keepalive
+  h.mainAudio.paused = false;
+  h.state.chimeOn = true;
+  h.sound.onChimeChange(true);
+  await new Promise(setImmediate);
+  assert.equal(h.sound.isAmbientKeepalivePlaying(), false);
 });
