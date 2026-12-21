@@ -87,7 +87,7 @@
         }
         if (e.code === 'KeyL' && !sh) { e.preventDefault(); actions.setLoop(!st.loopOn); return; }
         if (e.code === 'KeyP' && !sh) { e.preventDefault(); actions.toggleFullPlaylist(); return; }
-        if (e.code === 'KeyN' && !sh) { e.preventDefault(); actions.setBgNoise(!st.bgNoiseOn); return; }
+        if (e.code === 'KeyN') { e.preventDefault(); if (sh) actions.toggleAllAmbient?.(); else actions.setBgNoise(!st.bgNoiseOn); return; }
         if (e.code === 'KeyA' && !sh) { e.preventDefault(); actions.cycleSpatialMode(); return; }
         if (e.code === 'KeyE' && !sh) { e.preventDefault(); actions.toggleEqBypass?.(); return; }
         if (e.code === 'Period' || e.code === 'Slash') {

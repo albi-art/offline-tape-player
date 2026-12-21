@@ -601,6 +601,22 @@
       showSheetClock(new Date(), 4500);
     }
 
+    /** @param {{ fadeMs?: number }} [opts] */
+    function toggleAllAmbient({ fadeMs = 600 } = {}) {
+      if (hasAnyAmbientOn()) {
+        keepalive.disableAllAmbient({ persist: true, silent: true, fadeMs });
+        showToast('Ambient: OFF');
+        return false;
+      }
+      const restored = keepalive.restoreAmbientSet({ persist: true, silent: true });
+      const names = [];
+      if (restored.purr) names.push('Purr');
+      if (restored.noise) names.push('Noise');
+      if (restored.fire) names.push('Fire');
+      showToast(names.length ? `Ambient: ${names.join(' + ')}` : 'Ambient: ON');
+      return true;
+    }
+
     /**
      * @param {boolean} [force]
      * @param {boolean | null} [forceFullHour]
@@ -656,6 +672,7 @@
       pauseAmbientKeepaliveExternal: keepalive.pauseExternal,
       resumeAmbientKeepalive: keepalive.resume,
       disableAllAmbient: keepalive.disableAllAmbient,
+      toggleAllAmbient,
       onChimeChange: keepalive.onChimeChange,
       suppressKeepaliveForSleep: keepalive.suppressForSleep,
       toggleAmbientFromHeadset: keepalive.toggleAmbientFromHeadset,

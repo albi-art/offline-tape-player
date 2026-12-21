@@ -26,7 +26,7 @@ Zero-build offline PWA audio player for long mixes, podcasts, and local folders.
 | **Current Time** | Toggle `%` ↔ `MM:SS` | Session QR, `#s=` link, prepare then download `.zip` *(full folder or active-only toggle, fresh `_state.b64` + `_about.md`)* |
 | **Duration** | Toggle `1h20m` ↔ `01:20:00` | Toggle track **Loop (`↻`)** |
 | **Outer Tape Arc** | Switch track *(re-click in Random+: random seek)* · **Swipe up**: full-height playlist · **Swipe down**: toggle Minimal view | Open compact playlist |
-| **Background** | Close open playlist / Show clock *(10 rhythmic taps → `♥ BPM` pulse meter, ~±1–2 BPM)* · **Swipe left/right** *(also on start screen)*: dynamic app color scheme for the session *(Beta; luminance-matched hue spectrum, interactive grayscale dimming scale, last color & OLED black mode saved in `tape_prefs`, plus custom/folder image swatches; left edge resets; smoothly fades to black during Meditation)* | Toggle ambient sound *(soft fade; drag up/down: volume)*. Beta: left third purr *(shows animated cat in clock slot; click cat → clock, double-click clock → cat)*, center white noise, right third fire *(synthesized locally, can play together)*. Stable: white noise. |
+| **Background** | Close open playlist / Show clock *(10 rhythmic taps → `♥ BPM` pulse meter, ~±1–2 BPM)* · **Right-click / 2-finger tap** *(Beta)*: toggle all ambient sounds off/on *(restores last mix or white noise)* · **Swipe left/right** *(also on start screen)*: dynamic app color scheme for the session *(Beta; luminance-matched hue spectrum, interactive grayscale dimming scale, last color & OLED black mode saved in `tape_prefs`, plus custom/folder image swatches; left edge resets; smoothly fades to black during Meditation)* | Toggle ambient sound *(soft fade; drag up/down: volume)*. Beta: left third purr *(shows animated cat in clock slot; click cat → clock, double-click clock → cat)*, center white noise, right third fire *(synthesized locally, can play together)*. Stable: white noise. |
 | **About (`i`)** | Toggle `_about.md` | Open GitHub repo |
 | **Folder** | Pick folder | Save `_state.b64` |
 | **Bottom Bar** | Toggle **Cassette ↔ Minimal view** *(closes open sheet first)* | Hold center: toggle chime *(half-hour clock + 3/5-note fade chime + `Away` toast after 15m+)* · Hold edge: Stopwatch · Drag: Sleep Timer `15m / 30m / End` |
@@ -53,7 +53,7 @@ Zero-build offline PWA audio player for long mixes, podcasts, and local folders.
 | `M` | Mute / Unmute *(doesn't overwrite saved volume)* |
 | `R` / `Shift+R` | Toggle **Radio** / **Random+** |
 | `S` / `L` | Toggle **Shuffle** / **Loop** |
-| `N` | Toggle ambient white noise |
+| `N` / `Shift+N` | Toggle ambient white noise / Toggle all ambient sounds *(Beta)* |
 | `A` | Cycle **Spatial Audio** (`Off → Speakers → Headphones`) |
 | `E` | Toggle **EQ** *(Flat ↔ last non-zero, Beta)* |
 | `C` / `Shift+C` | Toggle analog clock / current-week arc |

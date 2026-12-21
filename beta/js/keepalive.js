@@ -78,10 +78,11 @@
     }
 
     function restoreAmbientSet({ persist = false, silent = true } = {}) {
-      const target = getAmbientRestoreSet();
+      const target = { ...getAmbientRestoreSet() };
       if (target.noise) setBgNoise(true, { persist, silent });
       if (target.purr) setAmbient('purr', true, { persist, silent });
       if (target.fire) setAmbient('fire', true, { persist, silent });
+      return target;
     }
 
     function isMainAudioPaused() {
@@ -397,6 +398,7 @@
       pauseExternal: pauseAmbientKeepaliveExternal,
       resume: resumeAmbientKeepalive,
       disableAllAmbient,
+      restoreAmbientSet,
       onChimeChange,
       suppressForSleep: suppressKeepaliveForSleep,
       toggleAmbientFromHeadset

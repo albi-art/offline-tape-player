@@ -122,6 +122,17 @@
       }
     };
 
+    const TWO_FINGER_WINDOW_MS = 250;
+    const TWO_FINGER_MAX_DURATION_MS = 450;
+    const TWO_FINGER_MAX_MOVE_PX = 18;
+    let rcPointerId = -1;
+    let rcStartX = 0;
+    let rcStartY = 0;
+    let twoFingerActive = false;
+    let twoFingerCancelled = false;
+    let twoFingerStartMs = 0;
+    /** @type {Map<number, { startX: number, startY: number }>} */
+    const twoFingerPointers = new Map();
     let bgDownMs = 0;
     let bgWasOn = false;
     let bgHeld = false;
@@ -178,6 +189,37 @@
     };
 
     document.addEventListener('pointerdown', (e) => {
+      if (twoFingerActive) {
+        if (e.pointerType === 'touch') {
+          twoFingerCancelled = true;
+          twoFingerPointers.set(e.pointerId, { startX: e.clientX, startY: e.clientY });
+        }
+        return;
+      }
+      if (e.pointerType !== 'touch' && (e.button === 2 || (e.button === 0 && e.ctrlKey && e.pointerType === 'mouse')) && isBgTarget(e)) {
+        rcPointerId = e.pointerId;
+        rcStartX = e.clientX;
+        rcStartY = e.clientY;
+        return;
+      }
+      if (e.pointerType === 'touch' && bgDragId !== -1 && e.pointerId !== bgDragId && !bgFromLauncher && bgMode === 'idle' && !bgHeld && isBgTarget(e)) {
+        if ((performance.now() - bgDownMs) <= TWO_FINGER_WINDOW_MS) {
+          clearTimeout(bgHoldTimer);
+          bgHoldTimer = undefined;
+          try { if (document.body.hasPointerCapture(bgDragId)) document.body.releasePointerCapture(bgDragId); } catch {}
+          twoFingerPointers.clear();
+          twoFingerPointers.set(bgDragId, { startX: bgStartX, startY: bgStartY });
+          twoFingerPointers.set(e.pointerId, { startX: e.clientX, startY: e.clientY });
+          bgDragId = -1;
+          bgMode = 'idle';
+          bgHeld = false;
+          bgDragged = false;
+          twoFingerActive = true;
+          twoFingerCancelled = false;
+          twoFingerStartMs = performance.now();
+          return;
+        }
+      }
       const fromLauncher = isLauncherBgTarget(e);
       if (bgDragId !== -1 || (e.pointerType === 'mouse' && e.button !== 0) || (!fromLauncher && !isBgTarget(e))) return;
       bgDragId = e.pointerId;
@@ -215,6 +257,13 @@
     });
 
     window.addEventListener('pointermove', (e) => {
+      if (twoFingerActive && twoFingerPointers.has(e.pointerId)) {
+        const p = twoFingerPointers.get(e.pointerId);
+        if (p && Math.hypot(e.clientX - p.startX, e.clientY - p.startY) >= TWO_FINGER_MAX_MOVE_PX) {
+          twoFingerCancelled = true;
+        }
+        return;
+      }
       if (bgDragId === -1 || e.pointerId !== bgDragId) return;
       const dx = e.clientX - bgStartX;
       const dy = bgStartY - e.clientY;
@@ -269,14 +318,42 @@
       setBgVolume(bgStartVol + (bgStartY - e.clientY) / rangePx);
     });
 
+    /** @param {PointerEvent} e @param {boolean} cancelled */
+    const finishTwoFingerPointer = (e, cancelled) => {
+      if (!twoFingerActive || !twoFingerPointers.has(e.pointerId)) return false;
+      if (cancelled) twoFingerCancelled = true;
+      twoFingerPointers.delete(e.pointerId);
+      if (twoFingerPointers.size === 0) {
+        const ok = !twoFingerCancelled && (performance.now() - twoFingerStartMs) <= TWO_FINGER_MAX_DURATION_MS;
+        twoFingerActive = false;
+        twoFingerCancelled = false;
+        if (ok) {
+          ctx.sound.resetPulseTaps();
+          ctx.sound.toggleAllAmbient?.();
+        }
+      }
+      return true;
+    };
+
     window.addEventListener('pointerup', (e) => {
+      if (finishTwoFingerPointer(e, false)) return;
+      if (e.pointerId === rcPointerId) {
+        rcPointerId = -1;
+        if (Math.hypot(e.clientX - rcStartX, e.clientY - rcStartY) < 10) {
+          ctx.sound.resetPulseTaps();
+          ctx.sound.toggleAllAmbient?.();
+        }
+        return;
+      }
       if (e.pointerId === bgDragId) finishBgGesture(false);
     });
     window.addEventListener('pointercancel', (e) => {
+      if (finishTwoFingerPointer(e, true)) return;
+      if (e.pointerId === rcPointerId) { rcPointerId = -1; return; }
       if (e.pointerId === bgDragId) finishBgGesture(true);
     });
     document.addEventListener('touchmove', (e) => {
-      if (bgDragId !== -1 && (!bgFromLauncher || bgMode === 'color')) e.preventDefault();
+      if ((bgDragId !== -1 && (!bgFromLauncher || bgMode === 'color')) || twoFingerActive) e.preventDefault();
     }, { passive: false });
   }
 

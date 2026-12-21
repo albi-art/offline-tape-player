@@ -2678,3 +2678,167 @@ test('[beta/index.html] Clock and purr-cat swipe opens circular 2D EQ pad, adjus
   assert.equal(eqCalls[eqCalls.length - 1].persist, true);
   assert.equal(clock.getState().purrCatVisible, true, 'cat swipe must not switch back to clock');
 });
+
+test('[beta/index.html] right-click, 2-finger tap, and Shift+N toggle all ambient without breaking fast BPM taps', async () => {
+  const { api, window, advanceTime } = loadPlayerModule('beta/index.html');
+  window.Element = class Element {};
+  window.HTMLElement = class HTMLElement extends window.Element {};
+  window.AudioContext = class {
+    constructor() { this.state = 'running'; this.currentTime = 0; this.sampleRate = 44100; this.destination = {}; }
+    createBuffer(channels, length, sampleRate) {
+      const channelData = Array.from({ length: channels }, () => new Float32Array(length));
+      return { numberOfChannels: channels, length, sampleRate, getChannelData: (ch) => channelData[ch] };
+    }
+    createBufferSource() {
+      return { buffer: null, loop: false, connect() {}, start() {}, stop() {} };
+    }
+    createBiquadFilter() {
+      return { type: 'lowpass', frequency: { value: 1100 }, connect() {} };
+    }
+    createGain() {
+      return {
+        gain: { value: 0, cancelScheduledValues() {}, setValueAtTime(v) { this.value = v; }, linearRampToValueAtTime(v) { this.value = v; }, setTargetAtTime(v) { this.value = v; } },
+        connect() {}
+      };
+    }
+  };
+
+  const docListeners = new Map();
+  const winListeners = new Map();
+  const origDocAdd = window.document.addEventListener.bind(window.document);
+  const origWinAdd = window.addEventListener.bind(window);
+  window.document.addEventListener = (type, fn, opts) => {
+    if (!docListeners.has(type)) docListeners.set(type, []);
+    docListeners.get(type).push(fn);
+    return origDocAdd(type, fn, opts);
+  };
+  window.addEventListener = (type, fn, opts) => {
+    if (!winListeners.has(type)) winListeners.set(type, []);
+    winListeners.get(type).push(fn);
+    return origWinAdd(type, fn, opts);
+  };
+  const emitDoc = (type, evt) => { for (const fn of docListeners.get(type) || []) fn({ preventDefault() {}, ...evt }); };
+  const emitWin = (type, evt) => { for (const fn of winListeners.get(type) || []) fn({ preventDefault() {}, ...evt }); };
+
+  const toasts = [];
+  let saves = 0;
+  let pulseResets = 0;
+  let bgTapCount = 0;
+  const state = {
+    bgNoiseOn: false,
+    bgNoiseVol: 0.35,
+    ambient: { purr: { on: false, vol: 0.35 }, fire: { on: false, vol: 0.35 } },
+    bgColorHue: null,
+    bgMode: 'color',
+    bgLastColorHue: null,
+    bgCustomImageUrl: null,
+    bgFolderImageUrl: null
+  };
+  api.el.launcher.classList.add('hidden');
+  api.el.plSheet.classList.remove('open');
+
+  const sound = window.TapeBeta.sound.createSoundController({
+    el: api.el,
+    ICONS: {},
+    state,
+    ui: { showToast: (msg) => toasts.push(msg) },
+    clock: { getState: () => ({ breathNoiseDucking: false, clockTimerNoiseDucking: false }), onPurrChange() {} },
+    library: { savePrefs: () => { saves++; } }
+  });
+  const wrappedSound = Object.assign({}, sound, {
+    handleBgTap: () => { bgTapCount++; },
+    resetPulseTaps: () => { pulseResets++; }
+  });
+  window.TapeBeta.bgGestures.bindBgGestures({
+    el: api.el,
+    state,
+    ui: { showToast: (msg) => toasts.push(msg) },
+    sound: wrappedSound,
+    library: { savePrefs: () => { saves++; } },
+    setSheets() {}
+  });
+
+  // 1. Desktop right-click on body with no prior mix turns on white noise
+  emitDoc('pointerdown', { pointerId: 1, pointerType: 'mouse', button: 2, clientX: 200, clientY: 120, target: window.document.body });
+  emitWin('pointerup', { pointerId: 1, pointerType: 'mouse', button: 2, clientX: 200, clientY: 120, target: window.document.body });
+  await new Promise(setImmediate);
+  assert.equal(state.bgNoiseOn, true);
+  assert.equal(toasts[toasts.length - 1], 'Ambient: Noise');
+  assert.equal(pulseResets, 1);
+  assert.ok(saves >= 1);
+
+  // Right-click drag (>= 10px) and right-click on #analogClock are ignored
+  emitDoc('pointerdown', { pointerId: 2, pointerType: 'mouse', button: 2, clientX: 200, clientY: 120, target: window.document.body });
+  emitWin('pointerup', { pointerId: 2, pointerType: 'mouse', button: 2, clientX: 215, clientY: 120, target: window.document.body });
+  assert.equal(state.bgNoiseOn, true);
+  emitDoc('pointerdown', { pointerId: 3, pointerType: 'mouse', button: 2, clientX: 200, clientY: 120, target: api.el.analogClock });
+  emitWin('pointerup', { pointerId: 3, pointerType: 'mouse', button: 2, clientX: 200, clientY: 120, target: api.el.analogClock });
+  assert.equal(state.bgNoiseOn, true);
+
+  // 2. Enable purr + fire alongside noise; mobile 2-finger tap cancels single-finger tap/hold and turns ALL off
+  sound.setAmbient('purr', true, { persist: true, silent: true });
+  sound.setAmbient('fire', true, { persist: true, silent: true });
+  await new Promise(setImmediate);
+  const tapsBeforeTwoFinger = bgTapCount;
+  emitDoc('pointerdown', { pointerId: 10, pointerType: 'touch', button: 0, clientX: 120, clientY: 120, target: window.document.body });
+  advanceTime(60);
+  emitDoc('pointerdown', { pointerId: 11, pointerType: 'touch', button: 0, clientX: 260, clientY: 130, target: window.document.body });
+  emitWin('pointerup', { pointerId: 10, pointerType: 'touch', button: 0, clientX: 120, clientY: 120, target: window.document.body });
+  emitWin('pointerup', { pointerId: 11, pointerType: 'touch', button: 0, clientX: 260, clientY: 130, target: window.document.body });
+  assert.equal(state.bgNoiseOn, false);
+  assert.equal(state.ambient.purr.on, false);
+  assert.equal(state.ambient.fire.on, false);
+  assert.equal(bgTapCount, tapsBeforeTwoFinger, '2-finger tap must not trigger single-finger bg tap');
+  assert.equal(toasts[toasts.length - 1], 'Ambient: OFF');
+
+  // 3. 2-finger move >= 18px cancels toggle
+  emitDoc('pointerdown', { pointerId: 12, pointerType: 'touch', button: 0, clientX: 120, clientY: 120, target: window.document.body });
+  advanceTime(40);
+  emitDoc('pointerdown', { pointerId: 13, pointerType: 'touch', button: 0, clientX: 260, clientY: 130, target: window.document.body });
+  emitWin('pointermove', { pointerId: 13, pointerType: 'touch', button: 0, clientX: 290, clientY: 130 });
+  emitWin('pointerup', { pointerId: 12, pointerType: 'touch', button: 0, clientX: 120, clientY: 120, target: window.document.body });
+  emitWin('pointerup', { pointerId: 13, pointerType: 'touch', button: 0, clientX: 290, clientY: 130, target: window.document.body });
+  assert.equal(state.bgNoiseOn, false);
+  assert.equal(state.ambient.purr.on, false);
+  assert.equal(state.ambient.fire.on, false);
+
+  // 4. Clean 2-finger tap restores exact prior mix (Purr + Noise + Fire)
+  emitDoc('pointerdown', { pointerId: 14, pointerType: 'touch', button: 0, clientX: 120, clientY: 120, target: window.document.body });
+  advanceTime(40);
+  emitDoc('pointerdown', { pointerId: 15, pointerType: 'touch', button: 0, clientX: 260, clientY: 130, target: window.document.body });
+  emitWin('pointerup', { pointerId: 14, pointerType: 'touch', button: 0, clientX: 120, clientY: 120, target: window.document.body });
+  emitWin('pointerup', { pointerId: 15, pointerType: 'touch', button: 0, clientX: 260, clientY: 130, target: window.document.body });
+  await new Promise(setImmediate);
+  assert.equal(state.bgNoiseOn, true);
+  assert.equal(state.ambient.purr.on, true);
+  assert.equal(state.ambient.fire.on, true);
+  assert.equal(toasts[toasts.length - 1], 'Ambient: Purr + Noise + Fire');
+
+  // 5. Rapid 1-finger taps (220ms apart = ~272 BPM) all go to handleBgTap without toggling ambient
+  const tapsBeforeFast = bgTapCount;
+  emitDoc('pointerdown', { pointerId: 20, pointerType: 'touch', button: 0, clientX: 200, clientY: 120, target: window.document.body });
+  emitWin('pointerup', { pointerId: 20, pointerType: 'touch', button: 0, clientX: 200, clientY: 120, target: window.document.body });
+  advanceTime(220);
+  emitDoc('pointerdown', { pointerId: 21, pointerType: 'touch', button: 0, clientX: 200, clientY: 120, target: window.document.body });
+  emitWin('pointerup', { pointerId: 21, pointerType: 'touch', button: 0, clientX: 200, clientY: 120, target: window.document.body });
+  assert.equal(bgTapCount, tapsBeforeFast + 2);
+  assert.equal(state.bgNoiseOn, true);
+  assert.equal(state.ambient.purr.on, true);
+  assert.equal(state.ambient.fire.on, true);
+
+  // 6. Hotkeys: Shift+N calls toggleAllAmbient, N calls setBgNoise
+  let noiseCalls = 0;
+  let allAmbientCalls = 0;
+  window.TapeBeta.hotkeys.bindHotkeys({
+    el: api.el,
+    getState: () => ({ bgNoiseOn: state.bgNoiseOn, shuffleOn: false, loopOn: false, curVolume: 1, clock: {} }),
+    actions: {
+      setBgNoise: () => { noiseCalls++; },
+      toggleAllAmbient: () => { allAmbientCalls++; }
+    }
+  });
+  emitWin('keydown', { code: 'KeyN', key: 'n', shiftKey: false, metaKey: false, ctrlKey: false, altKey: false });
+  emitWin('keydown', { code: 'KeyN', key: 'N', shiftKey: true, metaKey: false, ctrlKey: false, altKey: false });
+  assert.equal(noiseCalls, 1);
+  assert.equal(allAmbientCalls, 1);
+});

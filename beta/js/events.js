@@ -462,6 +462,7 @@
         setLoop: (v) => ctx.modes.setLoop(v),
         toggleFullPlaylist,
         setBgNoise: (v) => ctx.sound.setBgNoise(v),
+        toggleAllAmbient: () => ctx.sound.toggleAllAmbient(),
         cycleSpatialMode: () => ctx.sound.cycleSpatialMode(),
         toggleEqBypass: () => ctx.sound.toggleEqBypass(),
         togglePlay: () => ctx.player.togglePlay(),

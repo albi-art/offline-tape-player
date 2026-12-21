@@ -593,6 +593,7 @@
         ['S', 'Shuffle'],
         ['L', 'Loop'],
         ['N', 'Noise'],
+        ['Shift+N', 'All Ambient'],
         ['A', 'Spatial Audio'],
         ['E', 'EQ Toggle']
       ]},
