@@ -3,7 +3,7 @@
   "short_name": "Tape Player",
   "start_url": "./",
   "scope": "./",
-  "display": "standalone",
+  "display": "fullscreen",
   "background_color": "#0d0b0b",
   "theme_color": "#0d0b0b",
   "icons": [

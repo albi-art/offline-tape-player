@@ -232,6 +232,8 @@ body.drop-active .player-card, body.drop-active .overlay-sheet { box-shadow: 0 0
 }
 .launcher-brand:hover, .launcher-brand:focus-visible { opacity: 0.88; color: var(--accent-hi); }
 @media (max-width: 600px) {
+  .fullscreen-launcher { padding: 0; }
+  .fullscreen-open-btn { border-radius: 0; }
   .launcher-mode-bar { bottom: calc(52px + env(safe-area-inset-bottom, 0px)); }
   .launcher-brand { right: 28px; bottom: calc(26px + env(safe-area-inset-bottom, 0px)); }
 }
