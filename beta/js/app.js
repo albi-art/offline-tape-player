@@ -78,7 +78,7 @@
     volRail: $('volumeRail'), volStrip: $('volumeStrip'), volFill: $('volumeFill'), balancePop: $('balancePop'), balanceThumb: $('balanceThumb'), bgColorPop: $('bgColorPop'), bgColorLast: $('bgColorLast'), bgColorCustomImg: $('bgColorCustomImg'), bgColorImg: $('bgColorImg'), bgColorThumb: $('bgColorThumb'),
     shuffleBtn: $('shuffleBtn'),
     audio: /** @type {HTMLAudioElement} */ ($('audio')), seekWrap: $('seekWrap'), seekFill: $('seekFill'), seekHoverMark: $('seekHoverMark'), seekHoverTime: $('seekHoverTime'), seekBar: /** @type {HTMLInputElement} */ ($('seekBar')),
-    cassetteWindow: $('cassetteWindow'), reelL: $('reelL'), reelR: $('reelR'), reelPackL: $('reelPackL'), reelPackR: $('reelPackR'),
+    cassetteWindow: $('cassetteWindow'), eqPad: $('eqPad'), eqPadDot: $('eqPadDot'), reelL: $('reelL'), reelR: $('reelR'), reelPackL: $('reelPackL'), reelPackR: $('reelPackR'),
     reelHubL: $('reelHubL'), reelHubR: $('reelHubR'),
     tapeStrandL: $('tapeStrandL'), tapeStrandR: $('tapeStrandR'),
     tapePlayed: $('tapePlayed'), tapePlayhead: $('tapePlayhead'), tapeMotionLine: $('tapeMotionLine'),
@@ -124,6 +124,8 @@
   };
   let spatialMode = 0;
   let audioBalance = 0;
+  let eqX = 0;
+  let eqY = 0;
   let minimalView = false;
   let appClean = false;
   let minimalPinned = false;
@@ -186,6 +188,8 @@
     ambient,
     get spatialMode() { return spatialMode; }, set spatialMode(v) { spatialMode = v; },
     get audioBalance() { return audioBalance; }, set audioBalance(v) { audioBalance = v; },
+    get eqX() { return eqX; }, set eqX(v) { eqX = v; },
+    get eqY() { return eqY; }, set eqY(v) { eqY = v; },
     get minimalView() { return minimalView; }, set minimalView(v) { minimalView = v; },
     get appClean() { return appClean; }, set appClean(v) { appClean = v; },
     get minimalPinned() { return minimalPinned; }, set minimalPinned(v) { minimalPinned = v; },
@@ -433,6 +437,7 @@
     setVolume(curVolume, false);
     soundCtrl.setSpatialMode(spatialMode, false, false);
     soundCtrl.setAudioBalance(audioBalance, false);
+    soundCtrl.setEq(eqX, eqY, false);
     updateModeAndShuffleUI();
     updatePlayUI();
     setSheets(false, false);
@@ -588,7 +593,8 @@
         ['S', 'Shuffle'],
         ['L', 'Loop'],
         ['N', 'Noise'],
-        ['A', 'Spatial Audio']
+        ['A', 'Spatial Audio'],
+        ['E', 'EQ Toggle']
       ]},
       { title: 'Interface', keys: [
         ['C', 'Clock'],

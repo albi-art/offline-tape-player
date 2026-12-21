@@ -2280,3 +2280,401 @@ test('[beta/index.html] mobile chime keeps silent keepalive active and headset P
   await new Promise(setImmediate);
   assert.equal(h.sound.isAmbientKeepalivePlaying(), false);
 });
+
+test('[beta/index.html] EQ attaches lazily before Spatial with a single media source, headroom preamp, deadzone, bypass, and resume', async () => {
+  const { window } = loadPlayerModule('beta/index.html');
+  const filters = [];
+  const gains = [];
+  const connections = [];
+  let mediaSourceCalls = 0;
+  let resumeCalls = 0;
+  const createdCtxs = [];
+
+  const makeParam = (initial = 0) => ({
+    value: initial,
+    lastTarget: null,
+    setValueAtTime(v) { this.value = v; },
+    linearRampToValueAtTime(v) { this.value = v; },
+    cancelScheduledValues() {},
+    setTargetAtTime(v) { this.value = v; this.lastTarget = v; }
+  });
+
+  window.AudioContext = class {
+    constructor() {
+      this.state = 'running';
+      this.currentTime = 1;
+      this.sampleRate = 48000;
+      this.destination = { kind: 'destination' };
+      createdCtxs.push(this);
+    }
+    resume() {
+      resumeCalls++;
+      this.state = 'running';
+      return Promise.resolve();
+    }
+    createMediaElementSource(audioEl) {
+      mediaSourceCalls++;
+      const node = { kind: 'mediaSource', audioEl, connect(dest) { connections.push([node, dest]); } };
+      return node;
+    }
+    createBiquadFilter() {
+      const node = {
+        kind: 'biquad',
+        type: 'lowpass',
+        frequency: makeParam(350),
+        Q: makeParam(1),
+        gain: makeParam(0),
+        connect(dest) { connections.push([node, dest]); }
+      };
+      filters.push(node);
+      return node;
+    }
+    createGain() {
+      const node = { kind: 'gain', gain: makeParam(1), connect(dest) { connections.push([node, dest]); } };
+      gains.push(node);
+      return node;
+    }
+    createStereoPanner() {
+      const node = { kind: 'panner', pan: makeParam(0), connect(dest) { connections.push([node, dest]); } };
+      return node;
+    }
+    createOscillator() {
+      return { type: 'sine', frequency: makeParam(0), setPeriodicWave() {}, connect() {}, start() {}, stop() {} };
+    }
+    createPeriodicWave() { return {}; }
+  };
+
+  const makeClassList = () => {
+    const set = new Set();
+    return {
+      add: (...cs) => cs.forEach((c) => set.add(c)),
+      remove: (...cs) => cs.forEach((c) => set.delete(c)),
+      toggle: (c, f) => (f === undefined ? (set.has(c) ? set.delete(c) : set.add(c)) : (f ? set.add(c) : set.delete(c))),
+      contains: (c) => set.has(c)
+    };
+  };
+
+  const cssVars = new Map();
+  const attrs = new Map();
+  const toasts = [];
+  const state = {
+    curVolume: 1,
+    spatialMode: 0,
+    audioBalance: 0,
+    eqX: 0,
+    eqY: 0,
+    ambient: { purr: { on: false, vol: 0.35 }, fire: { on: false, vol: 0.35 } }
+  };
+  const el = {
+    audio: { paused: true },
+    ambientWidgets: { classList: makeClassList() },
+    eqPad: {
+      classList: makeClassList(),
+      style: { setProperty: (k, v) => cssVars.set(k, v) },
+      setAttribute: (k, v) => attrs.set(k, String(v))
+    },
+    volStrip: { classList: makeClassList() }
+  };
+  let saves = 0;
+  const sound = window.TapeBeta.sound.createSoundController({
+    el, ICONS: {}, state,
+    ui: { showToast: (msg) => toasts.push(msg), setTip: () => {} },
+    library: { savePrefs: () => { saves++; } }
+  });
+
+  // Flat EQ stays completely lazy (no createMediaElementSource)
+  sound.setEq(0, 0, false);
+  assert.equal(mediaSourceCalls, 0);
+  assert.equal(sound.isEqActive(), false);
+  assert.equal(el.eqPad.classList.contains('eq-flat'), true);
+  assert.equal(el.ambientWidgets.classList.contains('eq-active'), false);
+  assert.equal(attrs.get('aria-valuetext'), 'EQ: Flat');
+
+  // Deadzone < 0.12 snaps to (0, 0) Flat and still stays lazy
+  sound.setEq(0.08, -0.06, true);
+  assert.equal(state.eqX, 0);
+  assert.equal(state.eqY, 0);
+  assert.equal(mediaSourceCalls, 0);
+  assert.equal(saves, 1);
+
+  // Diagonal extreme (+8/+8) allowed; square-to-disc mapping keeps visual dot inside circular rim
+  sound.setEq(1, 1, true);
+  assert.equal(mediaSourceCalls, 1);
+  assert.equal(state.eqX, 1);
+  assert.equal(state.eqY, 1);
+  assert.equal(sound.isEqActive(), true);
+  assert.equal(el.eqPad.classList.contains('eq-flat'), false);
+  assert.equal(el.ambientWidgets.classList.contains('eq-active'), true);
+  assert.equal(cssVars.get('--eq-x'), '79.7%');
+  assert.equal(cssVars.get('--eq-y'), '20.3%');
+  assert.equal(sound.formatEqLabel(), 'EQ: Bass +8 · Treble +8');
+
+  const lowFilter = filters[0];
+  const highFilter = filters[1];
+  const preampGain = gains[0];
+  assert.equal(lowFilter.type, 'lowshelf');
+  assert.equal(lowFilter.frequency.value, 150);
+  assert.equal(lowFilter.gain.value, 8);
+  assert.equal(highFilter.type, 'highshelf');
+  assert.equal(highFilter.frequency.value, 3200);
+  assert.equal(highFilter.gain.value, 8);
+  const expectedPreamp = Math.pow(10, (-8 * 0.7) / 20);
+  assert.ok(Math.abs(preampGain.gain.value - expectedPreamp) < 1e-4, `expected preamp ~${expectedPreamp}, got ${preampGain.gain.value}`);
+
+  // Verify graph topology: mediaSource -> lowFilter -> highFilter -> preampGain -> Spatial branches
+  assert.equal(connections[0][0].kind, 'mediaSource');
+  assert.equal(connections[0][1], lowFilter);
+  assert.equal(connections[1][0], lowFilter);
+  assert.equal(connections[1][1], highFilter);
+  assert.equal(connections[2][0], highFilter);
+  assert.equal(connections[2][1], preampGain);
+  assert.ok(connections.some(([from, to]) => from === preampGain && to.kind === 'panner'), 'preamp must feed Spatial dry panner');
+
+  // Cycling Spatial reuses the exact same single MediaElementAudioSourceNode
+  sound.cycleSpatialMode();
+  sound.setAudioBalance(-0.5, true);
+  assert.equal(mediaSourceCalls, 1);
+
+  // Diagonal extreme cuts-only (-8/-8) uses unity preamp gain (1)
+  sound.setEq(-1, -1, true);
+  assert.equal(lowFilter.gain.value, -8);
+  assert.equal(highFilter.gain.value, -8);
+  assert.equal(preampGain.gain.value, 1);
+  assert.equal(sound.formatEqLabel(), 'EQ: Bass -8 · Treble -8');
+
+  // Bypass toggles Flat <-> last non-zero EQ
+  sound.toggleEqBypass();
+  assert.equal(state.eqX, 0);
+  assert.equal(state.eqY, 0);
+  assert.equal(lowFilter.gain.value, 0);
+  assert.equal(highFilter.gain.value, 0);
+  assert.equal(preampGain.gain.value, 1);
+  assert.equal(toasts[toasts.length - 1], 'EQ: Flat');
+
+  sound.toggleEqBypass();
+  assert.equal(state.eqX, -1);
+  assert.equal(state.eqY, -1);
+  assert.equal(lowFilter.gain.value, -8);
+  assert.equal(highFilter.gain.value, -8);
+  assert.equal(toasts[toasts.length - 1], 'EQ: Bass -8 · Treble -8');
+
+  // resumeSpatialIfActive resumes a suspended AudioContext even when EQ & Spatial are off (latched mediaSource)
+  sound.setEq(0, 0, false);
+  sound.setSpatialMode(0, false, false);
+  sound.setAudioBalance(0, false);
+  createdCtxs[0].state = 'suspended';
+  sound.resumeSpatialIfActive();
+  assert.equal(resumeCalls, 1);
+  assert.equal(createdCtxs[0].state, 'running');
+});
+
+test('[beta/index.html] EQ coordinates persist in tape_prefs and omit eq when flat', () => {
+  const { window } = loadPlayerModule('beta/index.html');
+  const state = {
+    curVolume: 1,
+    isMuted: false,
+    preMuteVol: 1,
+    mode: 0,
+    shuffleOn: false,
+    loopOn: false,
+    chimeOn: false,
+    bgNoiseOn: false,
+    bgNoiseVol: 0.35,
+    ambient: { purr: { on: false, vol: 0.35 }, fire: { on: false, vol: 0.35 } },
+    spatialMode: 0,
+    audioBalance: 0,
+    eqX: 0,
+    eqY: 0,
+    minimalView: false,
+    appClean: false,
+    minimalPinned: false,
+    initClockPref: false,
+    initCalPref: false,
+    radioOffsetMs: 0,
+    bgLastColorHue: null,
+    bgMode: 'color'
+  };
+  const library = window.TapeBeta.library.createLibraryController({
+    el: {},
+    KEYS: { prefs: 'tape_prefs', last: 'tape_last', init: 'tape_init', clockOffset: 'tape_clock_offset', sleepTs: 'tape_sleep_ts', bgColor: 'tape_bg_color', obsidian: 'tape_obsidian' },
+    ALLOWED_EXTS: new Set(['mp3']),
+    MODES: { MODE_NORMAL: 0, MODE_RANDOM_PLUS: 1, MODE_RADIO: 2 },
+    state,
+    ui: { setTip: () => {}, showToast: () => {} },
+    clock: { getState: () => ({ analogClockOn: false, calendarOn: false }) }
+  });
+
+  // Flat EQ is omitted from tape_prefs
+  library.savePrefs();
+  assert.equal('eq' in JSON.parse(window.localStorage.getItem('tape_prefs')), false);
+
+  // Active EQ saves rounded coordinates
+  state.eqX = -0.35;
+  state.eqY = 0.72;
+  library.savePrefs();
+  assert.deepEqual(JSON.parse(window.localStorage.getItem('tape_prefs')).eq, [-0.35, 0.72]);
+
+  // loadPrefs restores and clamps out-of-range values
+  window.localStorage.setItem('tape_prefs', JSON.stringify({ eq: [1.8, -0.456] }));
+  library.loadPrefs();
+  assert.equal(state.eqX, 1);
+  assert.equal(state.eqY, -0.46);
+
+  // Invalid eq payload resets to flat
+  window.localStorage.setItem('tape_prefs', JSON.stringify({ eq: ['bad', 0.2] }));
+  library.loadPrefs();
+  assert.equal(state.eqX, 0);
+  assert.equal(state.eqY, 0);
+});
+
+test('[beta/index.html] Clock and purr-cat swipe opens circular 2D EQ pad, adjusts relatively, suppresses click, and respects Meditation', () => {
+  const { api, window, advanceTime } = loadPlayerModule('beta/index.html');
+  window.Element = class Element {};
+  const makeNode = (id = '') => {
+    const listeners = new Map();
+    const classes = new Set();
+    const captured = new Set();
+    const node = {
+      id,
+      classList: {
+        add: (...cs) => cs.forEach((c) => classes.add(c)),
+        remove: (...cs) => cs.forEach((c) => classes.delete(c)),
+        toggle: (c, f) => (f === undefined ? (classes.has(c) ? classes.delete(c) : classes.add(c)) : (f ? classes.add(c) : classes.delete(c))),
+        contains: (c) => classes.has(c)
+      },
+      style: { setProperty: () => {} },
+      setAttribute: () => {},
+      getAttribute: () => null,
+      querySelector: () => null,
+      querySelectorAll: () => [],
+      setPointerCapture: (pid) => captured.add(pid),
+      hasPointerCapture: (pid) => captured.has(pid),
+      releasePointerCapture: (pid) => captured.delete(pid),
+      addEventListener: (type, fn) => {
+        if (!listeners.has(type)) listeners.set(type, []);
+        listeners.get(type).push(fn);
+      },
+      dispatch(type, evt) {
+        const list = listeners.get(type) || [];
+        for (const fn of list) fn({ type, target: node, preventDefault() {}, stopPropagation() {}, ...evt });
+      },
+      getBoundingClientRect: () => ({ left: 100, top: 20, width: 188, height: 188, bottom: 208, right: 288 }),
+      contains: () => false
+    };
+    return node;
+  };
+
+  const ambientWidgets = makeNode('ambientWidgets');
+  const analogClock = makeNode('analogClock');
+  const purrCat = makeNode('purrCat');
+  const eqPad = makeNode('eqPad');
+  const el = Object.assign({}, api.el, { ambientWidgets, analogClock, purrCat, eqPad });
+  const state = {
+    curVolume: 1,
+    bgNoiseOn: false,
+    bgNoiseVol: 0.35,
+    fadingToPause: false,
+    minimalView: false,
+    eqX: 0,
+    eqY: 0,
+    ambient: { purr: { on: false, vol: 0.35 }, fire: { on: false, vol: 0.35 } }
+  };
+  const eqCalls = [];
+  let bgTaps = 0;
+  let pulseResets = 0;
+  const noop = () => {};
+
+  const ctx = {
+    el,
+    state,
+    ui: { showToast: noop, syncBgColor: noop },
+    player: { getTargetAudioVolume: () => 1, setMinimalView: noop },
+    sound: {
+      getSharedAudioCtx: () => null,
+      rampAudioVolume: noop,
+      syncBgNoiseVolume: noop,
+      showSheetPulse: noop,
+      handleBgTap: () => { bgTaps++; },
+      resetPulseTaps: () => { pulseResets++; },
+      setEq: (x, y, persist) => {
+        const nx = Math.max(-1, Math.min(1, x));
+        const ny = Math.max(-1, Math.min(1, y));
+        state.eqX = Math.round(nx * 100) / 100;
+        state.eqY = Math.round(ny * 100) / 100;
+        eqCalls.push({ x: state.eqX, y: state.eqY, persist });
+      },
+      updateEqUI: noop,
+      formatEqLabel: () => 'EQ'
+    },
+    timers: { formatStopwatch: () => '0:01' },
+    library: { savePrefs: noop }
+  };
+  const clock = window.TapeBeta.clock.createClockController(ctx);
+  clock.setAnalogClock(true, false);
+  clock.bindEvents();
+
+  assert.equal(ambientWidgets.classList.contains('has-widget'), true);
+
+  // 1. Quick click on clock triggers bg tap without opening EQ pad
+  analogClock.dispatch('pointerdown', { pointerId: 1, pointerType: 'touch', button: 0, clientX: 190, clientY: 110 });
+  advanceTime(80);
+  analogClock.dispatch('pointerup', { pointerId: 1, pointerType: 'touch', button: 0, clientX: 190, clientY: 110 });
+  analogClock.dispatch('click', {});
+  assert.equal(eqPad.classList.contains('open'), false);
+  assert.equal(bgTaps, 1);
+
+  // 2. Swiping >= 10px on clock cancels meditation hold, opens pad, adjusts relatively, persists on release, suppresses click
+  analogClock.dispatch('pointerdown', { pointerId: 2, pointerType: 'touch', button: 0, clientX: 190, clientY: 110 });
+  advanceTime(80);
+  // scale = 188 * 0.42 = 78.96; dx = 39.48 => +0.5, dy = -39.48 => +0.5
+  analogClock.dispatch('pointermove', { pointerId: 2, pointerType: 'touch', button: 0, clientX: 229.48, clientY: 70.52 });
+  assert.equal(eqPad.classList.contains('open'), true);
+  assert.equal(ambientWidgets.classList.contains('eq-open'), true);
+  assert.equal(pulseResets, 1);
+  assert.equal(state.eqX, 0.5);
+  assert.equal(state.eqY, 0.5);
+  assert.equal(eqCalls[eqCalls.length - 1].persist, false);
+
+  advanceTime(400);
+  assert.equal(clock.getState().breathOn, false, 'swipe must cancel meditation hold');
+
+  analogClock.dispatch('pointerup', { pointerId: 2, pointerType: 'touch', button: 0, clientX: 229.48, clientY: 70.52 });
+  analogClock.dispatch('click', {});
+  assert.equal(eqPad.classList.contains('open'), false);
+  assert.equal(ambientWidgets.classList.contains('eq-open'), false);
+  assert.equal(eqCalls[eqCalls.length - 1].persist, true);
+  assert.equal(bgTaps, 1, 'swipe release must suppress clock click');
+
+  // 3. Relative adjustment starts from current EQ without jumping on touch
+  eqCalls.length = 0;
+  analogClock.dispatch('pointerdown', { pointerId: 3, pointerType: 'touch', button: 0, clientX: 120, clientY: 160 });
+  analogClock.dispatch('pointermove', { pointerId: 3, pointerType: 'touch', button: 0, clientX: 120, clientY: 160 + 19.74 });
+  assert.equal(state.eqX, 0.5);
+  assert.equal(state.eqY, 0.25);
+  analogClock.dispatch('pointerup', { pointerId: 3, pointerType: 'touch', button: 0, clientX: 120, clientY: 160 + 19.74 });
+
+  // 4. Holding 400ms without movement still starts Meditation, and swiping during Meditation does NOT open EQ pad
+  analogClock.dispatch('pointerdown', { pointerId: 4, pointerType: 'touch', button: 0, clientX: 190, clientY: 110 });
+  advanceTime(410);
+  assert.equal(clock.getState().breathOn, true);
+  analogClock.dispatch('pointermove', { pointerId: 4, pointerType: 'touch', button: 0, clientX: 250, clientY: 110 });
+  assert.equal(eqPad.classList.contains('open'), false);
+  analogClock.dispatch('pointerup', { pointerId: 4, pointerType: 'touch', button: 0, clientX: 250, clientY: 110 });
+  clock.setClockBreath(false, false);
+
+  // 5. Swiping on purr cat opens EQ pad, adjusts EQ, persists, and suppresses cat -> clock switch
+  state.ambient.purr.on = true;
+  clock.onPurrChange(true);
+  assert.equal(clock.getState().purrCatVisible, true);
+  assert.equal(ambientWidgets.classList.contains('has-widget'), true);
+  eqCalls.length = 0;
+  purrCat.dispatch('pointerdown', { pointerId: 5, pointerType: 'touch', button: 0, clientX: 190, clientY: 110 });
+  purrCat.dispatch('pointermove', { pointerId: 5, pointerType: 'touch', button: 0, clientX: 190 - 19.74, clientY: 110 });
+  assert.equal(eqPad.classList.contains('open'), true);
+  assert.equal(state.eqX, 0.25);
+  purrCat.dispatch('pointerup', { pointerId: 5, pointerType: 'touch', button: 0, clientX: 190 - 19.74, clientY: 110 });
+  purrCat.dispatch('click', {});
+  assert.equal(eqPad.classList.contains('open'), false);
+  assert.equal(eqCalls[eqCalls.length - 1].persist, true);
+  assert.equal(clock.getState().purrCatVisible, true, 'cat swipe must not switch back to clock');
+});

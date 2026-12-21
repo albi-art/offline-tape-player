@@ -624,6 +624,7 @@
         ...(isObj(s.ambient) ? { ambient: s.ambient } : {}),
         spatial: s.spatialMode || 0,
         ...(s.audioBalance ? { balance: s.audioBalance } : {}),
+        ...(s.eqX || s.eqY ? { eq: [s.eqX || 0, s.eqY || 0] } : {}),
         ...(typeof previousPrefs?.beta === 'boolean' ? { beta: previousPrefs.beta } : {}),
         minimal: !!s.minimalView,
         appClean: !!s.appClean,
@@ -661,6 +662,13 @@
       }
       s.spatialMode = [0, 1, 2].includes(Number(p.spatial)) ? Number(p.spatial) : 0;
       s.audioBalance = Number.isFinite(Number(p.balance)) ? Math.round(clamp(Number(p.balance), -1, 1) * 100) / 100 : 0;
+      if (Array.isArray(p.eq) && p.eq.length >= 2 && Number.isFinite(Number(p.eq[0])) && Number.isFinite(Number(p.eq[1]))) {
+        s.eqX = Math.round(clamp(Number(p.eq[0]), -1, 1) * 100) / 100;
+        s.eqY = Math.round(clamp(Number(p.eq[1]), -1, 1) * 100) / 100;
+      } else {
+        s.eqX = 0;
+        s.eqY = 0;
+      }
       s.minimalView = Boolean(p.minimal);
       s.appClean = Boolean(p.appClean);
       s.minimalPinned = Boolean(p.minimalPinned);

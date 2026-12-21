@@ -1,5 +1,5 @@
 const STABLE_VER = 10;
-const BETA_VER = 78;
+const BETA_VER = 79;
 const CACHE_NAME = `offline-tape-player-s${STABLE_VER}-b${BETA_VER}`;
 const APP_SHELL = [
   './',
@@ -43,6 +43,7 @@ const APP_SHELL = [
   './beta/js/obsidian.js',
   './beta/js/ambient-synth.js',
   './beta/js/keepalive.js',
+  './beta/js/eq.js',
   './beta/js/spatial.js',
   './beta/js/sound.js',
   './beta/js/timers.js',

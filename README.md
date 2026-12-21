@@ -21,7 +21,7 @@ Zero-build offline PWA audio player for long mixes, podcasts, and local folders.
 | --- | --- | --- |
 | **Play / Pause** | Play / Pause *(soft fade)* | Speed (`Slower / Normal / Faster`) |
 | **Prev / Next** | Previous / Next track | Scrub `±5s` → `±15s` *(audio preview while paused)* |
-| **Cassette Deck** | Click deck: toggle **Clean Mode** *(hides track title, time labels & all hover tooltips; hover deck or switch track to peek)* · Left reel: toggle analog clock *(click clock: crown timer `1–60m` · hold clock: 4–6s Meditation, temporarily switches to Minimal view)* · Right reel: open Obsidian note · Seek bar: hover shows timestamp · **Swipe up**: open full-height playlist · **Swipe down**: toggle Minimal view | Hold left reel: toggle current-week arc *(with clock on; tap arc to show today's day on dial)* · Hold right reel: set Obsidian note & heading |
+| **Cassette Deck** | Click deck: toggle **Clean Mode** *(hides track title, time labels & all hover tooltips; hover deck or switch track to peek)* · Left reel: toggle analog clock *(click clock: crown timer `1–60m` · hold clock: 4–6s Meditation, temporarily switches to Minimal view · swipe clock/cat in any direction: 2D **EQ pad**, Beta: `X` Warm ↔ Bright, `Y` Bass −/+, center snaps to Flat)* · Right reel: open Obsidian note · Seek bar: hover shows timestamp · **Swipe up**: open full-height playlist · **Swipe down**: toggle Minimal view | Hold left reel: toggle current-week arc *(with clock on; tap arc to show today's day on dial)* · Hold right reel: set Obsidian note & heading |
 | **Track Title** | Toggle **Clean Mode** *(Cassette)* | Copy title |
 | **Current Time** | Toggle `%` ↔ `MM:SS` | Session QR, `#s=` link, prepare then download `.zip` *(full folder or active-only toggle, fresh `_state.b64` + `_about.md`)* |
 | **Duration** | Toggle `1h20m` ↔ `01:20:00` | Toggle track **Loop (`↻`)** |
@@ -55,6 +55,7 @@ Zero-build offline PWA audio player for long mixes, podcasts, and local folders.
 | `S` / `L` | Toggle **Shuffle** / **Loop** |
 | `N` | Toggle ambient white noise |
 | `A` | Cycle **Spatial Audio** (`Off → Speakers → Headphones`) |
+| `E` | Toggle **EQ** *(Flat ↔ last non-zero, Beta)* |
 | `C` / `Shift+C` | Toggle analog clock / current-week arc |
 | `Shift+M` | Start / End **Meditation** |
 | `Shift+T` / `Shift+W` | Toggle chime / **Stopwatch** |

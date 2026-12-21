@@ -6,6 +6,7 @@
   const { clamp, computeTapBpm } = ns.utils;
   const { createNoiseBuffer, createPurrBuffer, createFireBuffer } = ns.ambientSynth;
   const { createKeepaliveController } = ns.keepalive;
+  const { createEqController } = ns.eq;
   const { createSpatialController } = ns.spatial;
 
   /** @param {Date} date */
@@ -41,6 +42,8 @@
     let chimeSoundTimer;
     /** @type {AudioContext | null} */
     let chimeAudioCtx = null;
+    /** @type {MediaElementAudioSourceNode | null} */
+    let mediaSource = null;
     /** @type {AudioBufferSourceNode | null} */
     let bgNoiseSrc = null;
     /** @type {GainNode | null} */
@@ -104,10 +107,47 @@
       setAmbient
     });
 
-    const spatial = createSpatialController(ctx, {
-      getSharedAudioCtx,
-      getAudioCtx: () => chimeAudioCtx
-    });
+    const audioGraphDeps = {
+      ensureMainAudioGraph,
+      getAudioCtx: () => chimeAudioCtx,
+      hasMediaSource: () => Boolean(mediaSource)
+    };
+
+    const eq = createEqController(ctx, audioGraphDeps);
+    const spatial = createSpatialController(ctx, audioGraphDeps);
+
+    function ensureMainAudioGraph() {
+      if (mediaSource) {
+        getSharedAudioCtx();
+        return true;
+      }
+      const ac = getSharedAudioCtx();
+      if (!ac || typeof ac.createMediaElementSource !== 'function' || !el.audio) return false;
+      try {
+        mediaSource = ac.createMediaElementSource(el.audio);
+        const eqOut = eq.attach(ac, mediaSource);
+        spatial.attach(ac, eqOut);
+        eq.applyEqParams(true);
+        spatial.applyCurrent();
+        return true;
+      } catch {
+        mediaSource = null;
+        return false;
+      }
+    }
+
+    function resumeSpatialIfActive() {
+      if (!(s.spatialMode > 0) && !s.audioBalance && !eq.isEqActive()) {
+        if (mediaSource && chimeAudioCtx && chimeAudioCtx.state === 'suspended') {
+          chimeAudioCtx.resume().catch(() => {});
+        }
+        return;
+      }
+      if (ensureMainAudioGraph()) {
+        eq.applyEqParams(true);
+        spatial.applyCurrent();
+      }
+    }
 
     /**
      * @param {'purr' | 'fire'} kind
@@ -629,11 +669,17 @@
       resetPulseTaps: () => { pulseTaps = []; },
       triggerHalfHourChime,
       scheduleHalfHourChime,
+      setEq: eq.setEq,
+      resetEq: eq.resetEq,
+      toggleEqBypass: eq.toggleEqBypass,
+      formatEqLabel: eq.formatEqLabel,
+      updateEqUI: eq.updateEqUI,
+      isEqActive: eq.isEqActive,
       setSpatialMode: spatial.setSpatialMode,
       cycleSpatialMode: spatial.cycleSpatialMode,
       setAudioBalance: spatial.setAudioBalance,
       formatBalanceLabel: spatial.formatBalanceLabel,
-      resumeSpatialIfActive: spatial.resumeSpatialIfActive,
+      resumeSpatialIfActive,
       updateSpatialUI: spatial.updateSpatialUI
     };
   }

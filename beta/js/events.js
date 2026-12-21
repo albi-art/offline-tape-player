@@ -463,6 +463,7 @@
         toggleFullPlaylist,
         setBgNoise: (v) => ctx.sound.setBgNoise(v),
         cycleSpatialMode: () => ctx.sound.cycleSpatialMode(),
+        toggleEqBypass: () => ctx.sound.toggleEqBypass(),
         togglePlay: () => ctx.player.togglePlay(),
         applySeekSec: (sec, p) => ctx.player.applySeekSec(sec, p),
         stepTrack: (dir, p) => ctx.player.stepTrack(dir, p)

@@ -113,6 +113,21 @@
       </g>
     </svg>
   </button>
+  <div class="eq-pad eq-flat" id="eqPad" role="group" aria-label="2D Equalizer">
+    <div class="eq-pad-stage" aria-hidden="true">
+      <div class="eq-pad-box">
+        <div class="eq-pad-glow"></div>
+        <div class="eq-pad-axis eq-pad-axis-x"></div>
+        <div class="eq-pad-axis eq-pad-axis-y"></div>
+        <div class="eq-pad-center"></div>
+        <span class="eq-pad-lbl eq-pad-lbl-top">bass +</span>
+        <span class="eq-pad-lbl eq-pad-lbl-bot">bass −</span>
+        <span class="eq-pad-lbl eq-pad-lbl-left">warm</span>
+        <span class="eq-pad-lbl eq-pad-lbl-right">bright</span>
+      </div>
+      <div class="eq-pad-dot" id="eqPadDot"></div>
+    </div>
+  </div>
 </div>
 
 <div class="app" id="appRoot">
@@ -323,6 +338,7 @@
 <script defer src="js/obsidian.js"></script>
 <script defer src="js/ambient-synth.js"></script>
 <script defer src="js/keepalive.js"></script>
+<script defer src="js/eq.js"></script>
 <script defer src="js/spatial.js"></script>
 <script defer src="js/sound.js"></script>
 <script defer src="js/timers.js"></script>

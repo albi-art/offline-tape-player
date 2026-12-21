@@ -89,6 +89,7 @@
         if (e.code === 'KeyP' && !sh) { e.preventDefault(); actions.toggleFullPlaylist(); return; }
         if (e.code === 'KeyN' && !sh) { e.preventDefault(); actions.setBgNoise(!st.bgNoiseOn); return; }
         if (e.code === 'KeyA' && !sh) { e.preventDefault(); actions.cycleSpatialMode(); return; }
+        if (e.code === 'KeyE' && !sh) { e.preventDefault(); actions.toggleEqBypass?.(); return; }
         if (e.code === 'Period' || e.code === 'Slash') {
            e.preventDefault();
            actions.setSheets(false, false, !el.hotkeysSheet.classList.contains('open'));
