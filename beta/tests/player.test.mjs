@@ -2941,3 +2941,144 @@ test('[beta/index.html] minimal view swipe up on left half toggles clock and rig
   assert.equal(playlistOpens, 2);
   assert.equal(clockCalls.length, 3);
 });
+
+test('[beta/index.html] crown timer steps presets by default and enters 1m fine mode on hold', () => {
+  const { api, window, advanceTime } = loadPlayerModule('beta/index.html');
+  window.Element = class Element {};
+  const makeNode = (id = '') => {
+    const listeners = new Map();
+    const classes = new Set();
+    const captured = new Set();
+    const node = {
+      id,
+      classList: {
+        add: (...cs) => cs.forEach((c) => classes.add(c)),
+        remove: (...cs) => cs.forEach((c) => classes.delete(c)),
+        toggle: (c, f) => (f === undefined ? (classes.has(c) ? classes.delete(c) : classes.add(c)) : (f ? classes.add(c) : classes.delete(c))),
+        contains: (c) => classes.has(c)
+      },
+      style: { setProperty: () => {} },
+      setAttribute: () => {},
+      getAttribute: () => null,
+      querySelector: () => null,
+      querySelectorAll: () => [],
+      setPointerCapture: (pid) => captured.add(pid),
+      hasPointerCapture: (pid) => captured.has(pid),
+      releasePointerCapture: (pid) => captured.delete(pid),
+      addEventListener: (type, fn) => {
+        if (!listeners.has(type)) listeners.set(type, []);
+        listeners.get(type).push(fn);
+      },
+      dispatch(type, evt) {
+        const list = listeners.get(type) || [];
+        for (const fn of list) fn({ type, target: node, preventDefault() {}, stopPropagation() {}, ...evt });
+      },
+      contains: () => false
+    };
+    return node;
+  };
+
+  const winListeners = new Map();
+  const origAddWin = window.addEventListener.bind(window);
+  window.addEventListener = (type, fn, opts) => {
+    if (!winListeners.has(type)) winListeners.set(type, []);
+    winListeners.get(type).push(fn);
+    return origAddWin(type, fn, opts);
+  };
+  const dispatchWin = (type, evt) => {
+    for (const fn of winListeners.get(type) || []) fn({ type, preventDefault() {}, stopPropagation() {}, ...evt });
+  };
+
+  const clockCrown = makeNode('clockCrown');
+  const clockHandMOffset = makeNode('clockHandMOffset');
+  const clockHandHOffset = makeNode('clockHandHOffset');
+  const clockTimerDot = makeNode('clockTimerDot');
+  const pulses = [];
+  const toasts = [];
+  const noop = () => {};
+  const ctx = {
+    el: Object.assign({}, api.el, { clockCrown, clockHandMOffset, clockHandHOffset, clockTimerDot }),
+    state: { curVolume: 1, bgNoiseOn: false, bgNoiseVol: 0.35, fadingToPause: false, minimalView: false },
+    ui: { showToast: (msg) => toasts.push(msg), syncBgColor: noop },
+    player: { getTargetAudioVolume: () => 1, setMinimalView: noop },
+    sound: {
+      getSharedAudioCtx: () => null,
+      rampAudioVolume: noop,
+      syncBgNoiseVolume: noop,
+      showSheetPulse: (label, opts) => pulses.push({ label, opts }),
+      handleBgTap: noop
+    },
+    timers: { formatStopwatch: () => '0:01' },
+    library: { savePrefs: noop }
+  };
+
+  const clock = window.TapeBeta.clock.createClockController(ctx);
+  clock.setAnalogClock(true, false);
+  clock.bindEvents();
+
+  // 1. Quick drag steps through presets (idx 5 => 15m) and commits
+  clockCrown.dispatch('pointerdown', { pointerId: 1, pointerType: 'touch', button: 0, clientY: 100 });
+  dispatchWin('pointermove', { pointerId: 1, clientY: 180 }); // dy = 80 => step 5 => 15m
+  assert.equal(pulses[pulses.length - 1].label, '15m');
+  assert.equal(clockCrown.classList.contains('fine'), false);
+  dispatchWin('pointerup', { pointerId: 1, clientY: 180 });
+  assert.equal(clock.getState().clockTimerMins, 15);
+
+  // 2. Drag to 15m, pause 550ms => enters fine mode (±1), stays without ping-pong, drag +28px => 17m
+  pulses.length = 0;
+  clockCrown.dispatch('pointerdown', { pointerId: 2, pointerType: 'touch', button: 0, clientY: 100 });
+  dispatchWin('pointermove', { pointerId: 2, clientY: 100 });
+  advanceTime(550);
+  assert.equal(clockCrown.classList.contains('fine'), true);
+  assert.equal(pulses[pulses.length - 1].label, '15m');
+  assert.equal(pulses[pulses.length - 1].opts.unit, '±1');
+  advanceTime(600);
+  assert.equal(clockCrown.classList.contains('fine'), true, 'staying still must not ping-pong out of fine mode');
+  dispatchWin('pointermove', { pointerId: 2, clientY: 128 }); // +28px => +2m => 17m
+  assert.equal(pulses[pulses.length - 1].label, '17m');
+  assert.equal(pulses[pulses.length - 1].opts.unit, '±1');
+  // Pausing 550ms again toggles back to preset mode without jumping off 17m or ping-ponging
+  advanceTime(550);
+  assert.equal(clockCrown.classList.contains('fine'), false);
+  assert.equal(pulses[pulses.length - 1].label, '17m');
+  assert.equal(pulses[pulses.length - 1].opts.unit, '');
+  advanceTime(600);
+  assert.equal(clockCrown.classList.contains('fine'), false, 'staying still must not ping-pong back into fine mode');
+  // Dragging +16px from 17m steps to 20m, -16px steps to 15m
+  dispatchWin('pointermove', { pointerId: 2, clientY: 144 });
+  assert.equal(pulses[pulses.length - 1].label, '20m');
+  dispatchWin('pointermove', { pointerId: 2, clientY: 112 });
+  assert.equal(pulses[pulses.length - 1].label, '15m');
+  // Return to 17m anchor and release
+  dispatchWin('pointermove', { pointerId: 2, clientY: 128 });
+  assert.equal(pulses[pulses.length - 1].label, '17m');
+  dispatchWin('pointerup', { pointerId: 2, clientY: 128 });
+  assert.equal(clockCrown.classList.contains('fine'), false);
+  assert.equal(clock.getState().clockTimerMins, 17);
+
+  // 3. Holding 550ms from 17m starts fine mode directly from 17m (no jump to 15m preset) and drags to 19m
+  clockCrown.dispatch('pointerdown', { pointerId: 3, pointerType: 'touch', button: 0, clientY: 200 });
+  advanceTime(550);
+  assert.equal(clockCrown.classList.contains('fine'), true);
+  assert.equal(pulses[pulses.length - 1].label, '17m');
+  dispatchWin('pointermove', { pointerId: 3, clientY: 228 });
+  assert.equal(pulses[pulses.length - 1].label, '19m');
+  dispatchWin('pointerup', { pointerId: 3, clientY: 228 });
+  assert.equal(clock.getState().clockTimerMins, 19);
+
+  // 4. Quick tap (< 550ms) on running timer arms cancel without triggering fine mode
+  toasts.length = 0;
+  clockCrown.dispatch('pointerdown', { pointerId: 4, pointerType: 'touch', button: 0, clientY: 200 });
+  advanceTime(120);
+  dispatchWin('pointerup', { pointerId: 4, clientY: 200 });
+  assert.equal(clockCrown.classList.contains('fine'), false);
+  assert.equal(toasts[toasts.length - 1], 'Tap crown again to cancel timer');
+  assert.equal(clock.getState().clockTimerMins, 19);
+
+  // 5. Shift+wheel adjusts by ±1m
+  clockCrown.dispatch('wheel', { deltaY: 100, shiftKey: true });
+  assert.equal(clock.getState().clockTimerMins, 20);
+  assert.equal(pulses[pulses.length - 1].opts.unit, '±1');
+  clockCrown.dispatch('wheel', { deltaY: -100, shiftKey: true });
+  assert.equal(clock.getState().clockTimerMins, 19);
+});

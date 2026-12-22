@@ -6,6 +6,32 @@
   const { closestEl, clamp } = ns.utils;
 
   const CLOCK_TIMER_PRESETS = [0, 1, 2, 5, 10, 15, 20, 30, 40, 60];
+  const CLOCK_TIMER_MAX_MINS = 60;
+  const CROWN_FINE_HOLD_MS = 550;
+  const CROWN_FINE_STEP_PX = 14;
+  const CROWN_FINE_MOVE_TOL_PX = 6;
+
+  /** @param {number} mins */
+  function nearestPresetIdx(mins) {
+    let bestIdx = 0;
+    let bestDiff = Infinity;
+    for (let i = 0; i < CLOCK_TIMER_PRESETS.length; i++) {
+      const diff = Math.abs(CLOCK_TIMER_PRESETS[i] - mins);
+      if (diff < bestDiff) { bestDiff = diff; bestIdx = i; }
+    }
+    return bestIdx;
+  }
+
+  /** @param {number} mins */
+  function presetBounds(mins) {
+    let loIdx = 0;
+    let hiIdx = CLOCK_TIMER_PRESETS.length - 1;
+    for (let i = 0; i < CLOCK_TIMER_PRESETS.length; i++) {
+      if (CLOCK_TIMER_PRESETS[i] <= mins) loIdx = i;
+      if (CLOCK_TIMER_PRESETS[i] >= mins) { hiIdx = i; break; }
+    }
+    return { loIdx, hiIdx };
+  }
 
   /**
    * @param {any} ctx
@@ -35,6 +61,7 @@
     let breathTimers = [];
 
     let clockTimerPresetIdx = 0;
+    let clockTimerMins = 0;
     let clockTimerEndMs = 0;
     let clockTimerRinging = false;
     let clockTimerDucking = false;
@@ -101,6 +128,7 @@
       breathTimers = [];
     }
 
+    /** @param {number | number[]} [ms] */
     function pulseHaptic(ms = 15) {
       try { if (typeof navigator.vibrate === 'function') navigator.vibrate(ms); } catch {}
     }
@@ -369,6 +397,7 @@
       clearInterval(clockTimerTickId);
       clockTimerTickId = undefined;
       clockTimerEndMs = 0;
+      clockTimerMins = 0;
       clockTimerPresetIdx = 0;
       clockTimerRinging = true;
       if (curVolume > 0.15) {
@@ -397,6 +426,7 @@
       clearInterval(clockTimerTickId);
       clockTimerTickId = undefined;
       clockTimerEndMs = 0;
+      clockTimerMins = 0;
       clockTimerPresetIdx = 0;
       stopClockTimerAlarm(true);
       updateClockTimerVisual();
@@ -413,8 +443,13 @@
         clearClockTimer(true);
         return;
       }
-      clockTimerEndMs = Date.now() + m * 60 * 1000;
-      clockTimerPresetIdx = Math.max(0, CLOCK_TIMER_PRESETS.indexOf(m));
+      clockTimerMins = clamp(Math.round(m), 0, CLOCK_TIMER_MAX_MINS);
+      if (clockTimerMins <= 0) {
+        clearClockTimer(true);
+        return;
+      }
+      clockTimerEndMs = Date.now() + clockTimerMins * 60 * 1000;
+      clockTimerPresetIdx = nearestPresetIdx(clockTimerMins);
       try {
         if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
           Notification.requestPermission().catch(() => {});
@@ -765,24 +800,89 @@
 
       let crownPointerId = -1;
       let crownStartY = 0;
-      let crownStartIdx = 0;
+      let crownLastY = 0;
+      let crownHoldAnchorY = 0;
+      let crownPresetLoIdx = 0;
+      let crownPresetHiIdx = 0;
+      let crownPresetBaseMins = 0;
       let crownCurIdx = 0;
+      let crownCurMins = 0;
       let crownDragged = false;
+      let crownFineMode = false;
+      let crownFineAnchorY = 0;
+      let crownFineStartMins = 0;
+      /** @type {number | undefined} */
+      let crownFineTimer;
       let crownCancelArmed = false;
       /** @type {number | undefined} */
       let crownCancelArmTimer;
+      const clearCrownFineTimer = () => {
+        clearTimeout(crownFineTimer);
+        crownFineTimer = undefined;
+      };
       const disarmCrownCancel = () => {
         crownCancelArmed = false;
         clearTimeout(crownCancelArmTimer);
         crownCancelArmTimer = undefined;
       };
-      const previewCrownIdx = (/** @type {number} */ idx) => {
+      /** @param {number} mins */
+      const resetCrownPresetAnchor = (mins) => {
+        const bounds = presetBounds(mins);
+        crownPresetLoIdx = bounds.loIdx;
+        crownPresetHiIdx = bounds.hiIdx;
+        crownPresetBaseMins = mins;
+        crownCurIdx = crownPresetLoIdx === crownPresetHiIdx ? crownPresetLoIdx : -1;
+      };
+      /**
+       * @param {number} mins
+       * @param {boolean} [fine]
+       */
+      const previewCrownMins = (mins, fine = false) => {
         disarmCrownCancel();
-        crownCurIdx = clamp(idx, 0, CLOCK_TIMER_PRESETS.length - 1);
-        const mins = CLOCK_TIMER_PRESETS[crownCurIdx];
-        pulseHaptic(8);
-        previewClockMinuteOffset(mins);
-        showSheetPulse(mins > 0 ? `${mins}m` : 'Off', { visMs: 2500, counting: mins === 0 });
+        crownCurMins = clamp(Math.round(mins), 0, CLOCK_TIMER_MAX_MINS);
+        pulseHaptic(fine ? 5 : 8);
+        previewClockMinuteOffset(crownCurMins);
+        showSheetPulse(crownCurMins > 0 ? `${crownCurMins}m` : 'Off', {
+          visMs: 2500,
+          unit: fine ? '±1' : '',
+          counting: fine || crownCurMins === 0
+        });
+      };
+      /** @param {number} anchorY */
+      const armCrownModeTimer = (anchorY) => {
+        clearCrownFineTimer();
+        crownHoldAnchorY = anchorY;
+        crownFineTimer = window.setTimeout(() => {
+          crownFineTimer = undefined;
+          if (crownPointerId === -1 || clockTimerRinging) return;
+          crownHoldAnchorY = crownLastY;
+          if (!crownFineMode) {
+            crownFineMode = true;
+            crownDragged = true;
+            crownFineAnchorY = crownLastY;
+            crownFineStartMins = crownCurMins;
+            el.clockCrown?.classList.add('fine');
+            pulseHaptic([12, 30, 16]);
+            previewClockMinuteOffset(crownCurMins);
+            showSheetPulse(crownCurMins > 0 ? `${crownCurMins}m` : 'Off', {
+              visMs: 2500,
+              unit: '±1',
+              counting: true
+            });
+          } else {
+            crownFineMode = false;
+            crownStartY = crownLastY;
+            resetCrownPresetAnchor(crownCurMins);
+            el.clockCrown?.classList.remove('fine');
+            pulseHaptic(12);
+            previewClockMinuteOffset(crownCurMins);
+            showSheetPulse(crownCurMins > 0 ? `${crownCurMins}m` : 'Off', {
+              visMs: 2500,
+              unit: '',
+              counting: crownCurMins === 0
+            });
+          }
+        }, CROWN_FINE_HOLD_MS);
       };
       el.clockCrown?.addEventListener('pointerdown', (e) => {
         if (e.pointerType === 'mouse' && e.button !== 0) return;
@@ -794,20 +894,55 @@
         clockCrownHideTimer = undefined;
         crownPointerId = e.pointerId;
         crownStartY = e.clientY;
-        crownStartIdx = clockTimerEndMs > 0 ? clockTimerPresetIdx : 0;
-        crownCurIdx = crownStartIdx;
+        crownLastY = e.clientY;
+        crownCurMins = clockTimerEndMs > 0 ? clockTimerMins : 0;
+        resetCrownPresetAnchor(crownCurMins);
         crownDragged = false;
+        crownFineMode = false;
+        el.clockCrown.classList.remove('fine');
         el.clockCrown.classList.add('dragging');
         try { el.clockCrown.setPointerCapture(e.pointerId); } catch {}
+        if (!clockTimerRinging) armCrownModeTimer(e.clientY);
       });
       window.addEventListener('pointermove', (e) => {
         if (crownPointerId === -1 || e.pointerId !== crownPointerId) return;
+        crownLastY = e.clientY;
+        if (crownFineMode) {
+          if (Math.abs(e.clientY - crownHoldAnchorY) >= CROWN_FINE_MOVE_TOL_PX) {
+            armCrownModeTimer(e.clientY);
+          }
+          const step = Math.round((e.clientY - crownFineAnchorY) / CROWN_FINE_STEP_PX);
+          const nextMins = clamp(crownFineStartMins + step, 0, CLOCK_TIMER_MAX_MINS);
+          if (nextMins !== crownCurMins) {
+            previewCrownMins(nextMins, true);
+            armCrownModeTimer(e.clientY);
+          }
+          return;
+        }
+        if (Math.abs(e.clientY - crownHoldAnchorY) >= CROWN_FINE_MOVE_TOL_PX) {
+          armCrownModeTimer(e.clientY);
+        }
         const dy = e.clientY - crownStartY;
         if (!crownDragged && Math.abs(dy) < 10) return;
         crownDragged = true;
         const step = Math.round(dy / 16);
-        const nextIdx = clamp(crownStartIdx + step, 0, CLOCK_TIMER_PRESETS.length - 1);
-        if (nextIdx !== crownCurIdx) previewCrownIdx(nextIdx);
+        const lastIdx = CLOCK_TIMER_PRESETS.length - 1;
+        let nextIdx;
+        if (crownPresetLoIdx === crownPresetHiIdx) {
+          nextIdx = clamp(crownPresetLoIdx + step, 0, lastIdx);
+        } else if (step > 0) {
+          nextIdx = clamp(crownPresetLoIdx + step, 0, lastIdx);
+        } else if (step < 0) {
+          nextIdx = clamp(crownPresetHiIdx + step, 0, lastIdx);
+        } else {
+          nextIdx = -1;
+        }
+        if (nextIdx !== crownCurIdx) {
+          crownCurIdx = nextIdx;
+          const nextMins = nextIdx === -1 ? crownPresetBaseMins : CLOCK_TIMER_PRESETS[nextIdx];
+          previewCrownMins(nextMins, false);
+          armCrownModeTimer(e.clientY);
+        }
       });
       window.addEventListener('touchmove', (e) => {
         if (crownPointerId !== -1) e.preventDefault();
@@ -815,7 +950,10 @@
       const finishCrownDrag = (/** @type {PointerEvent} */ e, /** @type {boolean} */ cancelled) => {
         if (crownPointerId === -1 || e.pointerId !== crownPointerId) return;
         crownPointerId = -1;
-        el.clockCrown?.classList.remove('dragging');
+        clearCrownFineTimer();
+        const wasFine = crownFineMode;
+        crownFineMode = false;
+        el.clockCrown?.classList.remove('dragging', 'fine');
         try { if (el.clockCrown?.hasPointerCapture?.(e.pointerId)) el.clockCrown.releasePointerCapture(e.pointerId); } catch {}
         restoreClockMinuteHand();
         if (cancelled) {
@@ -846,9 +984,11 @@
           return;
         }
         disarmCrownCancel();
-        const mins = CLOCK_TIMER_PRESETS[crownCurIdx];
-        if (mins > 0) startClockTimer(mins);
+        if (crownCurMins > 0) startClockTimer(crownCurMins);
         else clearClockTimer(true);
+        if (wasFine) {
+          showSheetPulse(crownCurMins > 0 ? `${crownCurMins}m` : 'Off', { visMs: 2000 });
+        }
         showClockCrown(2500);
       };
       window.addEventListener('pointerup', (e) => finishCrownDrag(e, false));
@@ -860,14 +1000,25 @@
         hideCalDay();
         getSharedAudioCtx();
         showClockCrown(2500);
-        const baseIdx = clockTimerEndMs > 0 ? clockTimerPresetIdx : 0;
         const dir = e.deltaY > 0 ? 1 : -1;
+        if (e.shiftKey) {
+          const baseMins = clockTimerEndMs > 0 ? clockTimerMins : 0;
+          const nextMins = clamp(baseMins + dir, 0, CLOCK_TIMER_MAX_MINS);
+          if (nextMins === baseMins) return;
+          previewCrownMins(nextMins, true);
+          clearTimeout(clockCrownWheelTimer);
+          clockCrownWheelTimer = window.setTimeout(restoreClockMinuteHand, 650);
+          if (nextMins > 0) startClockTimer(nextMins);
+          else clearClockTimer(true);
+          return;
+        }
+        const baseIdx = clockTimerEndMs > 0 ? nearestPresetIdx(clockTimerMins) : 0;
         const nextIdx = clamp(baseIdx + dir, 0, CLOCK_TIMER_PRESETS.length - 1);
         if (nextIdx === baseIdx) return;
-        previewCrownIdx(nextIdx);
+        const mins = CLOCK_TIMER_PRESETS[nextIdx];
+        previewCrownMins(mins, false);
         clearTimeout(clockCrownWheelTimer);
         clockCrownWheelTimer = window.setTimeout(restoreClockMinuteHand, 650);
-        const mins = CLOCK_TIMER_PRESETS[nextIdx];
         if (mins > 0) startClockTimer(mins);
         else clearClockTimer(true);
       }, { passive: false });
@@ -901,7 +1052,7 @@
         analogClockOn, purrCatVisible: isPurrCatVisible(), calendarOn, breathOn,
         breathDucking, breathNoiseDucking,
         clockTimerDucking, clockTimerNoiseDucking,
-        clockTimerRinging, clockTimerEndMs
+        clockTimerRinging, clockTimerEndMs, clockTimerMins
       }),
       bindEvents
     };

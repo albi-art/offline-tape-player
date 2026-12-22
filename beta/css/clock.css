@@ -84,6 +84,8 @@ body.has-folder-bg .purr-cat::before {
 .clock-crown { opacity: 0; pointer-events: none; cursor: ns-resize; touch-action: none; transition: opacity 0.75s ease; }
 .clock-crown.shown { opacity: 0.55; pointer-events: auto; transition: opacity 0.2s ease; }
 .clock-crown.shown:hover, .clock-crown.dragging { opacity: 0.92; pointer-events: auto; }
+.clock-crown.fine .clock-crown-body { stroke: var(--accent-hi); }
+.clock-crown.fine .clock-crown-knurl { stroke: var(--accent-hi); }
 .clock-crown.ringing { opacity: 0.95; pointer-events: auto; animation: clockTimerRing 1.3s ease-in-out infinite; }
 .clock-crown-hit { fill: transparent; stroke: none; pointer-events: all; }
 .clock-crown-body { fill: var(--surface-2); stroke: var(--accent-mid); stroke-width: 1; }
