@@ -3417,3 +3417,52 @@ test('[beta/index.html] double-clicking bottom bar hides and shows player UI and
   assert.equal(sleepCalls.length, 1);
   assert.equal(clockCalls.length, 7);
 });
+
+test('[beta/index.html] H, V, and Esc hotkeys toggle hidden UI and minimal view', () => {
+  const { window } = loadPlayerModule('beta/index.html');
+  window.HTMLElement = class HTMLElement {};
+  const winListeners = new Map();
+  window.addEventListener = (type, fn) => {
+    if (!winListeners.has(type)) winListeners.set(type, []);
+    winListeners.get(type).push(fn);
+  };
+  const dispatchKey = (code, key = '') => {
+    for (const fn of winListeners.get('keydown') || []) {
+      fn({ code, key, metaKey: false, ctrlKey: false, altKey: false, shiftKey: false, preventDefault() {} });
+    }
+  };
+  const closed = { classList: { contains: () => false } };
+  const hidden = { classList: { contains: () => true } };
+  const state = { uiHidden: false, minimalView: false };
+  const minimalCalls = [];
+  window.TapeBeta.hotkeys.bindHotkeys({
+    el: { launcher: hidden, plSheet: closed, aboutSheet: closed, hotkeysSheet: closed, obsPopup: closed, qrPopup: closed, pastePrompt: closed },
+    getState: () => state,
+    actions: {
+      setUiHidden: (v) => { state.uiHidden = Boolean(v); },
+      setMinimalView: (v, p) => { state.minimalView = Boolean(v); minimalCalls.push({ v: state.minimalView, p }); }
+    }
+  });
+
+  // H hides and shows UI
+  dispatchKey('KeyH', 'h');
+  assert.equal(state.uiHidden, true);
+  dispatchKey('KeyH', 'h');
+  assert.equal(state.uiHidden, false);
+
+  // V toggles minimal view
+  dispatchKey('KeyV', 'v');
+  assert.equal(state.minimalView, true);
+  assert.deepEqual(minimalCalls[0], { v: true, p: true });
+
+  // V while hidden unhides UI and toggles minimal view
+  state.uiHidden = true;
+  dispatchKey('KeyV', 'v');
+  assert.equal(state.uiHidden, false);
+  assert.equal(state.minimalView, false);
+
+  // Esc reveals hidden UI when no sheets/popups are open
+  state.uiHidden = true;
+  dispatchKey('Escape', 'Escape');
+  assert.equal(state.uiHidden, false);
+});

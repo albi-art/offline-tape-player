@@ -60,12 +60,13 @@ Zero-build offline PWA audio player for long mixes, podcasts, and local folders.
 | `Shift+M` | Start / End **Meditation** |
 | `Shift+T` / `Shift+W` | Toggle chime / **Stopwatch** |
 | `P` / `I` | Toggle **Playlist** / `_about.md` |
+| `H` / `V` | Hide / Show player / Toggle **Cassette ↔ Minimal view** *(Beta)* |
 | `O` / `Shift+I` | Open **Obsidian** note / GitHub repo |
 | `Enter` / `Shift+O` | Pick folder |
 | `Shift+S` | Save `_state.b64` |
 | `Cmd/Ctrl+C` / `V` / `X` *(×2)* | Share QR & `#s=` link / Apply session / Clear session |
 | `.` / `/` | Show keyboard shortcuts help |
-| `Esc` | Close popups & sheets |
+| `Esc` | Close popups & sheets / Show hidden player |
 
 ## Folder Files (Optional)
 

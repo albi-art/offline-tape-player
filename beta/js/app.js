@@ -606,6 +606,8 @@
         ['P', 'Playlist'],
         ['I', 'About'],
         ['O', 'Obsidian'],
+        ['H', 'Hide Player'],
+        ['V', 'Minimal View'],
         ['Enter', 'Open Folder']
       ]},
       { title: 'Actions', keys: [

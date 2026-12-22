@@ -91,6 +91,13 @@
         if (e.code === 'KeyN') { e.preventDefault(); if (sh) actions.toggleAllAmbient?.(); else actions.setBgNoise(!st.bgNoiseOn); return; }
         if (e.code === 'KeyA' && !sh) { e.preventDefault(); actions.cycleSpatialMode(); return; }
         if (e.code === 'KeyE' && !sh) { e.preventDefault(); actions.toggleEqBypass?.(); return; }
+        if (e.code === 'KeyH' && !sh) { e.preventDefault(); actions.setUiHidden?.(!st.uiHidden); return; }
+        if (e.code === 'KeyV' && !sh) {
+          e.preventDefault();
+          if (st.uiHidden) actions.setUiHidden?.(false);
+          actions.setMinimalView?.(!st.minimalView, true);
+          return;
+        }
         if (e.code === 'Period' || e.code === 'Slash') {
            e.preventDefault();
            actions.setSheets(false, false, !el.hotkeysSheet.classList.contains('open'));
