@@ -144,13 +144,9 @@
           if (!s.seeking) {
             seekHoverShown = true;
             el.seekWrap?.classList.add('hovering');
+            if (s.radioOn) ctx.modes.showRadioHoverToast();
           }
         }, 380);
-      }
-    });
-    el.seekWrap?.addEventListener('pointerenter', (/** @type {PointerEvent} */ e) => {
-      if (e.pointerType !== 'touch' && s.radioOn && !s.seeking) {
-        ctx.modes.showRadioHoverToast();
       }
     });
     el.seekWrap?.addEventListener('pointerleave', clearSeekHover);
