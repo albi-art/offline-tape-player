@@ -101,7 +101,13 @@ curl -fsSL https://raw.githubusercontent.com/albi-art/offline-tape-player/refs/h
 
 Юнит-тесты без зависимостей (`node --test`).
 
+## Релиз Stable
+
 Stable и Beta — отдельные снимки приложения. Общий `assets/version.js` определяет
-текущий канал по пути и управляет переключателем версий. При выпуске скопируйте
-приложение из Beta в Stable, обновите версии кэша Service Worker и проверьте оба
-канала.
+текущий канал по пути и управляет переключателем версий. При выпуске синхронизируйте
+Beta в Stable, обновите `APP_SHELL` и `STABLE_VER` в `sw.js` и проверьте оба
+канала:
+
+```bash
+rsync -a --delete --exclude=tests/ --exclude=.DS_Store beta/ stable/
+```

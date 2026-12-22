@@ -101,7 +101,13 @@ curl -fsSL https://raw.githubusercontent.com/albi-art/offline-tape-player/refs/h
 
 Zero-dependency Node unit tests (`node --test`).
 
+## Release Stable
+
 Stable and Beta are separate snapshots. The shared `assets/version.js` detects the
-current channel from its path and manages the version switcher. At release, copy
-the Beta application into Stable, update the Service Worker cache versions, and
-test both channels.
+current channel from its path and manages the version switcher. At release, sync
+Beta into Stable, update `APP_SHELL` and `STABLE_VER` in `sw.js`, and test both
+channels:
+
+```bash
+rsync -a --delete --exclude=tests/ --exclude=.DS_Store beta/ stable/
+```
