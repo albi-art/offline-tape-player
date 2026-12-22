@@ -371,7 +371,7 @@
       } else if (!s.minimalView && !el.audio.paused) {
         startReelLoop();
       }
-      el.sheetBtn?.setAttribute('aria-label', hidden ? 'Show Player (Double-Click)' : 'Toggle Minimal View');
+      el.sheetBtn?.setAttribute('aria-label', hidden ? 'Show Player' : 'Toggle Minimal View');
       ctx.timers?.updateSleepBarUI?.();
     }
 

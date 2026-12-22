@@ -56,7 +56,6 @@
     let breathOn = false;
     let breathDucking = false;
     let breathNoiseDucking = false;
-    let breathForcedMinimal = false;
     let breathStartedMs = 0;
     /** @type {number[]} */
     let breathTimers = [];
@@ -213,10 +212,7 @@
       }
       if (breathOn) {
         hideCalDay();
-        if (!getState().minimalView) {
-          breathForcedMinimal = true;
-          ctx.player?.setMinimalView(true, false);
-        }
+        if (!getState().uiHidden) ctx.player?.setUiHidden?.(true);
         breathStartedMs = Date.now();
         const audioCap = bgNoiseOn ? 0.1 : 0.2;
         if (curVolume > audioCap) {
@@ -239,10 +235,6 @@
         if (breathNoiseDucking) {
           breathNoiseDucking = false;
           syncBgNoiseVolume(0.45);
-        }
-        if (breathForcedMinimal) {
-          breathForcedMinimal = false;
-          if (getState().minimalView) ctx.player?.setMinimalView(false, false);
         }
         if (announce && elapsedSec > 0) showSheetPulse(formatStopwatch(elapsedSec), { visMs: 5000 });
       }

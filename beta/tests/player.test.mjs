@@ -977,6 +977,7 @@ test('[beta/index.html] purr cat replaces clock slot, clicks to clock, double-cl
     bgNoiseVol: 0.35,
     fadingToPause: false,
     minimalView: false,
+    uiHidden: false,
     ambient: { purr: { on: false, vol: 0.35 }, fire: { on: false, vol: 0.35 } }
   };
   const noop = () => {};
@@ -987,7 +988,11 @@ test('[beta/index.html] purr cat replaces clock slot, clicks to clock, double-cl
     ui: { showToast: noop },
     library: { savePrefs: noop },
     timers: { formatStopwatch: (sec) => `${sec}s` },
-    player: { getTargetAudioVolume: () => state.curVolume, setMinimalView: (v) => { state.minimalView = v; } }
+    player: {
+      getTargetAudioVolume: () => state.curVolume,
+      setMinimalView: (v) => { state.minimalView = v; },
+      setUiHidden: (v) => { state.uiHidden = Boolean(v); }
+    }
   };
   ctx.sound = window.TapeBeta.sound.createSoundController(ctx);
   ctx.clock = window.TapeBeta.clock.createClockController(ctx);
@@ -1022,13 +1027,16 @@ test('[beta/index.html] purr cat replaces clock slot, clicks to clock, double-cl
   assert.equal(api.el.analogClock.classList.contains('visible'), false);
   assert.equal(api.el.clockCrown.classList.contains('shown'), false);
 
-  // Meditation takes priority over cat
+  // Meditation takes priority over cat and hides player UI instead of forcing minimalView
   ctx.clock.setClockBreath(true);
+  assert.equal(state.uiHidden, true);
+  assert.equal(state.minimalView, false);
   assert.equal(api.el.purrCat.classList.contains('visible'), false);
   assert.equal(api.el.analogClock.classList.contains('visible'), true);
 
-  // Stopping meditation & purr keeps clock visible and cat hidden
+  // Stopping meditation & purr leaves player calmly hidden, keeps clock visible and cat hidden
   ctx.clock.setClockBreath(false);
+  assert.equal(state.uiHidden, true);
   ctx.sound.setAmbient('purr', false);
   assert.equal(api.el.purrCat.classList.contains('visible'), false);
   assert.equal(api.el.analogClock.classList.contains('visible'), true);
@@ -3286,7 +3294,7 @@ test('[beta/index.html] double-clicking bottom bar hides and shows player UI and
         hiddenCalls.push(next);
         state.uiHidden = Boolean(next);
         app.classList.toggle('ui-hidden', state.uiHidden);
-        sheetBtn.setAttribute('aria-label', state.uiHidden ? 'Show Player (Double-Click)' : 'Toggle Minimal View');
+        sheetBtn.setAttribute('aria-label', state.uiHidden ? 'Show Player' : 'Toggle Minimal View');
         ctx.timers.updateSleepBarUI();
       }
     }
@@ -3316,15 +3324,9 @@ test('[beta/index.html] double-clicking bottom bar hides and shows player UI and
   assert.deepEqual(minimalCalls, [true], 'double tap must not toggle minimalView');
   assert.deepEqual(hiddenCalls, [true]);
   assert.equal(app.classList.contains('ui-hidden'), true);
-  assert.equal(sheetBtn.getAttribute('aria-label'), 'Show Player (Double-Click)');
+  assert.equal(sheetBtn.getAttribute('aria-label'), 'Show Player');
 
-  // 3. Single tap while hidden does nothing (does not toggle minimalView blindly)
-  tap(4);
-  advanceTime(350);
-  assert.deepEqual(minimalCalls, [true]);
-  assert.equal(state.uiHidden, true);
-
-  // 4. Hold center while hidden still toggles Chime
+  // 3. Hold center while hidden still toggles Chime
   sheetBtn.dispatch('pointerdown', { pointerId: 5, pointerType: 'touch', button: 0, clientX: 100 });
   advanceTime(320);
   sheetBtn.dispatch('pointerup', { pointerId: 5, pointerType: 'touch', button: 0, clientX: 100 });
@@ -3332,13 +3334,16 @@ test('[beta/index.html] double-clicking bottom bar hides and shows player UI and
   assert.equal(chimeTriggered, 1);
   assert.equal(state.uiHidden, true);
 
-  // 5. Double tap while hidden restores UI
+  // 4. Single tap while hidden restores UI immediately; reflexive 2nd tap within 280ms is ignored
   tap(6);
-  advanceTime(120);
-  tap(7);
   assert.deepEqual(hiddenCalls, [true, false]);
   assert.equal(app.classList.contains('ui-hidden'), false);
   assert.equal(sheetBtn.getAttribute('aria-label'), 'Toggle Minimal View');
+  advanceTime(120);
+  tap(7);
+  advanceTime(300);
+  assert.deepEqual(minimalCalls, [true], 'reflexive 2nd tap after reveal must not toggle minimalView');
+  assert.deepEqual(hiddenCalls, [true, false], 'reflexive 2nd tap must not re-hide UI');
   assert.ok(tipsUpdated >= 2);
 
   // 6. Vertical swipe on bottom bar shows clock (up) and hides clock (down) in any mode

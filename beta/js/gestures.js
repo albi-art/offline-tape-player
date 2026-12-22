@@ -209,6 +209,7 @@
       /** @type {number | undefined} */
       let singleTapTimer;
       let lastTapMs = 0;
+      let ignoreTapUntil = 0;
       let startX = 0;
       let startY = 0;
       /** @type {'' | 'x' | 'y'} */
@@ -281,20 +282,26 @@
             ctx.setSheets(false, false, false);
           } else {
             const now = performance.now();
-            if (lastTapMs > 0 && (now - lastTapMs) <= DBL_TAP_MS) {
+            if (s.uiHidden) {
               lastTapMs = 0;
               clearSingleTap();
-              ctx.player.setUiHidden?.(!s.uiHidden);
+              ignoreTapUntil = now + DBL_TAP_MS;
+              ctx.player.setUiHidden?.(false);
+            } else if (now < ignoreTapUntil) {
+              lastTapMs = 0;
+              clearSingleTap();
+            } else if (lastTapMs > 0 && (now - lastTapMs) <= DBL_TAP_MS) {
+              lastTapMs = 0;
+              clearSingleTap();
+              ctx.player.setUiHidden?.(true);
             } else {
               lastTapMs = now;
               clearSingleTap();
-              if (!s.uiHidden) {
-                singleTapTimer = window.setTimeout(() => {
-                  singleTapTimer = undefined;
-                  lastTapMs = 0;
-                  ctx.player.setMinimalView(!s.minimalView, true);
-                }, DBL_TAP_MS);
-              }
+              singleTapTimer = window.setTimeout(() => {
+                singleTapTimer = undefined;
+                lastTapMs = 0;
+                ctx.player.setMinimalView(!s.minimalView, true);
+              }, DBL_TAP_MS);
             }
           }
         }

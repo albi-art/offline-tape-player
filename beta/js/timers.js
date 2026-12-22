@@ -79,7 +79,7 @@
         el.sheetSleepFill.style.width = '0%';
         const chimeTxt = `Hold: Chime ${s.chimeOn ? 'OFF' : 'ON'} · Drag ↔: Sleep Timer · Swipe ↕: Clock`;
         setTip(el.sheetBtn, s.uiHidden
-          ? `Double-Click: Show Player · ${chimeTxt}`
+          ? `Click: Show Player · ${chimeTxt}`
           : `Click: Cassette / Minimal · Double-Click: Hide Player · ${chimeTxt}`);
         return;
       }
