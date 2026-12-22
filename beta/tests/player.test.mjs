@@ -3466,3 +3466,166 @@ test('[beta/index.html] H, V, and Esc hotkeys toggle hidden UI and minimal view'
   dispatchKey('Escape', 'Escape');
   assert.equal(state.uiHidden, false);
 });
+
+test('[beta/index.html] openFolder tries readwrite first, falls back to read, and writeStateB64File handles denied writes', async () => {
+  const { api, window } = loadPlayerModule('beta/index.html');
+  window.Audio = class {
+    constructor() { this.src = ''; this.preload = ''; }
+  };
+  const pickerCalls = [];
+  const permCalls = [];
+  let written = null;
+  let downloaded = false;
+  let nextPerm = 'granted';
+  let queryPerm = 'granted';
+  let rwReject = null;
+  let readReject = null;
+
+  const makeHandle = () => ({
+    kind: 'directory',
+    name: 'TestFolder',
+    values: async function* () {
+      yield {
+        kind: 'file',
+        name: 'track.mp3',
+        getFile: async () => ({ name: 'track.mp3', size: 1, type: 'audio/mpeg', webkitRelativePath: 'TestFolder/track.mp3' })
+      };
+    },
+    queryPermission: async (opts) => { permCalls.push({ fn: 'query', mode: opts?.mode }); return queryPerm; },
+    requestPermission: async (opts) => {
+      permCalls.push({ fn: 'request', mode: opts?.mode });
+      if (nextPerm === 'throw') throw new Error('denied');
+      return nextPerm;
+    },
+    getFileHandle: async (name) => ({
+      createWritable: async () => ({
+        write: async (data) => { written = { name, data }; },
+        close: async () => {}
+      })
+    })
+  });
+
+  window.showDirectoryPicker = async (opts) => {
+    pickerCalls.push({ mode: opts?.mode });
+    if (opts?.mode === 'readwrite' && rwReject) throw rwReject;
+    if (opts?.mode === 'read' && readReject) throw readReject;
+    return makeHandle();
+  };
+  const origCreate = window.document.createElement.bind(window.document);
+  window.document.createElement = (tag) => {
+    const node = origCreate(tag);
+    if (tag === 'a') {
+      node.click = () => { downloaded = true; };
+    }
+    return node;
+  };
+  window.URL.createObjectURL = () => 'blob:mock';
+  window.URL.revokeObjectURL = () => {};
+
+  const noop = () => {};
+  const state = {
+    tracks: [],
+    trackIndexById: {},
+    progressCache: {},
+    curIdx: -1,
+    mode: 0,
+    pickingFolder: false,
+    applyingFolder: false,
+    folderName: '',
+    bgFolderImageUrl: null,
+    initSnapshot: null,
+    aboutMdText: null,
+    radioOn: false,
+    bgNoiseOn: false,
+    ambient: { purr: { on: false, vol: 0.35 }, fire: { on: false, vol: 0.35 } }
+  };
+  const lib = window.TapeBeta.library.createLibraryController({
+    el: api.el,
+    KEYS: { last: 'tape_last', prefs: 'tape_prefs', init: 'tape_init', clockOffset: 'tape_clock_offset' },
+    ALLOWED_EXTS: new Set(['mp3']),
+    MODES: { MODE_NORMAL: 0, MODE_RANDOM_PLUS: 1, MODE_RADIO: 2 },
+    state,
+    ui: { showToast: noop, setTip: noop, syncBgColor: noop, syncBgImageUI: noop },
+    player: { renderCassetteTape: noop, renderCurTime: noop, renderDuration: noop, setAudioFile: noop, selectTrack: noop, updatePlayUI: noop, syncLayout: noop, getNextTrackIndex: () => 0 },
+    playlist: { isTrackActive: (track) => state.progressCache[track.id]?.a !== false, updateCountUI: noop, renderPlaylist: noop, renderTapeArc: noop, updateHideInactiveUI: noop },
+    modes: { updateModeAndShuffleUI: noop, syncAudioLoopToRadio: noop },
+    timers: { updateSleepBarUI: noop },
+    clock: { onTabVisible: noop, syncCompactClockSlot: noop },
+    setSheets: noop
+  });
+
+  // 1. openFolder tries readwrite first and writes directly without re-prompting when granted
+  await lib.openFolder();
+  assert.deepEqual(pickerCalls, [{ mode: 'readwrite' }]);
+  assert.equal(permCalls.length, 0);
+
+  const savedDirect = await lib.writeStateB64File('abc123');
+  assert.equal(savedDirect, true);
+  assert.deepEqual(permCalls, [{ fn: 'query', mode: 'readwrite' }]);
+  assert.deepEqual(written, { name: '_state.b64', data: 'abc123' });
+  assert.equal(downloaded, false);
+
+  // 2. If readwrite picker fails with NotAllowedError, falls back to read mode
+  pickerCalls.length = 0;
+  permCalls.length = 0;
+  written = null;
+  queryPerm = 'prompt';
+  const notAllowed = new Error('write denied');
+  notAllowed.name = 'NotAllowedError';
+  rwReject = notAllowed;
+  await lib.openFolder();
+  assert.deepEqual(pickerCalls, [{ mode: 'readwrite' }, { mode: 'read' }]);
+
+  // 3. On read-only handle, denied/throwing requestPermission falls back cleanly to download
+  nextPerm = 'denied';
+  const savedDenied = await lib.writeStateB64File('def456');
+  assert.equal(savedDenied, false);
+  assert.equal(written, null);
+  assert.equal(downloaded, true);
+
+  downloaded = false;
+  nextPerm = 'throw';
+  const savedThrow = await lib.writeStateB64File('ghi789');
+  assert.equal(savedThrow, false);
+  assert.equal(written, null);
+  assert.equal(downloaded, true);
+
+  // 4. AbortError on readwrite stops immediately, shows hint, and arms a 10s read-only retry
+  pickerCalls.length = 0;
+  let folderInputClicked = false;
+  api.el.folderIn.click = () => { folderInputClicked = true; };
+  api.el.launcher.classList.remove('hidden');
+  api.el.sub.textContent = '';
+  const abortErr = new Error('aborted');
+  abortErr.name = 'AbortError';
+  rwReject = abortErr;
+  await lib.openFolder();
+  assert.deepEqual(pickerCalls, [{ mode: 'readwrite' }]);
+  assert.equal(folderInputClicked, false);
+  assert.equal(api.el.sub.textContent, 'Tap again for read-only');
+
+  // Retrying within 10s opens in read-only mode directly and clears the hint
+  pickerCalls.length = 0;
+  await lib.openFolder();
+  assert.deepEqual(pickerCalls, [{ mode: 'read' }]);
+  assert.equal(api.el.sub.textContent, '');
+
+  // 5. Aborting the read-only retry resets back to readwrite on the next tap
+  pickerCalls.length = 0;
+  api.el.launcher.classList.remove('hidden');
+  await lib.openFolder();
+  assert.deepEqual(pickerCalls, [{ mode: 'readwrite' }]);
+  assert.equal(api.el.sub.textContent, 'Tap again for read-only');
+
+  pickerCalls.length = 0;
+  readReject = abortErr;
+  await lib.openFolder();
+  assert.deepEqual(pickerCalls, [{ mode: 'read' }]);
+  assert.equal(api.el.sub.textContent, '');
+
+  pickerCalls.length = 0;
+  rwReject = null;
+  readReject = null;
+  await lib.openFolder();
+  assert.deepEqual(pickerCalls, [{ mode: 'readwrite' }]);
+});

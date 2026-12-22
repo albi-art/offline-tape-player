@@ -27,6 +27,9 @@
     let probeRunId = 0;
     /** @type {any} */
     let activeDirHandle = null;
+    let readOnlyRetryUntil = 0;
+    /** @type {number | undefined} */
+    let readOnlyHintTimer;
     /** @type {any} */
     let pendingPasteSnap = null;
     let resetArmed = false;
@@ -205,11 +208,19 @@
       const payload = rawB64 || buildRawStateBase64(getSyncedNowMs());
       if (activeDirHandle?.getFileHandle) {
         try {
-          const fh = await activeDirHandle.getFileHandle('_state.b64', { create: true });
-          const w = await fh.createWritable();
-          await w.write(payload);
-          await w.close();
-          return true;
+          let perm = typeof activeDirHandle.queryPermission === 'function'
+            ? await activeDirHandle.queryPermission({ mode: 'readwrite' })
+            : 'granted';
+          if (perm !== 'granted' && typeof activeDirHandle.requestPermission === 'function') {
+            perm = await activeDirHandle.requestPermission({ mode: 'readwrite' });
+          }
+          if (perm === 'granted') {
+            const fh = await activeDirHandle.getFileHandle('_state.b64', { create: true });
+            const w = await fh.createWritable();
+            await w.write(payload);
+            await w.close();
+            return true;
+          }
         } catch {}
       }
       const a = document.createElement('a');
@@ -388,13 +399,55 @@
       }
     }
 
+    function clearReadOnlyRetry() {
+      readOnlyRetryUntil = 0;
+      if (readOnlyHintTimer !== undefined) {
+        clearTimeout(readOnlyHintTimer);
+        readOnlyHintTimer = undefined;
+      }
+      if (el.sub && el.sub.textContent === 'Tap again for read-only') {
+        el.sub.textContent = '';
+      }
+    }
+
+    function armReadOnlyRetry() {
+      clearReadOnlyRetry();
+      readOnlyRetryUntil = Date.now() + 10000;
+      if (el.launcher && !el.launcher.classList.contains('hidden') && el.sub) {
+        el.sub.textContent = 'Tap again for read-only';
+      } else {
+        showToast('Tap again for read-only', 3200);
+      }
+      readOnlyHintTimer = window.setTimeout(clearReadOnlyRetry, 10000);
+    }
+
     async function openFolder() {
       if (folderLoading) return;
       const picker = /** @type {any} */ (window).showDirectoryPicker;
       if (typeof picker === 'function') {
+        const useReadOnly = Date.now() < readOnlyRetryUntil;
+        clearReadOnlyRetry();
         s.pickingFolder = true;
         try {
-          const handle = await picker({ mode: 'readwrite' });
+          let handle;
+          if (useReadOnly) {
+            handle = await picker({ mode: 'read' });
+          } else {
+            try {
+              handle = await picker({ mode: 'readwrite' });
+            } catch (err) {
+              if (/** @type {any} */ (err)?.name === 'AbortError') {
+                armReadOnlyRetry();
+                throw err;
+              }
+              try {
+                handle = await picker({ mode: 'read' });
+              } catch (readErr) {
+                if (/** @type {any} */ (readErr)?.name !== 'AbortError') armReadOnlyRetry();
+                throw readErr;
+              }
+            }
+          }
           s.pickingFolder = false;
           setFolderLoading(true);
           /** @type {any[]} */
@@ -405,7 +458,7 @@
         } catch (err) {
           s.pickingFolder = false;
           setFolderLoading(false);
-          if (err instanceof Error && err.name === 'AbortError') return;
+          if (/** @type {any} */ (err)?.name === 'AbortError' || readOnlyRetryUntil > Date.now()) return;
         }
       }
       s.pickingFolder = true;
