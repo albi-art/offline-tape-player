@@ -403,7 +403,7 @@ test('[beta/index.html] Radio base offset always uses tape_init (0 if missing) a
 });
 
 test('[beta/index.html] left reel analog clock and calendar arc toggle independently, render, and persist in tape_prefs', () => {
-  const { api, window } = loadPlayerModule('beta/index.html');
+  const { api, window, advanceTime } = loadPlayerModule('beta/index.html');
 
   api.setAnalogClock(true, true);
   assert.equal(api.el.clockFace.classList.contains('visible'), true);
@@ -420,6 +420,12 @@ test('[beta/index.html] left reel analog clock and calendar arc toggle independe
   assert.equal(api.el.clockCalArc.classList.contains('visible'), true);
   assert.equal(JSON.parse(window.localStorage.getItem('tape_prefs')).cal, true);
   assert.ok(api.el.clockCalArc.innerHTML.includes('clock-cal-seg today'));
+  assert.equal(api.el.clockCalDay.classList.contains('show'), true);
+  assert.equal(api.el.analogClock.classList.contains('cal-day-visible'), true);
+  assert.equal(api.el.clockCalDay.textContent, String(new window.Date().getDate()));
+  advanceTime(2600);
+  assert.equal(api.el.clockCalDay.classList.contains('show'), false);
+  assert.equal(api.el.analogClock.classList.contains('cal-day-visible'), false);
 
   api.setAnalogClock(false, true);
   assert.equal(api.el.clockFace.classList.contains('visible'), false);

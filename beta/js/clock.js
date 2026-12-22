@@ -632,11 +632,19 @@
      * @param {boolean} [persist]
      */
     function setCalendarScale(next, persist = true) {
+      const wasOn = calendarOn;
       calendarOn = Boolean(next);
       el.clockCalArc?.classList.toggle('visible', analogClockOn && calendarOn);
       syncAmbientClockShell();
-      if (analogClockOn && calendarOn) renderCalendarScale();
-      else hideCalDay();
+      if (analogClockOn && calendarOn) {
+        renderCalendarScale();
+        if (persist && !wasOn && !breathOn && !clockTimerRinging && !isPurrCatVisible()) {
+          const now = new Date();
+          showCalDay(now.getDate(), 2500, WEEKDAYS[now.getDay()]);
+        }
+      } else {
+        hideCalDay();
+      }
       if (persist) savePrefs();
     }
 
