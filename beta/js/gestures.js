@@ -202,6 +202,7 @@
     function bindSheetSleepBar() {
       if (!el.sheetBtn || !el.sheetSleepFill) return;
       const DBL_TAP_MS = 280;
+      const CLOCK_SWIPE_PX = 24;
       let dragId = -1;
       /** @type {number | undefined} */
       let holdTimer;
@@ -209,6 +210,10 @@
       let singleTapTimer;
       let lastTapMs = 0;
       let startX = 0;
+      let startY = 0;
+      /** @type {'' | 'x' | 'y'} */
+      let dragAxis = '';
+      let clockSwiped = false;
       let startEdge = false;
       let held = false;
       let dragged = false;
@@ -243,15 +248,18 @@
         const wasHeld = held;
         const wasEdge = startEdge;
         const wasDragged = dragged;
+        const wasVertical = dragAxis === 'y';
         const chosen = previewPreset;
         dragId = -1;
         held = false;
         startEdge = false;
         dragged = false;
+        dragAxis = '';
+        clockSwiped = false;
         el.sheetBtn.classList.remove('holding', 'sleep-dragging');
         try { if (el.sheetBtn.hasPointerCapture(pid)) el.sheetBtn.releasePointerCapture(pid); } catch {}
         restoreChevron();
-        if (cancelled) { lastTapMs = 0; ctx.timers.updateSleepBarUI(); return; }
+        if (cancelled || wasVertical) { lastTapMs = 0; ctx.timers.updateSleepBarUI(); return; }
         if (wasDragged) {
           lastTapMs = 0;
           ctx.timers.setSleepTimer(chosen);
@@ -297,6 +305,9 @@
         clearSingleTap();
         dragId = e.pointerId;
         startX = e.clientX;
+        startY = e.clientY;
+        dragAxis = '';
+        clockSwiped = false;
         const r = el.sheetBtn.getBoundingClientRect();
         const startRatio = r.width > 0 ? (e.clientX - r.left) / r.width : 0.5;
         startEdge = startRatio < 0.25 || startRatio > 0.75;
@@ -307,7 +318,7 @@
         try { el.sheetBtn.setPointerCapture(e.pointerId); } catch {}
         clearTimeout(holdTimer);
         holdTimer = window.setTimeout(() => {
-          if (dragId !== e.pointerId || dragged) return;
+          if (dragId !== e.pointerId || dragAxis) return;
           held = true;
           el.sheetBtn.classList.remove('holding');
         }, 280);
@@ -339,14 +350,40 @@
       el.sheetBtn.addEventListener('pointermove', (/** @type {PointerEvent} */ e) => {
         if (dragId === -1) { updateEdgeHover(e); return; }
         if (e.pointerId !== dragId) return;
-        if (!dragged) {
-          if (Math.abs(e.clientX - startX) < 10) return;
-          dragged = true;
+        const dx = e.clientX - startX;
+        const dy = e.clientY - startY;
+        if (!dragAxis) {
+          if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
           held = false;
           clearTimeout(holdTimer);
           holdTimer = undefined;
           el.sheetBtn.classList.remove('holding');
-          el.sheetBtn.classList.add('sleep-dragging');
+          dragAxis = Math.abs(dy) > Math.abs(dx) ? 'y' : 'x';
+          if (dragAxis === 'x') {
+            dragged = true;
+            el.sheetBtn.classList.add('sleep-dragging');
+          }
+        }
+        if (dragAxis === 'y') {
+          if (!clockSwiped && dy <= -CLOCK_SWIPE_PX) {
+            clockSwiped = true;
+            const cs = ctx.clock?.getState?.();
+            if (cs && !cs.analogClockOn && !cs.purrCatVisible && cs.purrCatResume) {
+              ctx.clock?.showPurrCat?.();
+            } else if (!cs || !cs.analogClockOn || cs.purrCatVisible) {
+              ctx.clock?.setAnalogClock?.(true, true);
+            } else {
+              ctx.clock?.setCalendarScale?.(!cs.calendarOn, true);
+            }
+          } else if (!clockSwiped && dy >= CLOCK_SWIPE_PX) {
+            clockSwiped = true;
+            const cs = ctx.clock?.getState?.();
+            if (!cs || cs.analogClockOn || cs.purrCatVisible) {
+              if (ctx.clock?.hideClockSlot) ctx.clock.hideClockSlot(true);
+              else ctx.clock?.setAnalogClock?.(false, true);
+            }
+          }
+          return;
         }
         const r = el.sheetBtn.getBoundingClientRect();
         const ratio = r.width > 0 ? clamp((e.clientX - r.left) / r.width, 0, 1) : 0;

@@ -51,6 +51,7 @@
 
     let analogClockOn = false;
     let purrCatPreferred = false;
+    let purrCatResume = false;
     let calendarOn = false;
     let breathOn = false;
     let breathDucking = false;
@@ -503,6 +504,7 @@
 
     /** @param {boolean} isOn */
     function onPurrChange(isOn) {
+      purrCatResume = false;
       if (isOn) {
         const clockBusy = breathOn || clockTimerRinging || clockTimerEndMs > 0;
         if (!clockBusy) purrCatPreferred = true;
@@ -518,13 +520,29 @@
      */
     function setAnalogClock(next, persist = true) {
       analogClockOn = Boolean(next);
-      if (analogClockOn) purrCatPreferred = false;
+      purrCatPreferred = false;
+      purrCatResume = false;
       el.clockFace?.classList.toggle('visible', analogClockOn);
       el.clockCalArc?.classList.toggle('visible', analogClockOn && calendarOn);
       if (analogClockOn && calendarOn) renderCalendarScale();
       else if (!analogClockOn) hideCalDay();
       syncAmbientClockShell();
       if (persist) savePrefs();
+    }
+
+    /** @param {boolean} [persist] */
+    function hideClockSlot(persist = true) {
+      const wasCat = isPurrCatVisible();
+      setAnalogClock(false, persist);
+      if (wasCat) purrCatResume = true;
+    }
+
+    function showPurrCat() {
+      const clockBusy = breathOn || clockTimerRinging || clockTimerEndMs > 0;
+      if (!Boolean(s?.ambient?.purr?.on) || clockBusy) return;
+      purrCatResume = false;
+      purrCatPreferred = true;
+      syncAmbientClockShell();
     }
 
     const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -1028,6 +1046,8 @@
     return {
       updateAnalogClock,
       setAnalogClock,
+      hideClockSlot,
+      showPurrCat,
       startAnalogClockLoop,
       stopAnalogClockLoop,
       renderCalendarScale,
@@ -1049,7 +1069,8 @@
       clearAudioDuckFlags: () => { breathDucking = false; clockTimerDucking = false; },
       clearNoiseDuckFlags: () => { breathNoiseDucking = false; clockTimerNoiseDucking = false; },
       getState: () => ({
-        analogClockOn, purrCatVisible: isPurrCatVisible(), calendarOn, breathOn,
+        analogClockOn, purrCatVisible: isPurrCatVisible(), purrCatResume: purrCatResume && Boolean(s?.ambient?.purr?.on),
+        calendarOn, breathOn,
         breathDucking, breathNoiseDucking,
         clockTimerDucking, clockTimerNoiseDucking,
         clockTimerRinging, clockTimerEndMs, clockTimerMins

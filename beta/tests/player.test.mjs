@@ -1038,6 +1038,32 @@ test('[beta/index.html] purr cat replaces clock slot, clicks to clock, double-cl
   assert.equal(ctx.clock.getState().analogClockOn, true);
   assert.equal(api.el.purrCat.classList.contains('visible'), false);
   assert.equal(api.el.analogClock.classList.contains('visible'), true);
+
+  // Case 3: Hiding clock explicitly also hides the purr cat while purr stays on
+  ctx.clock.onPurrChange(true);
+  assert.equal(ctx.clock.getState().purrCatVisible, true);
+  assert.equal(api.el.purrCat.classList.contains('visible'), true);
+  ctx.clock.setAnalogClock(false, false);
+  assert.equal(ctx.clock.getState().purrCatVisible, false);
+  assert.equal(ctx.clock.getState().purrCatResume, false);
+  assert.equal(api.el.purrCat.classList.contains('visible'), false);
+  assert.equal(api.el.analogClock.classList.contains('visible'), false);
+  assert.equal(ctx.state.ambient.purr.on, true);
+
+  // Case 4: hideClockSlot from cat sets purrCatResume; showPurrCat restores cat and clears flag
+  ctx.clock.onPurrChange(true);
+  assert.equal(ctx.clock.getState().purrCatVisible, true);
+  ctx.clock.hideClockSlot(false);
+  assert.equal(ctx.clock.getState().purrCatVisible, false);
+  assert.equal(ctx.clock.getState().purrCatResume, true);
+  ctx.clock.showPurrCat();
+  assert.equal(ctx.clock.getState().purrCatVisible, true);
+  assert.equal(ctx.clock.getState().purrCatResume, false);
+
+  // hideClockSlot from clock leaves purrCatResume false
+  ctx.clock.setAnalogClock(true, false);
+  ctx.clock.hideClockSlot(false);
+  assert.equal(ctx.clock.getState().purrCatResume, false);
 });
 
 test('[beta/index.html] background horizontal swipe changes session color, left edge resets, and meditation reverts to black', () => {
@@ -2844,7 +2870,7 @@ test('[beta/index.html] right-click, 2-finger tap, and Shift+N toggle all ambien
   assert.equal(allAmbientCalls, 1);
 });
 
-test('[beta/index.html] minimal view swipe up on left half toggles clock and right half opens playlist', () => {
+test('[beta/index.html] swipe up anywhere on player card opens playlist including minimal view', () => {
   const { api, window } = loadPlayerModule('beta/index.html');
   window.Element = class Element {};
   const listeners = new Map();
@@ -2910,36 +2936,20 @@ test('[beta/index.html] minimal view swipe up on left half toggles clock and rig
     dispatchCard('pointerup', { pointerId, pointerType: 'touch', button: 0, clientX, clientY: 410 });
   };
 
-  // 1. Non-minimal view: swipe up on left half still opens playlist
+  // 1. Non-minimal view: swipe up on left half opens playlist
   swipeUp(1, 200);
   assert.equal(playlistOpens, 1);
   assert.equal(clockCalls.length, 0);
 
-  // 2. Minimal view: swipe up on left half toggles clock ON then OFF
+  // 2. Minimal view: swipe up on left and right halves both open playlist without toggling clock
   state.minimalView = true;
   swipeUp(2, 200);
-  assert.equal(playlistOpens, 1);
-  assert.deepEqual(clockCalls, [{ next: true, persist: true }]);
-
-  swipeUp(3, 200);
-  assert.equal(playlistOpens, 1);
-  assert.deepEqual(clockCalls, [
-    { next: true, persist: true },
-    { next: false, persist: true }
-  ]);
-
-  // 3. Minimal view with purr cat visible: swipe up on left half switches back to clock
-  clockState.analogClockOn = true;
-  clockState.purrCatVisible = true;
-  swipeUp(4, 200);
-  assert.equal(playlistOpens, 1);
-  assert.deepEqual(clockCalls[2], { next: true, persist: true });
-  assert.equal(clockState.purrCatVisible, false);
-
-  // 4. Minimal view: swipe up on right half opens playlist without toggling clock
-  swipeUp(5, 350);
   assert.equal(playlistOpens, 2);
-  assert.equal(clockCalls.length, 3);
+  assert.equal(clockCalls.length, 0);
+
+  swipeUp(3, 350);
+  assert.equal(playlistOpens, 3);
+  assert.equal(clockCalls.length, 0);
 });
 
 test('[beta/index.html] crown timer steps presets by default and enters 1m fine mode on hold', () => {
@@ -3167,7 +3177,7 @@ test('[beta/index.html] tape arc shows track title tooltip in Clean Mode while o
   assert.match(svg.innerHTML, /class="tape-arc-hit"[^>]*data-clean-tip="Night Loop"/);
 });
 
-test('[beta/index.html] double-clicking bottom bar hides and shows player UI without toggling minimal view', () => {
+test('[beta/index.html] double-clicking bottom bar hides and shows player UI and vertical swipes control clock', () => {
   const { window, advanceTime } = loadPlayerModule('beta/index.html');
   const makeNode = () => {
     const listeners = new Map();
@@ -3210,6 +3220,11 @@ test('[beta/index.html] double-clicking bottom bar hides and shows player UI wit
   const state = { minimalView: false, uiHidden: false, chimeOn: false, sleepEndOfTrack: false, sleepEndMs: 0, sleepPreset: '0' };
   const minimalCalls = [];
   const hiddenCalls = [];
+  const clockCalls = [];
+  const calCalls = [];
+  const catShowCalls = [];
+  const sleepCalls = [];
+  const clockState = { analogClockOn: false, purrCatVisible: false, purrCatResume: false, calendarOn: false };
   let chimeTriggered = 0;
   let tipsUpdated = 0;
   const noop = () => {};
@@ -3223,8 +3238,33 @@ test('[beta/index.html] double-clicking bottom bar hides and shows player UI wit
       isStopwatchRunning: () => false,
       renderStopwatchRunning: noop,
       updateSleepBarUI: () => { tipsUpdated++; },
-      setSleepTimer: noop,
+      setSleepTimer: (k) => { sleepCalls.push(k); },
       toggleStopwatch: noop
+    },
+    clock: {
+      getState: () => clockState,
+      setAnalogClock: (next, persist) => {
+        clockCalls.push({ next, persist });
+        clockState.analogClockOn = Boolean(next);
+        clockState.purrCatVisible = false;
+        clockState.purrCatResume = false;
+      },
+      hideClockSlot: (persist) => {
+        const wasCat = clockState.purrCatVisible;
+        clockCalls.push({ next: false, persist });
+        clockState.analogClockOn = false;
+        clockState.purrCatVisible = false;
+        clockState.purrCatResume = wasCat;
+      },
+      showPurrCat: () => {
+        catShowCalls.push(true);
+        clockState.purrCatVisible = true;
+        clockState.purrCatResume = false;
+      },
+      setCalendarScale: (next, persist) => {
+        calCalls.push({ next, persist });
+        clockState.calendarOn = Boolean(next);
+      }
     },
     sound: {
       onChimeChange: noop,
@@ -3294,4 +3334,75 @@ test('[beta/index.html] double-clicking bottom bar hides and shows player UI wit
   assert.equal(app.classList.contains('ui-hidden'), false);
   assert.equal(sheetBtn.getAttribute('aria-label'), 'Toggle Minimal View');
   assert.ok(tipsUpdated >= 2);
+
+  // 6. Vertical swipe on bottom bar shows clock (up) and hides clock (down) in any mode
+  const swipeY = (pid, dy) => {
+    sheetBtn.dispatch('pointerdown', { pointerId: pid, pointerType: 'touch', button: 0, clientX: 100, clientY: 500 });
+    sheetBtn.dispatch('pointermove', { pointerId: pid, pointerType: 'touch', button: 0, clientX: 100, clientY: 500 + dy });
+    sheetBtn.dispatch('pointerup', { pointerId: pid, pointerType: 'touch', button: 0, clientX: 100, clientY: 500 + dy });
+  };
+  // Normal mode (minimalView = true here): swipe up shows clock
+  swipeY(8, -32);
+  assert.deepEqual(clockCalls, [{ next: true, persist: true }]);
+  assert.equal(sleepCalls.length, 0);
+  assert.deepEqual(minimalCalls, [true]);
+
+  // Swipe up while clock is already visible toggles calendar ON then OFF
+  swipeY(14, -32);
+  assert.deepEqual(calCalls, [{ next: true, persist: true }]);
+  swipeY(15, -32);
+  assert.deepEqual(calCalls, [
+    { next: true, persist: true },
+    { next: false, persist: true }
+  ]);
+  assert.equal(clockCalls.length, 1);
+
+  // Swipe up while purr cat is visible switches back to clock without toggling calendar
+  clockState.purrCatVisible = true;
+  swipeY(9, -32);
+  assert.deepEqual(clockCalls[1], { next: true, persist: true });
+  assert.equal(clockState.purrCatVisible, false);
+  assert.equal(calCalls.length, 2);
+
+  // Cassette mode: swipe down hides clock
+  state.minimalView = false;
+  swipeY(10, 32);
+  assert.deepEqual(clockCalls[2], { next: false, persist: true });
+
+  // Hidden UI mode: swipe up shows clock, swipe down hides clock
+  state.uiHidden = true;
+  swipeY(11, -32);
+  assert.deepEqual(clockCalls[3], { next: true, persist: true });
+  swipeY(12, 32);
+  assert.deepEqual(clockCalls[4], { next: false, persist: true });
+
+  // Swipe down while only purr cat is visible hides it and remembers to resume cat
+  clockState.analogClockOn = false;
+  clockState.purrCatVisible = true;
+  clockState.calendarOn = false;
+  calCalls.length = 0;
+  swipeY(16, 32);
+  assert.deepEqual(clockCalls[5], { next: false, persist: true });
+  assert.equal(clockState.purrCatVisible, false);
+  assert.equal(clockState.purrCatResume, true);
+  // Swipe up #1 restores cat, #2 shows clock, #3 toggles calendar
+  swipeY(17, -32);
+  assert.equal(catShowCalls.length, 1);
+  assert.equal(clockState.purrCatVisible, true);
+  assert.equal(clockState.analogClockOn, false);
+  swipeY(18, -32);
+  assert.deepEqual(clockCalls[6], { next: true, persist: true });
+  assert.equal(clockState.analogClockOn, true);
+  assert.equal(clockState.purrCatVisible, false);
+  assert.equal(calCalls.length, 0);
+  swipeY(19, -32);
+  assert.deepEqual(calCalls, [{ next: true, persist: true }]);
+  assert.equal(sleepCalls.length, 0);
+
+  // 7. Horizontal drag still sets sleep timer without toggling clock
+  sheetBtn.dispatch('pointerdown', { pointerId: 13, pointerType: 'touch', button: 0, clientX: 20, clientY: 500 });
+  sheetBtn.dispatch('pointermove', { pointerId: 13, pointerType: 'touch', button: 0, clientX: 100, clientY: 500 });
+  sheetBtn.dispatch('pointerup', { pointerId: 13, pointerType: 'touch', button: 0, clientX: 100, clientY: 500 });
+  assert.equal(sleepCalls.length, 1);
+  assert.equal(clockCalls.length, 7);
 });
