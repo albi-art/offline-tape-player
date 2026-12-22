@@ -173,9 +173,16 @@
     }
 
     /** @param {HTMLElement | null} target */
+    function resolveTipText(target) {
+      if (!target) return '';
+      if (isSuppressed?.()) return target.getAttribute('data-clean-tip') || '';
+      return target.getAttribute('data-tip') || '';
+    }
+
+    /** @param {HTMLElement | null} target */
     function positionTooltip(target) {
-      if (!tooltipEl || !target || isSuppressed?.()) { hideTooltip(); return; }
-      const text = target.getAttribute('data-tip');
+      if (!tooltipEl || !target) { hideTooltip(); return; }
+      const text = resolveTipText(target);
       if (!text) { hideTooltip(); return; }
       tooltipEl.textContent = text;
       const r = target.getBoundingClientRect();
@@ -195,9 +202,8 @@
       clearTimeout(tipShowTimer);
       tipShowTimer = undefined;
       tooltipEl?.classList.remove('show');
-      if (isSuppressed?.()) { activeTipTarget = null; return; }
       activeTipTarget = target;
-      if (!target || !target.getAttribute('data-tip')) return;
+      if (!resolveTipText(target)) return;
       tipShowTimer = window.setTimeout(() => {
         tipShowTimer = undefined;
         if (activeTipTarget === target && target.isConnected) positionTooltip(target);
@@ -214,7 +220,7 @@
       if (val) node.setAttribute('data-tip', val);
       else node.removeAttribute('data-tip');
       if (activeTipTarget === node && tooltipEl?.classList.contains('show')) {
-        if (val) positionTooltip(node);
+        if (resolveTipText(node)) positionTooltip(node);
         else hideTooltip();
       }
     }

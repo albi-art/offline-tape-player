@@ -3082,3 +3082,87 @@ test('[beta/index.html] crown timer steps presets by default and enters 1m fine 
   clockCrown.dispatch('wheel', { deltaY: -100, shiftKey: true });
   assert.equal(clock.getState().clockTimerMins, 19);
 });
+
+test('[beta/index.html] tape arc shows track title tooltip in Clean Mode while other tooltips stay hidden', () => {
+  const { window, advanceTime } = loadPlayerModule('beta/index.html');
+  window.Element = class Element {};
+  const makeTarget = (attrs) => {
+    const map = new Map(Object.entries(attrs));
+    const el = Object.assign(new window.Element(), {
+      isConnected: true,
+      getAttribute: (k) => (map.has(k) ? map.get(k) : null),
+      setAttribute: (k, v) => map.set(k, String(v)),
+      removeAttribute: (k) => map.delete(k),
+      closest: (sel) => (sel === '[data-tip]' && map.has('data-tip') ? el : null),
+      getBoundingClientRect: () => ({ left: 100, top: 200, width: 80, height: 10, right: 180, bottom: 210 })
+    });
+    return el;
+  };
+  const normalBtn = makeTarget({ 'data-tip': 'Play / Pause' });
+  const arcSeg = makeTarget({ 'data-tip': 'Ambient Mix (1h) · 2 tr · 2:00:00 · Hold: Compact Playlist', 'data-clean-tip': 'Ambient Mix' });
+
+  const classes = new Set();
+  const tooltipEl = {
+    textContent: '',
+    offsetWidth: 100,
+    offsetHeight: 24,
+    style: {},
+    classList: {
+      add: (c) => classes.add(c),
+      remove: (c) => classes.delete(c),
+      contains: (c) => classes.has(c)
+    }
+  };
+  const docListeners = new Map();
+  const doc = window.document;
+  doc.addEventListener = (type, fn) => {
+    if (!docListeners.has(type)) docListeners.set(type, []);
+    docListeners.get(type).push(fn);
+  };
+  const dispatchDoc = (type, evt) => {
+    for (const fn of docListeners.get(type) || []) fn(evt);
+  };
+
+  let suppressed = true;
+  const tooltips = window.TapeBeta.ui.createTooltips(tooltipEl, () => suppressed);
+  tooltips.bindTooltips();
+
+  // 1. In Clean Mode, normal tooltip stays hidden
+  dispatchDoc('pointerover', { pointerType: 'mouse', target: normalBtn });
+  advanceTime(800);
+  assert.equal(tooltipEl.classList.contains('show'), false);
+
+  // 2. In Clean Mode, tape arc shows only data-clean-tip (track title)
+  dispatchDoc('pointerover', { pointerType: 'mouse', target: arcSeg });
+  advanceTime(800);
+  assert.equal(tooltipEl.classList.contains('show'), true);
+  assert.equal(tooltipEl.textContent, 'Ambient Mix');
+
+  // 3. Outside Clean Mode, tape arc shows full data-tip
+  suppressed = false;
+  dispatchDoc('pointerout', { relatedTarget: null });
+  dispatchDoc('pointerover', { pointerType: 'mouse', target: arcSeg });
+  advanceTime(800);
+  assert.equal(tooltipEl.classList.contains('show'), true);
+  assert.equal(tooltipEl.textContent, 'Ambient Mix (1h) · 2 tr · 2:00:00 · Hold: Compact Playlist');
+
+  // 4. renderTapeArc emits data-clean-tip with stripped extension on .tape-arc-hit
+  const svg = { innerHTML: '', setAttribute: () => {} };
+  const playerCard = { getBoundingClientRect: () => ({ width: 360, height: 140 }) };
+  const playlist = window.TapeBeta.playlist.createPlaylistController({
+    el: { tapeArcSvg: svg, playerCard, plSheet: {}, plEl: {}, plExpandBtn: {}, countBtn: {}, hideInactiveBtn: {} },
+    state: {
+      tracks: [{ id: 't1', name: 'Evening Tape.opus', active: true }, { id: 't2', name: 'Night Loop.mp3', active: true }],
+      progressCache: {},
+      curIdx: 0,
+      plExpanded: false,
+      hideInactive: false
+    },
+    ICONS: { eye: '', eyeOff: '' },
+    ui: { setTip: () => {} },
+    player: { getTrackDuration: () => 180 }
+  });
+  playlist.renderTapeArc();
+  assert.match(svg.innerHTML, /class="tape-arc-hit"[^>]*data-clean-tip="Evening Tape"/);
+  assert.match(svg.innerHTML, /class="tape-arc-hit"[^>]*data-clean-tip="Night Loop"/);
+});
