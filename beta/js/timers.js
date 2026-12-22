@@ -77,7 +77,10 @@
       el.sheetBtn.classList.toggle('sleep-active', active);
       if (!active) {
         el.sheetSleepFill.style.width = '0%';
-        setTip(el.sheetBtn, `Click: Cassette / Minimal · Hold: Chime ${s.chimeOn ? 'OFF' : 'ON'} · Drag: Sleep Timer`);
+        const chimeTxt = `Hold: Chime ${s.chimeOn ? 'OFF' : 'ON'} · Drag: Sleep Timer`;
+        setTip(el.sheetBtn, s.uiHidden
+          ? `Double-Click: Show Player · ${chimeTxt}`
+          : `Click: Cassette / Minimal · Double-Click: Hide Player · ${chimeTxt}`);
         return;
       }
       if (s.sleepEndOfTrack) {

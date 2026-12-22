@@ -201,14 +201,22 @@
 
     function bindSheetSleepBar() {
       if (!el.sheetBtn || !el.sheetSleepFill) return;
+      const DBL_TAP_MS = 280;
       let dragId = -1;
       /** @type {number | undefined} */
       let holdTimer;
+      /** @type {number | undefined} */
+      let singleTapTimer;
+      let lastTapMs = 0;
       let startX = 0;
       let startEdge = false;
       let held = false;
       let dragged = false;
       let previewPreset = '0';
+      const clearSingleTap = () => {
+        clearTimeout(singleTapTimer);
+        singleTapTimer = undefined;
+      };
 
       const presetMeta = (/** @type {number} */ ratio) => {
         if (ratio < 0.1) return { key: '0', pct: 0, label: 'Off' };
@@ -243,10 +251,12 @@
         el.sheetBtn.classList.remove('holding', 'sleep-dragging');
         try { if (el.sheetBtn.hasPointerCapture(pid)) el.sheetBtn.releasePointerCapture(pid); } catch {}
         restoreChevron();
-        if (cancelled) { ctx.timers.updateSleepBarUI(); return; }
+        if (cancelled) { lastTapMs = 0; ctx.timers.updateSleepBarUI(); return; }
         if (wasDragged) {
+          lastTapMs = 0;
           ctx.timers.setSleepTimer(chosen);
         } else if (wasHeld) {
+          lastTapMs = 0;
           if (wasEdge) {
             ctx.timers.toggleStopwatch();
           } else {
@@ -258,16 +268,33 @@
             else { ctx.sound.clearSheetChime(); ctx.sound.cancelAudioDuck(); showToast('Chime: OFF'); }
           }
         } else {
-          if (el.plSheet.classList.contains('open') || el.aboutSheet.classList.contains('open')) {
-            ctx.setSheets(false, false);
+          if (el.plSheet.classList.contains('open') || el.aboutSheet.classList.contains('open') || el.hotkeysSheet?.classList.contains('open')) {
+            lastTapMs = 0;
+            ctx.setSheets(false, false, false);
           } else {
-            ctx.player.setMinimalView(!s.minimalView, true);
+            const now = performance.now();
+            if (lastTapMs > 0 && (now - lastTapMs) <= DBL_TAP_MS) {
+              lastTapMs = 0;
+              clearSingleTap();
+              ctx.player.setUiHidden?.(!s.uiHidden);
+            } else {
+              lastTapMs = now;
+              clearSingleTap();
+              if (!s.uiHidden) {
+                singleTapTimer = window.setTimeout(() => {
+                  singleTapTimer = undefined;
+                  lastTapMs = 0;
+                  ctx.player.setMinimalView(!s.minimalView, true);
+                }, DBL_TAP_MS);
+              }
+            }
           }
         }
       };
 
       el.sheetBtn.addEventListener('pointerdown', (/** @type {PointerEvent} */ e) => {
         if (e.pointerType === 'mouse' && e.button !== 0) return;
+        clearSingleTap();
         dragId = e.pointerId;
         startX = e.clientX;
         const r = el.sheetBtn.getBoundingClientRect();
@@ -335,8 +362,10 @@
       el.sheetBtn.addEventListener('keydown', (/** @type {KeyboardEvent} */ e) => {
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
-          if (el.plSheet.classList.contains('open') || el.aboutSheet.classList.contains('open')) {
-            ctx.setSheets(false, false);
+          if (el.plSheet.classList.contains('open') || el.aboutSheet.classList.contains('open') || el.hotkeysSheet?.classList.contains('open')) {
+            ctx.setSheets(false, false, false);
+          } else if (s.uiHidden) {
+            ctx.player.setUiHidden?.(false);
           } else {
             ctx.player.setMinimalView(!s.minimalView, true);
           }

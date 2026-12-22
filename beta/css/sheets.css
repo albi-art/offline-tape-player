@@ -26,7 +26,8 @@
 .sheet-toggle-bar.sleep-dragging.edge-left,
 .sheet-toggle-bar.sleep-dragging.edge-right { background-image: none; }
 .sheet-toggle-bar svg { width: 14px; height: 14px; }
-.sheet-toggle-bar > #sheetToggleChevron { position: relative; z-index: 1; display: inline-flex; align-items: center; justify-content: center; }
+.sheet-toggle-bar > #sheetToggleChevron { position: relative; z-index: 1; display: inline-flex; align-items: center; justify-content: center; transition: opacity 0.2s ease; }
+.app.ui-hidden .sheet-toggle-bar:not(.chime):not(.sleep-dragging) > #sheetToggleChevron { opacity: 0; }
 .sheet-toggle-bar.sleep-active { opacity: 0.55; color: var(--accent-hi); }
 .sheet-toggle-bar.sleep-active:hover { opacity: 0.95; }
 .sheet-toggle-bar.sleep-dragging { opacity: 0.95; color: var(--text); cursor: ew-resize; }

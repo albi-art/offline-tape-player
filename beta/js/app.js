@@ -127,6 +127,7 @@
   let eqX = 0;
   let eqY = 0;
   let minimalView = false;
+  let uiHidden = false;
   let appClean = false;
   let minimalPinned = false;
   let initClockPref = false;
@@ -191,6 +192,7 @@
     get eqX() { return eqX; }, set eqX(v) { eqX = v; },
     get eqY() { return eqY; }, set eqY(v) { eqY = v; },
     get minimalView() { return minimalView; }, set minimalView(v) { minimalView = v; },
+    get uiHidden() { return uiHidden; }, set uiHidden(v) { uiHidden = v; },
     get appClean() { return appClean; }, set appClean(v) { appClean = v; },
     get minimalPinned() { return minimalPinned; }, set minimalPinned(v) { minimalPinned = v; },
     get initClockPref() { return initClockPref; }, set initClockPref(v) { initClockPref = v; },
@@ -556,6 +558,7 @@
    * @param {boolean} hkOpen
    */
   function setSheets(plOpen, abOpen, hkOpen = false) {
+    if ((plOpen || abOpen || hkOpen) && uiHidden) playerCtrl.setUiHidden(false);
     clearSheetChime();
     if (!plOpen) {
       plExpanded = false;

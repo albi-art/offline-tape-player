@@ -3166,3 +3166,132 @@ test('[beta/index.html] tape arc shows track title tooltip in Clean Mode while o
   assert.match(svg.innerHTML, /class="tape-arc-hit"[^>]*data-clean-tip="Evening Tape"/);
   assert.match(svg.innerHTML, /class="tape-arc-hit"[^>]*data-clean-tip="Night Loop"/);
 });
+
+test('[beta/index.html] double-clicking bottom bar hides and shows player UI without toggling minimal view', () => {
+  const { window, advanceTime } = loadPlayerModule('beta/index.html');
+  const makeNode = () => {
+    const listeners = new Map();
+    const classes = new Set();
+    const captured = new Set();
+    const attrs = new Map();
+    return {
+      innerHTML: '',
+      style: {},
+      classList: {
+        add: (...cs) => cs.forEach((c) => classes.add(c)),
+        remove: (...cs) => cs.forEach((c) => classes.delete(c)),
+        toggle: (c, f) => (f === undefined ? (classes.has(c) ? classes.delete(c) : classes.add(c)) : (f ? classes.add(c) : classes.delete(c))),
+        contains: (c) => classes.has(c)
+      },
+      setAttribute: (k, v) => attrs.set(k, String(v)),
+      getAttribute: (k) => (attrs.has(k) ? attrs.get(k) : null),
+      setPointerCapture: (pid) => captured.add(pid),
+      hasPointerCapture: (pid) => captured.has(pid),
+      releasePointerCapture: (pid) => captured.delete(pid),
+      getBoundingClientRect: () => ({ left: 0, width: 200 }),
+      addEventListener: (type, fn) => {
+        if (!listeners.has(type)) listeners.set(type, []);
+        listeners.get(type).push(fn);
+      },
+      dispatch(type, evt = {}) {
+        for (const fn of listeners.get(type) || []) fn({ type, preventDefault() {}, stopPropagation() {}, ...evt });
+      }
+    };
+  };
+
+  const sheetBtn = makeNode();
+  const sheetSleepFill = makeNode();
+  const chevron = makeNode();
+  const app = makeNode();
+  const plSheet = makeNode();
+  const aboutSheet = makeNode();
+  const hotkeysSheet = makeNode();
+  const obsPopup = makeNode();
+  const state = { minimalView: false, uiHidden: false, chimeOn: false, sleepEndOfTrack: false, sleepEndMs: 0, sleepPreset: '0' };
+  const minimalCalls = [];
+  const hiddenCalls = [];
+  let chimeTriggered = 0;
+  let tipsUpdated = 0;
+  const noop = () => {};
+
+  const ctx = {
+    el: { sheetBtn, sheetSleepFill, chevron, app, plSheet, aboutSheet, hotkeysSheet, obsPopup },
+    ICONS: { up: 'UP', down: 'DOWN' },
+    state,
+    ui: { showToast: noop, setTip: noop, hideTooltip: noop },
+    timers: {
+      isStopwatchRunning: () => false,
+      renderStopwatchRunning: noop,
+      updateSleepBarUI: () => { tipsUpdated++; },
+      setSleepTimer: noop,
+      toggleStopwatch: noop
+    },
+    sound: {
+      onChimeChange: noop,
+      triggerHalfHourChime: () => { chimeTriggered++; },
+      clearSheetChime: noop,
+      cancelAudioDuck: noop
+    },
+    library: { savePrefs: noop },
+    setSheets: noop,
+    player: {
+      setMinimalView: (next) => { minimalCalls.push(next); state.minimalView = next; },
+      setUiHidden: (next) => {
+        hiddenCalls.push(next);
+        state.uiHidden = Boolean(next);
+        app.classList.toggle('ui-hidden', state.uiHidden);
+        sheetBtn.setAttribute('aria-label', state.uiHidden ? 'Show Player (Double-Click)' : 'Toggle Minimal View');
+        ctx.timers.updateSleepBarUI();
+      }
+    }
+  };
+
+  const gestures = window.TapeBeta.gestures.createGesturesController(ctx);
+  gestures.bindSheetSleepBar();
+
+  const tap = (pid, x = 100) => {
+    sheetBtn.dispatch('pointerdown', { pointerId: pid, pointerType: 'touch', button: 0, clientX: x });
+    advanceTime(60);
+    sheetBtn.dispatch('pointerup', { pointerId: pid, pointerType: 'touch', button: 0, clientX: x });
+  };
+
+  // 1. Single tap waits 280ms then toggles minimalView
+  tap(1);
+  assert.equal(minimalCalls.length, 0);
+  advanceTime(280);
+  assert.deepEqual(minimalCalls, [true]);
+  assert.equal(state.uiHidden, false);
+
+  // 2. Double tap hides UI without toggling minimalView
+  tap(2);
+  advanceTime(120);
+  tap(3);
+  advanceTime(300);
+  assert.deepEqual(minimalCalls, [true], 'double tap must not toggle minimalView');
+  assert.deepEqual(hiddenCalls, [true]);
+  assert.equal(app.classList.contains('ui-hidden'), true);
+  assert.equal(sheetBtn.getAttribute('aria-label'), 'Show Player (Double-Click)');
+
+  // 3. Single tap while hidden does nothing (does not toggle minimalView blindly)
+  tap(4);
+  advanceTime(350);
+  assert.deepEqual(minimalCalls, [true]);
+  assert.equal(state.uiHidden, true);
+
+  // 4. Hold center while hidden still toggles Chime
+  sheetBtn.dispatch('pointerdown', { pointerId: 5, pointerType: 'touch', button: 0, clientX: 100 });
+  advanceTime(320);
+  sheetBtn.dispatch('pointerup', { pointerId: 5, pointerType: 'touch', button: 0, clientX: 100 });
+  assert.equal(state.chimeOn, true);
+  assert.equal(chimeTriggered, 1);
+  assert.equal(state.uiHidden, true);
+
+  // 5. Double tap while hidden restores UI
+  tap(6);
+  advanceTime(120);
+  tap(7);
+  assert.deepEqual(hiddenCalls, [true, false]);
+  assert.equal(app.classList.contains('ui-hidden'), false);
+  assert.equal(sheetBtn.getAttribute('aria-label'), 'Toggle Minimal View');
+  assert.ok(tipsUpdated >= 2);
+});

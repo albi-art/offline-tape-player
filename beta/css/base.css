@@ -163,8 +163,16 @@ button svg { flex-shrink: 0; stroke: currentColor; fill: none; stroke-width: 2; 
   display: flex; flex-direction: column; justify-content: flex-end;
 }
 .bottom-bar { position: absolute; inset: auto 0 0 0; z-index: 30; height: var(--toggle-h); display: flex; align-items: stretch; gap: 8px; }
-.player-sheet { display: flex; flex-direction: column; padding-bottom: calc(var(--toggle-h) + var(--gap)); transition: opacity 0.16s ease; }
+.bottom-bar > .bottom-actions { transition: opacity 0.24s ease, visibility 0s linear 0s; }
+.player-sheet { display: flex; flex-direction: column; padding-bottom: calc(var(--toggle-h) + var(--gap)); transition: opacity 0.24s ease, transform 0.26s cubic-bezier(0.22, 1, 0.36, 1); }
 .player-sheet.covered { opacity: 0; pointer-events: none; }
+.app.ui-hidden { pointer-events: none; }
+.app.ui-hidden .sheet-toggle-bar { pointer-events: auto; }
+.app.ui-hidden .player-sheet { opacity: 0; pointer-events: none; transform: translateY(10px); }
+.app.ui-hidden .bottom-bar > :not(.sheet-toggle-bar) {
+  opacity: 0; visibility: hidden; pointer-events: none;
+  transition: opacity 0.24s ease, visibility 0s linear 0.24s;
+}
 
 .fullscreen-launcher { position: fixed; inset: 0; z-index: 100; background-color: var(--bg); display: flex; padding: 20px; transition: background-color 0.45s ease; }
 .fullscreen-launcher.hidden { display: none; }

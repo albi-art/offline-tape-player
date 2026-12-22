@@ -442,7 +442,7 @@
 
     bindHotkeys({
       el,
-      getState: () => ({ curVolume: s.curVolume, shuffleOn: s.shuffleOn, loopOn: s.loopOn, bgNoiseOn: s.bgNoiseOn, clock: ctx.clock.getState() }),
+      getState: () => ({ curVolume: s.curVolume, shuffleOn: s.shuffleOn, loopOn: s.loopOn, bgNoiseOn: s.bgNoiseOn, uiHidden: s.uiHidden, clock: ctx.clock.getState() }),
       actions: {
         closeObsidianModal: () => ctx.obsidian.closeObsidianModal(),
         closeQrPopup: shareIo.closeSessionQrPopup,
@@ -475,6 +475,7 @@
         toggleAllAmbient: () => ctx.sound.toggleAllAmbient(),
         cycleSpatialMode: () => ctx.sound.cycleSpatialMode(),
         toggleEqBypass: () => ctx.sound.toggleEqBypass(),
+        setUiHidden: (v) => ctx.player.setUiHidden(v),
         togglePlay: () => ctx.player.togglePlay(),
         applySeekSec: (sec, p) => ctx.player.applySeekSec(sec, p),
         stepTrack: (dir, p) => ctx.player.stepTrack(dir, p)
