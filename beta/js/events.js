@@ -215,6 +215,7 @@
     ctx.obsidian.bindEvents();
 
     let cardSwipeId = -1;
+    let cardSwipeStartX = 0;
     let cardSwipeStartY = 0;
     let cardSwipeCaptured = false;
     el.playerCard?.addEventListener('pointerdown', (/** @type {PointerEvent} */ e) => {
@@ -223,6 +224,7 @@
       // Ignore swipe over interactive elements
       if (closestEl(e.target, '#volumeRail, #volumeStrip, #seekWrap, #playBtn')) return;
       cardSwipeId = e.pointerId;
+      cardSwipeStartX = e.clientX;
       cardSwipeStartY = e.clientY;
       cardSwipeCaptured = false;
     });
@@ -236,9 +238,17 @@
       if (dy <= -32) {
         cardSwipeId = -1;
         suppressNextCardClick = true;
-        s.plExpanded = true;
-        ctx.playlist.updatePlaylistExpandUI();
-        ctx.setSheets(true, false, false);
+        const rect = el.playerCard.getBoundingClientRect();
+        const isLeftHalf = rect.width > 0 && (cardSwipeStartX - rect.left) < rect.width / 2;
+        if (s.minimalView && isLeftHalf) {
+          const cs = ctx.clock.getState();
+          if (cs.purrCatVisible) ctx.clock.setAnalogClock(true, true);
+          else ctx.clock.setAnalogClock(!cs.analogClockOn, true);
+        } else {
+          s.plExpanded = true;
+          ctx.playlist.updatePlaylistExpandUI();
+          ctx.setSheets(true, false, false);
+        }
       }
       if (dy >= 64) {
         cardSwipeId = -1;

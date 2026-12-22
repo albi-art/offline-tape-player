@@ -78,7 +78,7 @@
     volRail: $('volumeRail'), volStrip: $('volumeStrip'), volFill: $('volumeFill'), balancePop: $('balancePop'), balanceThumb: $('balanceThumb'), bgColorPop: $('bgColorPop'), bgColorLast: $('bgColorLast'), bgColorCustomImg: $('bgColorCustomImg'), bgColorImg: $('bgColorImg'), bgColorThumb: $('bgColorThumb'),
     shuffleBtn: $('shuffleBtn'),
     audio: /** @type {HTMLAudioElement} */ ($('audio')), seekWrap: $('seekWrap'), seekFill: $('seekFill'), seekHoverMark: $('seekHoverMark'), seekHoverTime: $('seekHoverTime'), seekBar: /** @type {HTMLInputElement} */ ($('seekBar')),
-    cassetteWindow: $('cassetteWindow'), eqPad: $('eqPad'), eqPadDot: $('eqPadDot'), reelL: $('reelL'), reelR: $('reelR'), reelPackL: $('reelPackL'), reelPackR: $('reelPackR'),
+    cassetteWindow: $('cassetteWindow'), eqPad: $('eqPad'), eqPadSvg: $('eqPadSvg'), reelL: $('reelL'), reelR: $('reelR'), reelPackL: $('reelPackL'), reelPackR: $('reelPackR'),
     reelHubL: $('reelHubL'), reelHubR: $('reelHubR'),
     tapeStrandL: $('tapeStrandL'), tapeStrandR: $('tapeStrandR'),
     tapePlayed: $('tapePlayed'), tapePlayhead: $('tapePlayhead'), tapeMotionLine: $('tapeMotionLine'),

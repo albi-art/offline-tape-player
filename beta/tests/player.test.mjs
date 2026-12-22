@@ -2527,7 +2527,7 @@ test('[beta/index.html] EQ coordinates persist in tape_prefs and omit eq when fl
   assert.equal(state.eqY, 0);
 });
 
-test('[beta/index.html] Clock and purr-cat swipe opens circular 2D EQ pad, adjusts relatively, suppresses click, and respects Meditation', () => {
+test('[beta/index.html] Clock and purr-cat swipe opens circular 2D EQ pad, positions directly at touch point, suppresses click, and respects Meditation', () => {
   const { api, window, advanceTime } = loadPlayerModule('beta/index.html');
   window.Element = class Element {};
   const makeNode = (id = '') => {
@@ -2623,11 +2623,11 @@ test('[beta/index.html] Clock and purr-cat swipe opens circular 2D EQ pad, adjus
   assert.equal(eqPad.classList.contains('open'), false);
   assert.equal(bgTaps, 1);
 
-  // 2. Swiping >= 10px on clock cancels meditation hold, opens pad, adjusts relatively, persists on release, suppresses click
-  analogClock.dispatch('pointerdown', { pointerId: 2, pointerType: 'touch', button: 0, clientX: 190, clientY: 110 });
+  // 2. Swiping >= 10px on clock cancels meditation hold, opens pad, positions directly at touch point, persists on release, suppresses click
+  // rect center: (194, 114), scale = 188 * 0.3 = 56.4 => (+28.2, -28.2) maps to (0.5, 0.5)
+  analogClock.dispatch('pointerdown', { pointerId: 2, pointerType: 'touch', button: 0, clientX: 194, clientY: 114 });
   advanceTime(80);
-  // scale = 188 * 0.42 = 78.96; dx = 39.48 => +0.5, dy = -39.48 => +0.5
-  analogClock.dispatch('pointermove', { pointerId: 2, pointerType: 'touch', button: 0, clientX: 229.48, clientY: 70.52 });
+  analogClock.dispatch('pointermove', { pointerId: 2, pointerType: 'touch', button: 0, clientX: 222.2, clientY: 85.8 });
   assert.equal(eqPad.classList.contains('open'), true);
   assert.equal(ambientWidgets.classList.contains('eq-open'), true);
   assert.equal(pulseResets, 1);
@@ -2638,20 +2638,20 @@ test('[beta/index.html] Clock and purr-cat swipe opens circular 2D EQ pad, adjus
   advanceTime(400);
   assert.equal(clock.getState().breathOn, false, 'swipe must cancel meditation hold');
 
-  analogClock.dispatch('pointerup', { pointerId: 2, pointerType: 'touch', button: 0, clientX: 229.48, clientY: 70.52 });
+  analogClock.dispatch('pointerup', { pointerId: 2, pointerType: 'touch', button: 0, clientX: 222.2, clientY: 85.8 });
   analogClock.dispatch('click', {});
   assert.equal(eqPad.classList.contains('open'), false);
   assert.equal(ambientWidgets.classList.contains('eq-open'), false);
   assert.equal(eqCalls[eqCalls.length - 1].persist, true);
   assert.equal(bgTaps, 1, 'swipe release must suppress clock click');
 
-  // 3. Relative adjustment starts from current EQ without jumping on touch
+  // 3. Touching elsewhere jumps directly to that absolute position under the pointer
   eqCalls.length = 0;
-  analogClock.dispatch('pointerdown', { pointerId: 3, pointerType: 'touch', button: 0, clientX: 120, clientY: 160 });
-  analogClock.dispatch('pointermove', { pointerId: 3, pointerType: 'touch', button: 0, clientX: 120, clientY: 160 + 19.74 });
-  assert.equal(state.eqX, 0.5);
-  assert.equal(state.eqY, 0.25);
-  analogClock.dispatch('pointerup', { pointerId: 3, pointerType: 'touch', button: 0, clientX: 120, clientY: 160 + 19.74 });
+  analogClock.dispatch('pointerdown', { pointerId: 3, pointerType: 'touch', button: 0, clientX: 153.8, clientY: 142.2 });
+  analogClock.dispatch('pointermove', { pointerId: 3, pointerType: 'touch', button: 0, clientX: 165.8, clientY: 142.2 });
+  assert.equal(state.eqX, -0.5);
+  assert.equal(state.eqY, -0.5);
+  analogClock.dispatch('pointerup', { pointerId: 3, pointerType: 'touch', button: 0, clientX: 165.8, clientY: 142.2 });
 
   // 4. Holding 400ms without movement still starts Meditation, and swiping during Meditation does NOT open EQ pad
   analogClock.dispatch('pointerdown', { pointerId: 4, pointerType: 'touch', button: 0, clientX: 190, clientY: 110 });
@@ -2668,11 +2668,12 @@ test('[beta/index.html] Clock and purr-cat swipe opens circular 2D EQ pad, adjus
   assert.equal(clock.getState().purrCatVisible, true);
   assert.equal(ambientWidgets.classList.contains('has-widget'), true);
   eqCalls.length = 0;
-  purrCat.dispatch('pointerdown', { pointerId: 5, pointerType: 'touch', button: 0, clientX: 190, clientY: 110 });
-  purrCat.dispatch('pointermove', { pointerId: 5, pointerType: 'touch', button: 0, clientX: 190 - 19.74, clientY: 110 });
+  purrCat.dispatch('pointerdown', { pointerId: 5, pointerType: 'touch', button: 0, clientX: 194, clientY: 114 });
+  purrCat.dispatch('pointermove', { pointerId: 5, pointerType: 'touch', button: 0, clientX: 179.9, clientY: 114 });
   assert.equal(eqPad.classList.contains('open'), true);
-  assert.equal(state.eqX, 0.25);
-  purrCat.dispatch('pointerup', { pointerId: 5, pointerType: 'touch', button: 0, clientX: 190 - 19.74, clientY: 110 });
+  assert.equal(state.eqX, -0.25);
+  assert.equal(state.eqY, 0);
+  purrCat.dispatch('pointerup', { pointerId: 5, pointerType: 'touch', button: 0, clientX: 179.9, clientY: 114 });
   purrCat.dispatch('click', {});
   assert.equal(eqPad.classList.contains('open'), false);
   assert.equal(eqCalls[eqCalls.length - 1].persist, true);
@@ -2841,4 +2842,102 @@ test('[beta/index.html] right-click, 2-finger tap, and Shift+N toggle all ambien
   emitWin('keydown', { code: 'KeyN', key: 'N', shiftKey: true, metaKey: false, ctrlKey: false, altKey: false });
   assert.equal(noiseCalls, 1);
   assert.equal(allAmbientCalls, 1);
+});
+
+test('[beta/index.html] minimal view swipe up on left half toggles clock and right half opens playlist', () => {
+  const { api, window } = loadPlayerModule('beta/index.html');
+  window.Element = class Element {};
+  const listeners = new Map();
+  const captured = new Set();
+  const origAdd = api.el.playerCard.addEventListener;
+  api.el.playerCard.addEventListener = (type, fn) => {
+    if (!listeners.has(type)) listeners.set(type, []);
+    listeners.get(type).push(fn);
+    return origAdd?.(type, fn);
+  };
+  api.el.playerCard.setPointerCapture = (pid) => captured.add(pid);
+  api.el.playerCard.hasPointerCapture = (pid) => captured.has(pid);
+  api.el.playerCard.releasePointerCapture = (pid) => captured.delete(pid);
+  api.el.playerCard.getBoundingClientRect = () => ({ left: 100, top: 400, width: 400, height: 100, right: 500, bottom: 500 });
+  const dispatchCard = (type, evt) => {
+    for (const fn of listeners.get(type) || []) fn({ type, target: api.el.playerCard, preventDefault() {}, ...evt });
+  };
+
+  const state = {
+    minimalView: false,
+    plExpanded: false,
+    curVolume: 1,
+    shuffleOn: false,
+    loopOn: false,
+    bgNoiseOn: false,
+    tracks: [],
+    curIdx: -1,
+    mode: 0
+  };
+  const clockState = { analogClockOn: false, purrCatVisible: false, calendarOn: false, breathOn: false };
+  const clockCalls = [];
+  let playlistOpens = 0;
+  const noop = () => {};
+
+  window.TapeBeta.events.bindEvents({
+    el: api.el,
+    ICONS: { prev: '', rew: '', next: '', ffwd: '' },
+    MODES: { MODE_NORMAL: 0, MODE_RANDOM_PLUS: 1, MODE_RADIO: 2 },
+    state,
+    ui: { showToast: noop, bindTooltips: noop, setTip: noop, closeQrPopup: noop, renderQrPopup: noop, getCurrentQrLink: () => '' },
+    gestures: { bindVolumeControl: noop, bindPlaySpeedMenu: noop, bindSheetSleepBar: noop, bindStepSeek: noop },
+    sound: { setBgNoise: noop, toggleAllAmbient: noop, cycleSpatialMode: noop, toggleEqBypass: noop },
+    player: { renderCurTime: noop, renderDuration: noop, syncLayout: noop, setMinimalView: noop, toggleMinimalPin: noop, toggleDeckInfo: noop },
+    playlist: { updatePlaylistExpandUI: noop, updateHideInactiveUI: noop, updatePlaylistItem: noop },
+    clock: {
+      bindEvents: noop,
+      getState: () => clockState,
+      syncCompactClockSlot: noop,
+      setAnalogClock: (next, persist) => {
+        clockCalls.push({ next, persist });
+        clockState.analogClockOn = Boolean(next);
+        clockState.purrCatVisible = false;
+      }
+    },
+    obsidian: { bindEvents: noop },
+    library: { savePrefs: noop, persistCurrentProgress: noop },
+    setSheets: (plOpen) => { if (plOpen) playlistOpens++; }
+  });
+
+  const swipeUp = (pointerId, clientX) => {
+    dispatchCard('pointerdown', { pointerId, pointerType: 'touch', button: 0, clientX, clientY: 460 });
+    dispatchCard('pointermove', { pointerId, pointerType: 'touch', button: 0, clientX, clientY: 410 });
+    dispatchCard('pointerup', { pointerId, pointerType: 'touch', button: 0, clientX, clientY: 410 });
+  };
+
+  // 1. Non-minimal view: swipe up on left half still opens playlist
+  swipeUp(1, 200);
+  assert.equal(playlistOpens, 1);
+  assert.equal(clockCalls.length, 0);
+
+  // 2. Minimal view: swipe up on left half toggles clock ON then OFF
+  state.minimalView = true;
+  swipeUp(2, 200);
+  assert.equal(playlistOpens, 1);
+  assert.deepEqual(clockCalls, [{ next: true, persist: true }]);
+
+  swipeUp(3, 200);
+  assert.equal(playlistOpens, 1);
+  assert.deepEqual(clockCalls, [
+    { next: true, persist: true },
+    { next: false, persist: true }
+  ]);
+
+  // 3. Minimal view with purr cat visible: swipe up on left half switches back to clock
+  clockState.analogClockOn = true;
+  clockState.purrCatVisible = true;
+  swipeUp(4, 200);
+  assert.equal(playlistOpens, 1);
+  assert.deepEqual(clockCalls[2], { next: true, persist: true });
+  assert.equal(clockState.purrCatVisible, false);
+
+  // 4. Minimal view: swipe up on right half opens playlist without toggling clock
+  swipeUp(5, 350);
+  assert.equal(playlistOpens, 2);
+  assert.equal(clockCalls.length, 3);
 });

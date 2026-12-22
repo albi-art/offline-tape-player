@@ -651,9 +651,12 @@
           el.eqPad?.classList.add('open');
           ctx.sound?.updateEqUI?.();
         }
-        const rawW = el.eqPad?.getBoundingClientRect?.().width || 188;
-        const scale = rawW > 0 ? rawW * 0.42 : 78;
-        ctx.sound?.setEq?.(eqStartValX + dx / scale, eqStartValY - dy / scale, false);
+        const rect = (el.eqPad || eqSwipeTarget)?.getBoundingClientRect?.();
+        const rawW = el.eqPad?.offsetWidth || rect?.width || 188;
+        const cx = rect ? rect.left + rect.width / 2 : eqStartX;
+        const cy = rect ? rect.top + rect.height / 2 : eqStartY;
+        const scale = rawW > 0 ? rawW * 0.3 : 56.4;
+        ctx.sound?.setEq?.((e.clientX - cx) / scale, (cy - e.clientY) / scale, false);
         showToast(ctx.sound?.formatEqLabel?.(s.eqX, s.eqY) || 'EQ', 900);
       };
 
