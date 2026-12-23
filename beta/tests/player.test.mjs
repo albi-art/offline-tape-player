@@ -2370,12 +2370,20 @@ test('[beta/index.html] EQ attaches lazily before Spatial with a single media so
       return node;
     }
     createGain() {
-      const node = { kind: 'gain', gain: makeParam(1), connect(dest) { connections.push([node, dest]); } };
+      const node = { kind: 'gain', gain: makeParam(1), connect(dest, out = 0, inp = 0) { connections.push([node, dest, out, inp]); } };
       gains.push(node);
       return node;
     }
     createStereoPanner() {
       const node = { kind: 'panner', pan: makeParam(0), connect(dest) { connections.push([node, dest]); } };
+      return node;
+    }
+    createChannelSplitter(n) {
+      const node = { kind: 'splitter', n, connect(dest, out = 0) { connections.push([node, dest, out]); } };
+      return node;
+    }
+    createChannelMerger(n) {
+      const node = { kind: 'merger', n, connect(dest) { connections.push([node, dest]); } };
       return node;
     }
     createOscillator() {
@@ -2475,27 +2483,50 @@ test('[beta/index.html] EQ attaches lazily before Spatial with a single media so
   sound.setAudioBalance(-0.5, true);
   assert.equal(mediaSourceCalls, 1);
 
-  // Mono branch: preamp -> 1ch downmix -> 2ch upmix -> balance panner (Off -> Speakers -> Headphones -> Mono -> Off)
-  const monoDown = gains.find((g) => g.channelCount === 1 && g.channelCountMode === 'explicit');
-  assert.ok(monoDown, 'mono downmix gain must exist');
-  assert.equal(monoDown.channelInterpretation, 'speakers');
-  assert.ok(connections.some(([from, to]) => from === preampGain && to === monoDown), 'preamp must feed mono downmix');
-  const monoUp = connections.find(([from]) => from === monoDown)?.[1];
-  assert.equal(monoUp?.channelCount, 2);
-  assert.ok(connections.some(([from, to]) => from === monoUp && to.kind === 'panner'), 'mono must pass through balance panner');
+  // Vocal Cut branch (Off -> Speakers -> Headphones -> Vocal Cut -> Off):
+  // stereo-forced input -> Side [S, -S] via splitter/merger + Mid (L+R)/2 keeping only LR4 lows <200 Hz and highs >6 kHz
+  const outs = (node) => connections.filter(([from]) => from === node).map(([, to, out, inp]) => ({ to, out, inp }));
+  const stereoIn = outs(preampGain).map((c) => c.to).find((n) => n.kind === 'gain' && n.channelCount === 2 && n.channelCountMode === 'explicit');
+  assert.ok(stereoIn, 'preamp must feed a stereo-forcing gain (mono files -> L=R)');
+  const splitter = outs(stereoIn).map((c) => c.to).find((n) => n.kind === 'splitter');
+  assert.ok(splitter, 'side path must split L/R');
+  const halves = outs(splitter);
+  assert.deepEqual(halves.map((c) => [c.out, c.to.gain.value]).sort(), [[0, 0.5], [1, -0.5]]);
+  const side = outs(halves[0].to)[0].to;
+  assert.equal(outs(halves[1].to)[0].to, side, 'L/2 and -R/2 must sum into one Side node');
+  const merger = outs(side).find((c) => c.to.kind === 'merger');
+  assert.equal(merger?.inp, 0, 'S goes to merger L');
+  const sideInv = outs(side).find((c) => c.to.kind === 'gain')?.to;
+  assert.equal(sideInv?.gain.value, -1);
+  assert.deepEqual(outs(sideInv).map((c) => [c.to.kind, c.inp]), [['merger', 1]], '-S goes to merger R');
+  const mid = outs(stereoIn).map((c) => c.to).find((n) => n.kind === 'gain' && n.channelCount === 1);
+  assert.equal(mid?.channelInterpretation, 'speakers', 'mid = speakers downmix (L+R)/2');
+  const chain = (first) => { const f = [first]; let n = first; while (n.kind === 'biquad' && (n = outs(n)[0]?.to)) f.push(n); return f; };
+  const bands = outs(mid).map((c) => chain(c.to));
+  const lowBand = bands.find((b) => b[0].type === 'lowpass');
+  const highBand = bands.find((b) => b[0].type === 'highpass');
+  assert.deepEqual(lowBand.slice(0, 2).map((f) => [f.type, f.frequency.value, f.Q.value]), [['lowpass', 200, Math.SQRT1_2], ['lowpass', 200, Math.SQRT1_2]], 'LR4 lowpass 200 Hz');
+  assert.deepEqual(highBand.slice(0, 2).map((f) => [f.type, f.frequency.value, f.Q.value]), [['highpass', 6000, Math.SQRT1_2], ['highpass', 6000, Math.SQRT1_2]], 'LR4 highpass 6 kHz');
+  const midKeep = lowBand[2];
+  assert.equal(highBand[2], midKeep);
+  assert.equal(midKeep.channelCount, 2, 'kept mid is upmixed to L=R');
+  const vcSum = outs(midKeep)[0].to;
+  assert.ok(outs(merger.to).some((c) => c.to === vcSum), 'side and kept mid must be summed');
+  assert.ok(outs(vcSum).some((c) => c.to.kind === 'panner'), 'vocal cut must pass through balance panner');
+  assert.ok(!outs(preampGain).some((c) => c.to === vcSum), 'no unfiltered original in vocal cut sum');
   assert.equal(state.spatialMode, 1);
   sound.cycleSpatialMode();
   sound.cycleSpatialMode();
   assert.equal(state.spatialMode, 3);
-  assert.equal(toasts[toasts.length - 1], 'Mono');
-  assert.equal(el.volStrip.classList.contains('spatial-mono'), true);
+  assert.equal(toasts[toasts.length - 1], 'Vocal Cut');
+  assert.equal(el.volStrip.classList.contains('spatial-vocal'), true);
   assert.equal(el.volStrip.classList.contains('spatial-on'), false);
   sound.cycleSpatialMode();
   assert.equal(state.spatialMode, 0);
-  assert.equal(el.volStrip.classList.contains('spatial-mono'), false);
-  sound.toggleMono();
+  assert.equal(el.volStrip.classList.contains('spatial-vocal'), false);
+  sound.toggleVocalCut();
   assert.equal(state.spatialMode, 3);
-  sound.toggleMono();
+  sound.toggleVocalCut();
   assert.equal(state.spatialMode, 0);
   assert.equal(mediaSourceCalls, 1);
 

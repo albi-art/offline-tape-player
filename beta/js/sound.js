@@ -713,7 +713,7 @@
       isEqActive: eq.isEqActive,
       setSpatialMode: spatial.setSpatialMode,
       cycleSpatialMode: spatial.cycleSpatialMode,
-      toggleMono: spatial.toggleMono,
+      toggleVocalCut: spatial.toggleVocalCut,
       setAudioBalance: spatial.setAudioBalance,
       formatBalanceLabel: spatial.formatBalanceLabel,
       resumeSpatialIfActive,

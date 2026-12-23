@@ -598,7 +598,7 @@
         ['N', 'Noise'],
         ['Shift+N', 'All Ambient'],
         ['A', 'Spatial Audio'],
-        ['Shift+A', 'Mono'],
+        ['Shift+A', 'Vocal Cut'],
         ['E', 'EQ Toggle']
       ]},
       { title: 'Interface', keys: [

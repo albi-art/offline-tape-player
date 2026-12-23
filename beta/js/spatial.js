@@ -25,13 +25,15 @@
     /** @type {GainNode | null} */
     let spatialHrtfGain = null;
     /** @type {StereoPannerNode | null} */
-    let spatialMonoPanner = null;
+    let spatialVocalPanner = null;
     /** @type {GainNode | null} */
-    let spatialMonoGain = null;
+    let spatialVocalGain = null;
 
-    const MODE_COUNT = 4; // 0 Off · 1 Speakers · 2 Headphones · 3 Mono
+    const MODE_COUNT = 4; // 0 Off · 1 Speakers · 2 Headphones · 3 Vocal Cut
+    const VOCAL_CUT_LOW_HZ = 200;
+    const VOCAL_CUT_HIGH_HZ = 6000;
     /** @param {number} m */
-    const modeLabel = (m) => m === 1 ? 'Spatial: Speakers' : m === 2 ? 'Spatial: Headphones' : m === 3 ? 'Mono' : 'Spatial: Off';
+    const modeLabel = (m) => m === 1 ? 'Spatial: Speakers' : m === 2 ? 'Spatial: Headphones' : m === 3 ? 'Vocal Cut' : 'Spatial: Off';
 
     /**
      * Attach Dry/Balance, Speakers, and Headphones branches after EQ.
@@ -52,28 +54,9 @@
       }
       spatialDryGain.connect(ac.destination);
 
-      // Mono mode: downmix L+R -> 1ch, upmix back to identical L/R (same loudness as Dry), then Balance panner
-      const monoDown = ac.createGain();
-      monoDown.channelCount = 1;
-      monoDown.channelCountMode = 'explicit';
-      monoDown.channelInterpretation = 'speakers';
-      const monoUp = ac.createGain();
-      monoUp.channelCount = 2;
-      monoUp.channelCountMode = 'explicit';
-      monoUp.channelInterpretation = 'speakers';
-      spatialMonoGain = ac.createGain();
-      spatialMonoGain.gain.value = 0;
-      inputNode.connect(monoDown);
-      monoDown.connect(monoUp);
-      if (typeof ac.createStereoPanner === 'function') {
-        spatialMonoPanner = ac.createStereoPanner();
-        spatialMonoPanner.pan.value = Number(s.audioBalance) || 0;
-        monoUp.connect(spatialMonoPanner);
-        spatialMonoPanner.connect(spatialMonoGain);
-      } else {
-        monoUp.connect(spatialMonoGain);
+      if (typeof ac.createChannelSplitter === 'function' && typeof ac.createChannelMerger === 'function') {
+        attachVocalCut(ac, inputNode);
       }
-      spatialMonoGain.connect(ac.destination);
 
       if (typeof ac.createStereoPanner === 'function') {
         const t0 = ac.currentTime + 0.02;
@@ -145,6 +128,83 @@
       }
     }
 
+    /**
+     * Vocal Cut: Mid/Side split where the Mid keeps only lows + highs (Linkwitz-Riley 4th order crossovers).
+     * L' = S + Mk, R' = -S + Mk, with S = (L-R)/2 untouched and Mk = LR4lp(M, 200 Hz) + LR4hp(M, 6 kHz), M = (L+R)/2.
+     * Center content in 200 Hz..6 kHz (vocals) is filtered out (about -15..-54 dB at 300 Hz..4 kHz) rather than
+     * phase-cancelled, while wide instruments, reverb, bass/kick and air stay. Needs a stereo source.
+     * @param {AudioContext} ac
+     * @param {AudioNode} inputNode
+     */
+    function attachVocalCut(ac, inputNode) {
+      /** @param {number} count @param {ChannelInterpretation} [interp] */
+      const fixedGain = (count, interp = 'speakers') => {
+        const g = ac.createGain();
+        g.channelCount = count;
+        g.channelCountMode = 'explicit';
+        g.channelInterpretation = interp;
+        return g;
+      };
+      /** @param {BiquadFilterType} type @param {number} hz */
+      const lr4 = (type, hz) => {
+        const a = ac.createBiquadFilter();
+        const b = ac.createBiquadFilter();
+        for (const f of [a, b]) { f.type = type; f.frequency.value = hz; f.Q.value = Math.SQRT1_2; }
+        a.connect(b);
+        return { input: a, output: b };
+      };
+
+      // Force stereo first so mono files become L=R (ChannelSplitter itself always upmixes discretely)
+      const stereoIn = fixedGain(2);
+      inputNode.connect(stereoIn);
+
+      // Side: (L - R) / 2 -> [S, -S]
+      const splitter = ac.createChannelSplitter(2);
+      stereoIn.connect(splitter);
+      const halfL = ac.createGain();
+      halfL.gain.value = 0.5;
+      const halfR = ac.createGain();
+      halfR.gain.value = -0.5;
+      splitter.connect(halfL, 0);
+      splitter.connect(halfR, 1);
+      const side = fixedGain(1, 'discrete');
+      halfL.connect(side);
+      halfR.connect(side);
+      const sideInv = fixedGain(1, 'discrete');
+      sideInv.gain.value = -1;
+      side.connect(sideInv);
+      const merger = ac.createChannelMerger(2);
+      side.connect(merger, 0, 0);
+      sideInv.connect(merger, 0, 1);
+
+      // Mid kept outside the vocal band: (L + R) / 2 -> LR4 lowpass + LR4 highpass
+      const mid = fixedGain(1);
+      stereoIn.connect(mid);
+      const lows = lr4('lowpass', VOCAL_CUT_LOW_HZ);
+      const highs = lr4('highpass', VOCAL_CUT_HIGH_HZ);
+      mid.connect(lows.input);
+      mid.connect(highs.input);
+      const midKeep = fixedGain(2); // upmix mono -> L = R
+      lows.output.connect(midKeep);
+      highs.output.connect(midKeep);
+
+      const vcSum = fixedGain(2);
+      merger.connect(vcSum);
+      midKeep.connect(vcSum);
+
+      spatialVocalGain = ac.createGain();
+      spatialVocalGain.gain.value = 0;
+      if (typeof ac.createStereoPanner === 'function') {
+        spatialVocalPanner = ac.createStereoPanner();
+        spatialVocalPanner.pan.value = Number(s.audioBalance) || 0;
+        vcSum.connect(spatialVocalPanner);
+        spatialVocalPanner.connect(spatialVocalGain);
+      } else {
+        vcSum.connect(spatialVocalGain);
+      }
+      spatialVocalGain.connect(ac.destination);
+    }
+
     function applySpatialGains() {
       const ac = getAudioCtx();
       if (!ac || !spatialDryGain) return;
@@ -158,18 +218,18 @@
       const m = s.spatialMode || 0;
       const hasSpk = Boolean(spatialSpeakersGain);
       const hasHrtf = Boolean(spatialHrtfGain);
-      const hasMono = Boolean(spatialMonoGain);
-      ramp(spatialDryGain, (m === 0 || (m === 1 && !hasSpk) || (m === 2 && !hasHrtf) || (m === 3 && !hasMono)) ? 1 : 0);
+      const hasVocal = Boolean(spatialVocalGain);
+      ramp(spatialDryGain, (m === 0 || (m === 1 && !hasSpk) || (m === 2 && !hasHrtf) || (m === 3 && !hasVocal)) ? 1 : 0);
       ramp(spatialSpeakersGain, m === 1 && hasSpk ? 1 : 0);
       ramp(spatialHrtfGain, m === 2 && hasHrtf ? 1 : 0);
-      ramp(spatialMonoGain, m === 3 && hasMono ? 1 : 0);
+      ramp(spatialVocalGain, m === 3 && hasVocal ? 1 : 0);
     }
 
     /** @param {number} v */
     function applyBalancePan(v) {
       const ac = getAudioCtx();
       if (!ac) return;
-      for (const p of [spatialDryPanner, spatialMonoPanner]) {
+      for (const p of [spatialDryPanner, spatialVocalPanner]) {
         if (p) p.pan.setTargetAtTime(v, ac.currentTime, 0.02);
       }
     }
@@ -191,7 +251,7 @@
       const b = Number(s.audioBalance) || 0;
       el.volStrip?.classList.toggle('spatial-on', m === 1 || m === 2);
       el.volStrip?.classList.toggle('spatial-hrtf', m === 2);
-      el.volStrip?.classList.toggle('spatial-mono', m === 3);
+      el.volStrip?.classList.toggle('spatial-vocal', m === 3);
       if (el.balanceThumb) {
         const pctMag = Math.abs(b) * 50;
         if (pctMag < 1) {
@@ -207,7 +267,7 @@
       }
       const pct = Math.round(s.curVolume * 100);
       const balTip = b ? formatBalanceLabel(b) : 'Hold: Spatial / Balance';
-      const modeTip = m === 1 || m === 2 ? modeLabel(m) : m === 3 ? `Mono · ${balTip}` : balTip;
+      const modeTip = m === 1 || m === 2 ? modeLabel(m) : m === 3 ? `Vocal Cut · ${balTip}` : balTip;
       ctx.ui?.setTip?.(el.volStrip, `Volume: ${pct}% · ${modeTip}`);
     }
 
@@ -250,7 +310,7 @@
       setSpatialMode(((s.spatialMode || 0) + 1) % MODE_COUNT, true, true);
     }
 
-    function toggleMono() {
+    function toggleVocalCut() {
       setSpatialMode((s.spatialMode || 0) === 3 ? 0 : 3, true, true);
     }
 
@@ -263,7 +323,7 @@
       setAudioBalance,
       setSpatialMode,
       cycleSpatialMode,
-      toggleMono
+      toggleVocalCut
     };
   }
 

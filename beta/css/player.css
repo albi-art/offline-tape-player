@@ -172,6 +172,6 @@
 .volume-fill { position: absolute; inset: auto 0 0 0; height: 100%; background-color: var(--accent-soft); border-radius: 999px; transition: height 0.1s ease, background-color 0.16s ease; }
 .volume-strip.spatial-on .volume-fill { background-color: var(--accent-mid); }
 .volume-strip.spatial-hrtf .volume-fill { background-color: var(--accent-hi); }
-.volume-strip.spatial-mono .volume-fill { background-color: var(--text-2); }
+.volume-strip.spatial-vocal .volume-fill { background-color: var(--text-2); }
 .volume-strip:hover .volume-fill, .volume-strip.dragging .volume-fill { background-color: var(--accent); }
 .volume-strip.dragging .volume-fill { transition: none; }

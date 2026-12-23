@@ -89,7 +89,7 @@
         if (e.code === 'KeyL' && !sh) { e.preventDefault(); actions.setLoop(!st.loopOn); return; }
         if (e.code === 'KeyP' && !sh) { e.preventDefault(); actions.toggleFullPlaylist(); return; }
         if (e.code === 'KeyN') { e.preventDefault(); if (sh) actions.toggleAllAmbient?.(); else actions.setBgNoise(!st.bgNoiseOn); return; }
-        if (e.code === 'KeyA') { e.preventDefault(); if (sh) actions.toggleMono?.(); else actions.cycleSpatialMode(); return; }
+        if (e.code === 'KeyA') { e.preventDefault(); if (sh) actions.toggleVocalCut?.(); else actions.cycleSpatialMode(); return; }
         if (e.code === 'KeyE' && !sh) { e.preventDefault(); actions.toggleEqBypass?.(); return; }
         if (e.code === 'KeyH' && !sh) { e.preventDefault(); actions.setUiHidden?.(!st.uiHidden); return; }
         if (e.code === 'KeyV' && !sh) {
