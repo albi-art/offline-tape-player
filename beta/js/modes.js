@@ -200,11 +200,17 @@
 
     /** @param {boolean | null} [shouldPlay] */
     function syncToRadioSnapshotTrack(shouldPlay = null) {
-      const snapActiveId = s.initSnapshot?.active_track || null;
+      const snap = s.initSnapshot;
+      const snapActiveId = snap?.active_track || null;
       const radioTs = ctx.library.getRadioRefTs();
-      if (!snapActiveId || radioTs === null) return false;
+      if (!snap || radioTs === null) return false;
 
-      const targetIdx = s.trackIndexById[snapActiveId];
+      const preferredId = (s.activeTrackId && s.trackIndexById[s.activeTrackId] !== undefined)
+        ? s.activeTrackId
+        : snapActiveId;
+      if (!preferredId) return false;
+
+      const targetIdx = s.trackIndexById[preferredId];
       if (targetIdx === undefined || targetIdx < 0 || !s.tracks[targetIdx]) return false;
 
       const playNow = shouldPlay !== null ? shouldPlay : (!el.audio.paused || !el.audio.src);
@@ -215,6 +221,9 @@
         const dur = ctx.player.getTrackDuration(targetIdx);
         ctx.player.applySeekSec(ctx.library.resolveEffectivePos(baseT, dur, radioTs), false);
         if (playNow && el.audio.paused) el.audio.play().catch(() => {});
+      }
+      if (snapActiveId && snapActiveId !== preferredId) {
+        ctx.playlist.flashTapeArcTrack?.(snapActiveId);
       }
       return true;
     }

@@ -256,6 +256,9 @@
       const initPos = (!randomStart && (hasRadio || savedT > 0))
         ? ctx.library.resolveEffectivePos(baseT, savedD, origTs)
         : 0;
+      if (!s.applyingFolder) {
+        ctx.library.saveLastTrack(tr.id, s.radioOn ? savedT : initPos, { updateCache: false });
+      }
 
       ctx.sound.markLocalMainPause?.();
       if (shouldPlay && !s.applyingFolder) ctx.sound.beginTrackSwitchAmbientFade?.();
@@ -302,7 +305,10 @@
         el.audio.currentTime = pos;
         renderCurTime(pos, el.audio.duration);
         updateSeekUI(el.audio.duration > 0 ? (pos / el.audio.duration) * 1000 : 0);
-        if (!s.applyingFolder && !s.radioOn) ctx.library.saveLastTrack(tr.id, pos);
+        if (!s.applyingFolder) {
+          if (s.radioOn) ctx.library.saveLastTrack(tr.id, savedT, { updateCache: false });
+          else ctx.library.saveLastTrack(tr.id, pos);
+        }
         ctx.playlist.updatePlaylistItem(index);
         syncMediaPosition();
         syncLayout();

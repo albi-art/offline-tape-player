@@ -4,7 +4,7 @@
 
   const ns = /** @type {any} */ (window).TapeBeta || (/** @type {any} */ (window).TapeBeta = {});
   const {
-    isObj, clamp, round3, storage, stripUrlHash, clampPlaybackPos,
+    isObj, clamp, round3, storage, stripUrlHash, clampPlaybackPos, stripExtension,
     hashTrackName, encodeBase64Url, collectDirFiles, readEntryFiles
   } = ns.utils;
   const {
@@ -278,9 +278,11 @@
         el.audio.pause();
         s.curIdx = -1;
         loadLastTrack();
+        const fileTrackIds = new Set(aud.map((f) => hashTrackName(f.name)));
+        const lastInFolder = Boolean(s.activeTrackId && fileTrackIds.has(s.activeTrackId));
         const prevLocalMask = s.initSnapshot?.m || '';
 
-        const urlSnap = consumeUrlHashSession();
+        const urlSnap = consumeUrlHashSession(fileTrackIds);
         const radioSelected = s.mode === MODE_RADIO;
         let foundHashOrState = Boolean(urlSnap);
         let generatedNewRadioState = false;
@@ -292,25 +294,32 @@
             foundHashOrState = true;
             setTapeInit(snap.b64, snap, { autoRadio: radioSelected });
             for (const [id, off] of Object.entries(snap.tracks)) {
-              if (!radioSelected && s.activeTrackId && id === s.activeTrackId) continue;
+              if (s.activeTrackId && id === s.activeTrackId && (!radioSelected || lastInFolder)) continue;
               s.progressCache[id] = { t: off, a: s.progressCache[id]?.a !== false };
             }
-            if (snap.active_track && (s.radioOn || !s.activeTrackId)) {
+            if (snap.active_track && (!s.activeTrackId || (s.radioOn && !lastInFolder))) {
               saveLastTrack(snap.active_track, Number(snap.tracks[snap.active_track]) || 0);
             }
           }
         }
 
-        if (!foundHashOrState && s.initSnapshot) {
+        const initMatchesFolder = Boolean(
+          s.initSnapshot && (
+            Object.keys(s.initSnapshot.tracks || {}).some((id) => fileTrackIds.has(id)) ||
+            (s.initSnapshot.active_track && fileTrackIds.has(s.initSnapshot.active_track))
+          )
+        );
+
+        if (!foundHashOrState && s.initSnapshot && initMatchesFolder) {
           for (const [id, off] of Object.entries(s.initSnapshot.tracks || {})) {
             if (!s.progressCache[id]) s.progressCache[id] = { t: off, a: true };
           }
-          if (s.initSnapshot.active_track && !s.activeTrackId) {
+          if (s.initSnapshot.active_track && (!s.activeTrackId || (s.radioOn && !lastInFolder))) {
             saveLastTrack(s.initSnapshot.active_track, Number(s.initSnapshot.tracks?.[s.initSnapshot.active_track]) || 0);
           }
         }
 
-        if (!foundHashOrState && (radioSelected || !s.initSnapshot)) {
+        if (!foundHashOrState && (!s.initSnapshot || (radioSelected && !initMatchesFolder))) {
           const freshB64 = buildRawStateBase64(getSyncedNowMs());
           const freshSnap = parseRawStateBase64(freshB64);
           if (freshSnap) {
@@ -347,10 +356,18 @@
         if (s.bgNoiseOn) ctx.sound.setBgNoise(true, { persist: false, silent: true });
 
         let idx = (s.activeTrackId && s.trackIndexById[s.activeTrackId] !== undefined) ? s.trackIndexById[s.activeTrackId] : -1;
-        if (idx < 0 || !ctx.playlist.isTrackActive(s.tracks[idx])) idx = ctx.player.getNextTrackIndex(1);
+        if (idx < 0 || !ctx.playlist.isTrackActive(s.tracks[idx])) {
+          const snapIdx = (s.radioOn && s.initSnapshot?.active_track && s.trackIndexById[s.initSnapshot.active_track] !== undefined)
+            ? s.trackIndexById[s.initSnapshot.active_track]
+            : -1;
+          idx = (snapIdx >= 0 && ctx.playlist.isTrackActive(s.tracks[snapIdx])) ? snapIdx : ctx.player.getNextTrackIndex(1);
+        }
 
         const keepLastPos = !s.radioOn && Boolean(s.activeTrackId && s.initSnapshot?.active_track === s.activeTrackId && idx >= 0 && s.tracks[idx]?.id === s.activeTrackId);
         if (idx >= 0) ctx.player.selectTrack(idx, true, s.mode === MODE_RANDOM_PLUS && !keepLastPos);
+        if (s.radioOn && idx >= 0 && s.initSnapshot?.active_track && s.tracks[idx]?.id !== s.initSnapshot.active_track) {
+          ctx.playlist.flashTapeArcTrack?.(s.initSnapshot.active_track);
+        }
         if (!s.initSnapshot && s.tracks.length > 0) {
           const freshB64 = buildRawStateBase64(getSyncedNowMs());
           const freshSnap = parseRawStateBase64(freshB64);
@@ -478,35 +495,47 @@
 
     /**
      * @param {any} snap
-     * @param {{ enableRadio?: boolean }} [opts]
+     * @param {{ enableRadio?: boolean, syncTrack?: boolean }} [opts]
      */
-    function applySessionSnapshot(snap, { enableRadio = false } = {}) {
+    function applySessionSnapshot(snap, { enableRadio = false, syncTrack = true } = {}) {
       if (!snap) return;
+      const currentId = (s.curIdx >= 0 && s.tracks[s.curIdx]?.id) || s.activeTrackId || null;
+      const keepCurrent = Boolean(!syncTrack && currentId && s.trackIndexById && s.trackIndexById[currentId] !== undefined);
       for (const [id, off] of Object.entries(snap.tracks || {})) {
+        if (keepCurrent && enableRadio && id === currentId) continue;
         s.progressCache[id] = { t: off, a: s.progressCache[id]?.a !== false };
       }
       setTapeInit(snap.b64, snap, { autoRadio: Boolean(enableRadio) });
       if (!enableRadio && s.mode === MODE_RADIO) {
         ctx.modes.setMode(MODE_NORMAL);
       }
-      const preferredId = snap.active_track || (enableRadio ? s.activeTrackId : null);
+      const preferredId = keepCurrent ? currentId : (snap.active_track || (enableRadio ? currentId : null));
       if (preferredId) {
-        const off = Number(snap.tracks?.[preferredId] ?? s.progressCache[preferredId]?.t ?? 0) || 0;
-        saveLastTrack(preferredId, off);
+        if (keepCurrent && enableRadio) {
+          saveLastTrack(preferredId, s.progressCache[preferredId]?.t ?? s.activeTrackOffset ?? 0, { updateCache: false });
+        } else {
+          const off = Number(snap.tracks?.[preferredId] ?? s.progressCache[preferredId]?.t ?? 0) || 0;
+          saveLastTrack(preferredId, off);
+        }
       }
       if (s.tracks.length > 0) {
         applyInactiveMask(snap.m || '');
         const targetId = (preferredId && s.trackIndexById[preferredId] !== undefined)
           ? preferredId
-          : ((s.activeTrackId && s.trackIndexById[s.activeTrackId] !== undefined)
-            ? s.activeTrackId
-            : Object.keys(snap.tracks || {}).find((id) => s.trackIndexById[id] !== undefined));
+          : ((snap.active_track && s.trackIndexById[snap.active_track] !== undefined)
+            ? snap.active_track
+            : ((currentId && s.trackIndexById[currentId] !== undefined)
+              ? currentId
+              : Object.keys(snap.tracks || {}).find((id) => s.trackIndexById[id] !== undefined)));
         const nextIdx = targetId !== undefined ? s.trackIndexById[targetId] : (s.curIdx >= 0 ? s.curIdx : 0);
         if (nextIdx >= 0) {
           ctx.player.selectTrack(nextIdx, !el.audio.paused || !el.audio.src, false);
         }
         s.tracks.forEach((/** @type {any} */ _, /** @type {number} */ i) => ctx.playlist.updatePlaylistItem(i));
         ctx.playlist.updateCountUI();
+        if (nextIdx >= 0 && snap.active_track && s.tracks[nextIdx]?.id !== snap.active_track) {
+          ctx.playlist.flashTapeArcTrack?.(snap.active_track);
+        }
       }
       showToast(enableRadio ? 'Session applied · Radio on' : 'Session applied');
     }
@@ -523,6 +552,16 @@
       const tsLabel = snap.ts > 0 ? new Date(snap.ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '--:--';
       if (el.pastePromptMeta) el.pastePromptMeta.textContent = `${trackCount} tr · ${tsLabel}`;
       if (el.pasteRadioChk) el.pasteRadioChk.checked = true;
+      if (el.pasteTrackChk) el.pasteTrackChk.checked = true;
+      if (el.pasteTrackWrap) {
+        const hasTarget = s.tracks.length > 0 && Boolean(snap.active_track);
+        el.pasteTrackWrap.style.display = hasTarget ? '' : 'none';
+        if (hasTarget) {
+          const snapIdx = s.trackIndexById?.[snap.active_track];
+          const snapTr = snapIdx !== undefined ? s.tracks[snapIdx] : null;
+          setTip(el.pasteTrackWrap, snapTr ? `Switch to ${stripExtension(snapTr.name)}` : 'Switch to session active track');
+        }
+      }
       el.pastePrompt?.classList.add('open');
       return true;
     }
@@ -530,8 +569,9 @@
     function applyPendingPastePrompt() {
       const snap = pendingPasteSnap;
       const enableRadio = Boolean(el.pasteRadioChk?.checked);
+      const syncTrack = el.pasteTrackChk ? Boolean(el.pasteTrackChk.checked) : true;
       closePastePrompt();
-      applySessionSnapshot(snap, { enableRadio });
+      applySessionSnapshot(snap, { enableRadio, syncTrack });
     }
 
     function buildInactiveMask() {
@@ -603,16 +643,19 @@
       }
     }
 
-    function consumeUrlHashSession() {
+    /** @param {Set<string> | null} [fileTrackIds] */
+    function consumeUrlHashSession(fileTrackIds = null) {
       if (!location.hash.startsWith('#s=')) return null;
       const snap = parseRawStateBase64(location.hash);
       stripUrlHash();
       if (!snap) return null;
       setTapeInit(snap.b64, snap, { autoRadio: true });
+      const lastInFolder = Boolean(s.activeTrackId && fileTrackIds?.has(s.activeTrackId));
       for (const [id, off] of Object.entries(snap.tracks)) {
+        if (lastInFolder && id === s.activeTrackId) continue;
         s.progressCache[id] = { t: off, a: s.progressCache[id]?.a !== false };
       }
-      if (snap.active_track) {
+      if (snap.active_track && !lastInFolder) {
         const off = Number(snap.tracks[snap.active_track]) || 0;
         saveLastTrack(snap.active_track, off);
       }
@@ -622,8 +665,9 @@
     /**
      * @param {string | null} id
      * @param {number} offsetSec
+     * @param {{ updateCache?: boolean }} [opts]
      */
-    function saveLastTrack(id, offsetSec) {
+    function saveLastTrack(id, offsetSec, { updateCache = true } = {}) {
       if (!id) {
         s.activeTrackId = null;
         s.activeTrackOffset = 0;
@@ -633,8 +677,10 @@
       const off = round3(Math.max(0, Number(offsetSec) || 0));
       s.activeTrackId = id;
       s.activeTrackOffset = off;
-      if (!s.progressCache[id]) s.progressCache[id] = { t: off, a: true };
-      else s.progressCache[id].t = off;
+      if (updateCache) {
+        if (!s.progressCache[id]) s.progressCache[id] = { t: off, a: true };
+        else s.progressCache[id].t = off;
+      }
       storage.setJson(KEYS.last, [id, off]);
     }
 
@@ -833,8 +879,13 @@
     }
 
     function persistCurrentProgress() {
-      if (s.radioOn) return;
-      if (s.curIdx >= 0 && s.tracks[s.curIdx] && el.audio.src && Number.isFinite(el.audio.currentTime)) {
+      if (s.curIdx < 0 || !s.tracks[s.curIdx]) return;
+      if (s.radioOn) {
+        const id = s.tracks[s.curIdx].id;
+        saveLastTrack(id, s.progressCache[id]?.t ?? 0, { updateCache: false });
+        return;
+      }
+      if (el.audio.src && Number.isFinite(el.audio.currentTime)) {
         saveLastTrack(s.tracks[s.curIdx].id, el.audio.currentTime);
       }
     }

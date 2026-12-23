@@ -13,6 +13,40 @@
   function createPlaylistController(ctx) {
     const { el, ICONS, state: s, ui: { setTip } } = ctx;
 
+    let highlightedArcIdx = -1;
+    /** @type {number | undefined} */
+    let arcHighlightTimer;
+
+    function clearArcHighlight() {
+      clearTimeout(arcHighlightTimer);
+      arcHighlightTimer = undefined;
+      highlightedArcIdx = -1;
+      el.tapeArcSvg?.classList.remove('session-hint');
+    }
+
+    /**
+     * Briefly highlight a track segment on the tape arc.
+     * @param {string | number | null | undefined} trackIdOrIdx
+     * @param {number} [durationMs]
+     */
+    function flashTapeArcTrack(trackIdOrIdx, durationMs = 4500) {
+      clearArcHighlight();
+      const idx = typeof trackIdOrIdx === 'number'
+        ? trackIdOrIdx
+        : (trackIdOrIdx && s.trackIndexById ? s.trackIndexById[trackIdOrIdx] : -1);
+      if (idx === undefined || idx < 0 || idx >= s.tracks.length || idx === s.curIdx || !isTrackActive(s.tracks[idx])) {
+        renderTapeArc();
+        return;
+      }
+      highlightedArcIdx = idx;
+      el.tapeArcSvg?.classList.add('session-hint');
+      renderTapeArc();
+      arcHighlightTimer = window.setTimeout(() => {
+        clearArcHighlight();
+        renderTapeArc();
+      }, durationMs);
+    }
+
     /** @param {any} tr */
     const isTrackActive = (tr) => !tr || s.progressCache[tr.id]?.a !== false;
     const areAllActive = () => s.tracks.length > 0 && s.tracks.every(isTrackActive);
@@ -41,6 +75,9 @@
     function renderTapeArc() {
       const svg = el.tapeArcSvg;
       if (!svg || !el.playerCard) return;
+      if (highlightedArcIdx >= 0 && (highlightedArcIdx === s.curIdx || !s.tracks[highlightedArcIdx] || !isTrackActive(s.tracks[highlightedArcIdx]))) {
+        clearArcHighlight();
+      }
       const rect = el.playerCard.getBoundingClientRect();
       const w = Math.round(rect.width) + 8;
       const h = Math.round(rect.height) + 4;
@@ -83,7 +120,8 @@
       for (let i = 0; i < count; i++) {
         const { tr, idx } = activeItems[i];
         const segLen = Math.max(2, (weights[i] / totalW) * usable);
-        const cls = idx === s.curIdx ? 'tape-arc-seg current' : 'tape-arc-seg';
+        const isHighlighted = idx === highlightedArcIdx && idx !== s.curIdx;
+        const cls = 'tape-arc-seg' + (idx === s.curIdx ? ' current' : '') + (isHighlighted ? ' session-active' : '');
         const dash = `${segLen.toFixed(2)} ${(totalLen + 10).toFixed(2)}`;
         const dashOff = (-offset).toFixed(2);
         visParts.push(
@@ -184,6 +222,7 @@
       areAllActive,
       updatePlaylistExpandUI,
       renderTapeArc,
+      flashTapeArcTrack,
       updateHideInactiveUI,
       updateCountUI,
       setTrackActiveState,

@@ -4,8 +4,14 @@
   overflow: visible; pointer-events: none; opacity: 0.35; transition: opacity 0.2s ease;
 }
 .tape-arc-svg.hovering { opacity: 0.95; }
+.tape-arc-svg.session-hint { opacity: 0.9; }
 .tape-arc-seg { fill: none; stroke: #2c231f; stroke-width: 2; stroke-linecap: round; transition: stroke 0.16s ease, stroke-width 0.16s ease; }
 .tape-arc-seg.current { stroke: #9b7964; stroke-width: 2.5; }
+.tape-arc-seg.session-active { stroke: var(--accent-hi); stroke-width: 3; animation: tapeArcHintPulse 1.5s ease-in-out infinite; }
+@keyframes tapeArcHintPulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.45; }
+}
 .tape-arc-svg.hovering .tape-arc-seg { stroke: #443630; }
 .tape-arc-svg.hovering .tape-arc-seg.hovered { stroke: #c2a089; stroke-width: 3; }
 .tape-arc-svg.hovering .tape-arc-seg.current { stroke: var(--accent-hi); }

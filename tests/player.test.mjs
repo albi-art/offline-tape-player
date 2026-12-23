@@ -518,3 +518,259 @@ test('[stable/index.html] selectTrack smoothly ducks white noise during track sw
   assert.ok(gains[0].value > 0);
   assert.equal(sound.isAmbientKeepalivePlaying(), true);
 });
+
+for (const variant of ['stable/index.html', 'beta/index.html']) {
+  test(`[${variant}] tape_last updates on every track switch without clobbering Normal progress in Radio mode`, () => {
+    const startMs = 1_700_000_000_000;
+    const { api, window } = loadPlayerModule(variant, { nowMs: startMs });
+    window.URL = { createObjectURL: (f) => `blob:${f?.name || 'track'}`, revokeObjectURL: () => {} };
+    const noop = () => {};
+    const state = {
+      curIdx: 0,
+      curVolume: 1,
+      curSpeed: 1,
+      radioOn: false,
+      shuffleOn: false,
+      applyingFolder: false,
+      minimalView: false,
+      appClean: false,
+      fadingToPause: false,
+      serverClockOffsetMs: 0,
+      radioOffsetMs: 0,
+      activeTrackId: 't1',
+      activeTrackOffset: 42.5,
+      initSnapshot: { ts: startMs - 20_000, active_track: 't1', tracks: { t1: 10, t2: 5 } },
+      progressCache: { t1: { t: 42.5, a: true }, t2: { t: 12.25, a: true } },
+      tracks: [
+        { id: 't1', name: 't1.mp3', file: { name: 't1.mp3' }, duration: 100 },
+        { id: 't2', name: 't2.mp3', file: { name: 't2.mp3' }, duration: 100 },
+        { id: 't3', name: 't3.mp3', file: { name: 't3.mp3' }, duration: 100 }
+      ]
+    };
+    const ctx = {
+      el: api.el,
+      ICONS: {},
+      KEYS: { last: 'tape_last', prefs: 'tape_prefs', init: 'tape_init', clockOffset: 'tape_clock_offset' },
+      ALLOWED_EXTS: new Set(['mp3']),
+      MODES: { MODE_NORMAL: 0, MODE_RANDOM_PLUS: 1, MODE_RADIO: 2 },
+      state,
+      ui: { setTip: noop, showToast: noop },
+      sound: {},
+      clock: { getState: () => ({ breathDucking: false, clockTimerDucking: false, analogClockOn: false, calendarOn: false }), syncCompactClockSlot: noop },
+      modes: { syncAudioLoopToRadio: noop },
+      playlist: { updateCountUI: noop, updatePlaylistItem: noop, renderTapeArc: noop },
+      timers: { isStopwatchRunning: () => false }
+    };
+    ctx.library = window.TapeBeta.library.createLibraryController(ctx);
+    ctx.player = window.TapeBeta.player.createPlayerController(ctx);
+
+    // 1. Normal mode: selectTrack updates tape_last immediately and again on onloadedmetadata
+    api.el.audio.src = 'blob:t1.mp3';
+    api.el.audio.currentTime = 42.5;
+    ctx.player.selectTrack(1, false, false);
+    assert.deepEqual(JSON.parse(window.localStorage.getItem('tape_last')), ['t2', 12.25]);
+    assert.equal(state.activeTrackId, 't2');
+    assert.equal(state.progressCache.t1.t, 42.5);
+
+    api.el.audio.duration = 100;
+    api.el.audio.onloadedmetadata();
+    assert.deepEqual(JSON.parse(window.localStorage.getItem('tape_last')), ['t2', 12.25]);
+    assert.equal(state.progressCache.t2.t, 12.25);
+
+    // 2. Radio mode: switching t1 -> t2 updates tape_last without clobbering progressCache with drifted position
+    state.radioOn = true;
+    state.curIdx = 0;
+    state.progressCache.t1.t = 42.5;
+    state.progressCache.t2.t = 12.25;
+    api.el.audio.currentTime = 88.9;
+    ctx.player.selectTrack(1, false, false);
+    assert.deepEqual(JSON.parse(window.localStorage.getItem('tape_last')), ['t2', 12.25]);
+    assert.equal(state.activeTrackId, 't2');
+    assert.equal(state.progressCache.t1.t, 42.5);
+    assert.equal(state.progressCache.t2.t, 12.25);
+
+    api.el.audio.onloadedmetadata();
+    assert.deepEqual(JSON.parse(window.localStorage.getItem('tape_last')), ['t2', 12.25]);
+    assert.equal(state.progressCache.t2.t, 12.25);
+
+    // 3. Radio mode: switching to t3 (no progressCache entry) writes ['t3', 0] without creating drifted cache entry
+    ctx.player.selectTrack(2, false, false);
+    assert.deepEqual(JSON.parse(window.localStorage.getItem('tape_last')), ['t3', 0]);
+    assert.equal(state.activeTrackId, 't3');
+    assert.equal(state.progressCache.t3, undefined);
+    api.el.audio.onloadedmetadata();
+    assert.deepEqual(JSON.parse(window.localStorage.getItem('tape_last')), ['t3', 0]);
+    assert.equal(state.progressCache.t3, undefined);
+
+    // 4. persistCurrentProgress in Radio mode updates tape_last without clobbering progressCache
+    state.curIdx = 0;
+    api.el.audio.currentTime = 88.9;
+    ctx.library.persistCurrentProgress();
+    assert.deepEqual(JSON.parse(window.localStorage.getItem('tape_last')), ['t1', 42.5]);
+    assert.equal(state.progressCache.t1.t, 42.5);
+  });
+
+  test(`[${variant}] Radio session load prefers tape_last present in folder and flashes tape_init.a on tape arc`, async () => {
+    const startMs = 1_700_000_000_000;
+    const { api, window, advanceTime } = loadPlayerModule(variant, { nowMs: startMs });
+    window.URL = { createObjectURL: (f) => `blob:${f?.name || 'track'}`, revokeObjectURL: () => {} };
+    window.Audio = class { set src(v) {} };
+    const noop = () => {};
+    const id1 = api.hashTrackName('a.mp3');
+    const id2 = api.hashTrackName('b.mp3');
+    const id3 = api.hashTrackName('c.mp3');
+    const b64 = api.encodeInitSnapshotB64({ ts: startMs - 10_000, active_track: id1, tracks: { [id1]: 10, [id2]: 20 } });
+    const files = [
+      { name: 'a.mp3', webkitRelativePath: 'mix/a.mp3' },
+      { name: 'b.mp3', webkitRelativePath: 'mix/b.mp3' },
+      { name: 'c.mp3', webkitRelativePath: 'mix/c.mp3' },
+      { name: '_state.b64', webkitRelativePath: 'mix/_state.b64', text: async () => b64 }
+    ];
+    api.el.playerCard.getBoundingClientRect = () => ({ width: 320, height: 180, top: 0, bottom: 180, left: 0, right: 320 });
+    api.el.plEl.innerHTML = '';
+    api.el.plEl.appendChild = (frag) => { api.el.plEl.children = [...(frag.children || [])]; };
+    window.document.createDocumentFragment = () => {
+      const children = [];
+      return { children, appendChild: (n) => children.push(n) };
+    };
+    const origCreate = window.document.createElement.bind(window.document);
+    window.document.createElement = (tag) => {
+      const n = origCreate(tag);
+      n.children = [origCreate('button'), origCreate('div'), origCreate('div'), origCreate('div')];
+      n.children[2].children = [origCreate('span'), origCreate('span')];
+      return n;
+    };
+
+    const makeCtx = (state) => {
+      const ctx = {
+        el: api.el,
+        ICONS: { eye: '', eyeOff: '', upDown: '' },
+        KEYS: { last: 'tape_last', prefs: 'tape_prefs', init: 'tape_init', clockOffset: 'tape_clock_offset' },
+        ALLOWED_EXTS: new Set(['mp3']),
+        MODES: { MODE_NORMAL: 0, MODE_RANDOM_PLUS: 1, MODE_RADIO: 2 },
+        state,
+        ui: { setTip: noop, showToast: noop },
+        sound: { setBgNoise: noop, setAmbient: noop },
+        clock: { getState: () => ({ breathDucking: false, clockTimerDucking: false, analogClockOn: false, calendarOn: false }), syncCompactClockSlot: noop },
+        modes: { syncAudioLoopToRadio: noop, setMode: (m) => { state.mode = m; state.radioOn = m === 2; } },
+        timers: { isStopwatchRunning: () => false },
+        setSheets: noop
+      };
+      ctx.playlist = window.TapeBeta.playlist.createPlaylistController(ctx);
+      ctx.library = window.TapeBeta.library.createLibraryController(ctx);
+      ctx.player = window.TapeBeta.player.createPlayerController(ctx);
+      return ctx;
+    };
+
+    // 1. tape_last (id2) IS in tape_init.t -> starts on id2, keeps cache/last, flashes id1 (index 0) on tape arc
+    window.localStorage.setItem('tape_last', JSON.stringify([id2, 42.5]));
+    const state1 = {
+      curIdx: -1, curVolume: 1, curSpeed: 1, mode: 2, radioOn: true, shuffleOn: false,
+      applyingFolder: false, minimalView: false, appClean: false, fadingToPause: false,
+      serverClockOffsetMs: 0, radioOffsetMs: 0, bgNoiseOn: false,
+      ambient: { purr: { on: false, vol: 0.35 }, fire: { on: false, vol: 0.35 } },
+      activeTrackId: null, activeTrackOffset: 0, initSnapshot: null, progressCache: {},
+      tracks: [], trackIndexById: {}
+    };
+    const ctx1 = makeCtx(state1);
+    await ctx1.library.applyFiles(files, { folderName: 'mix' });
+    assert.equal(state1.tracks[state1.curIdx]?.id, id2);
+    assert.deepEqual(JSON.parse(window.localStorage.getItem('tape_last')), [id2, 42.5]);
+    assert.equal(state1.progressCache[id2].t, 42.5);
+    assert.equal(api.el.tapeArcSvg.classList.contains('session-hint'), true);
+    assert.match(api.el.tapeArcSvg.innerHTML, /tape-arc-seg session-active" data-seg-idx="0"/);
+
+    // Highlight clears automatically after 4.5s
+    advanceTime(4600);
+    assert.equal(api.el.tapeArcSvg.classList.contains('session-hint'), false);
+    assert.doesNotMatch(api.el.tapeArcSvg.innerHTML, /session-active/);
+
+    // 2. tape_last NOT in tape_init.t -> falls back to tape_init.a (id1) with no arc hint
+    window.localStorage.setItem('tape_last', JSON.stringify(['unknown_id', 15]));
+    const state2 = {
+      curIdx: -1, curVolume: 1, curSpeed: 1, mode: 2, radioOn: true, shuffleOn: false,
+      applyingFolder: false, minimalView: false, appClean: false, fadingToPause: false,
+      serverClockOffsetMs: 0, radioOffsetMs: 0, bgNoiseOn: false,
+      ambient: { purr: { on: false, vol: 0.35 }, fire: { on: false, vol: 0.35 } },
+      activeTrackId: null, activeTrackOffset: 0, initSnapshot: null, progressCache: {},
+      tracks: [], trackIndexById: {}
+    };
+    const ctx2 = makeCtx(state2);
+    await ctx2.library.applyFiles(files, { folderName: 'mix' });
+    assert.equal(state2.tracks[state2.curIdx]?.id, id1);
+    assert.equal(api.el.tapeArcSvg.classList.contains('session-hint'), false);
+    assert.doesNotMatch(api.el.tapeArcSvg.innerHTML, /session-active/);
+
+    // 3. Pasted session defaults Sync track=true (switches to snap.active_track without arc hint);
+    // unchecking Sync track keeps the current track, preserves its cached pos, and flashes snap.active_track
+    const pastedSnap = api.parseRawStateBase64(b64);
+    assert.ok(pastedSnap);
+    state2.curIdx = 1;
+    state2.activeTrackId = id2;
+    state2.activeTrackOffset = 33.5;
+    state2.progressCache[id2] = { t: 33.5, a: true };
+    api.el.pasteTrackWrap.style = {};
+    ctx2.library.openPastePrompt(b64);
+    assert.equal(api.el.pasteTrackChk.checked, true);
+    assert.equal(api.el.pasteTrackWrap.style.display, '');
+    ctx2.library.applyPendingPastePrompt();
+    assert.equal(state2.tracks[state2.curIdx]?.id, id1);
+    assert.equal(api.el.tapeArcSvg.classList.contains('session-hint'), false);
+
+    state2.curIdx = 1;
+    state2.activeTrackId = id2;
+    state2.activeTrackOffset = 33.5;
+    state2.progressCache[id2] = { t: 33.5, a: true };
+    ctx2.library.openPastePrompt(b64);
+    api.el.pasteTrackChk.checked = false;
+    ctx2.library.applyPendingPastePrompt();
+    assert.equal(state2.tracks[state2.curIdx]?.id, id2);
+    assert.equal(state2.progressCache[id2].t, 33.5);
+    assert.equal(api.el.tapeArcSvg.classList.contains('session-hint'), true);
+    assert.match(api.el.tapeArcSvg.innerHTML, /tape-arc-seg session-active" data-seg-idx="0"/);
+
+    ctx2.player.selectTrack(0, false, false);
+    assert.equal(api.el.tapeArcSvg.classList.contains('session-hint'), false);
+    assert.doesNotMatch(api.el.tapeArcSvg.innerHTML, /session-active/);
+
+    // 4. Second reload in Radio mode WITHOUT _state.b64 or #s= hash preserves matching tape_init,
+    // starts from tape_last (id2), and still flashes tape_init.a (id1) on the tape arc
+    const origTs = startMs - 10_000;
+    window.localStorage.setItem('tape_last', JSON.stringify([id2, 42.5]));
+    const state3 = {
+      curIdx: -1, curVolume: 1, curSpeed: 1, mode: 2, radioOn: true, shuffleOn: false,
+      applyingFolder: false, minimalView: false, appClean: false, fadingToPause: false,
+      serverClockOffsetMs: 0, radioOffsetMs: 0, bgNoiseOn: false,
+      ambient: { purr: { on: false, vol: 0.35 }, fire: { on: false, vol: 0.35 } },
+      activeTrackId: null, activeTrackOffset: 0,
+      initSnapshot: { ts: origTs, active_track: id1, tracks: { [id1]: 10, [id2]: 20 } },
+      progressCache: {}, tracks: [], trackIndexById: {}
+    };
+    window.localStorage.setItem('tape_init', JSON.stringify({ ts: origTs, a: id1, t: { [id1]: 10, [id2]: 20 } }));
+    const ctx3 = makeCtx(state3);
+    await ctx3.library.applyFiles(files.slice(0, 2), { folderName: 'mix' });
+    const storedInit3 = JSON.parse(window.localStorage.getItem('tape_init'));
+    assert.equal(storedInit3.a, id1);
+    assert.equal(storedInit3.ts, origTs);
+    assert.equal(state3.tracks[state3.curIdx]?.id, id2);
+    assert.equal(api.el.tapeArcSvg.classList.contains('session-hint'), true);
+    assert.match(api.el.tapeArcSvg.innerHTML, /tape-arc-seg session-active" data-seg-idx="0"/);
+
+    // 5. Folder track (id3) NOT listed in tape_init.t still preserves tape_last and flashes tape_init.a
+    window.localStorage.setItem('tape_last', JSON.stringify([id3, 0]));
+    const state4 = {
+      curIdx: -1, curVolume: 1, curSpeed: 1, mode: 2, radioOn: true, shuffleOn: false,
+      applyingFolder: false, minimalView: false, appClean: false, fadingToPause: false,
+      serverClockOffsetMs: 0, radioOffsetMs: 0, bgNoiseOn: false,
+      ambient: { purr: { on: false, vol: 0.35 }, fire: { on: false, vol: 0.35 } },
+      activeTrackId: null, activeTrackOffset: 0, initSnapshot: null, progressCache: {},
+      tracks: [], trackIndexById: {}
+    };
+    const ctx4 = makeCtx(state4);
+    await ctx4.library.applyFiles(files, { folderName: 'mix' });
+    assert.equal(state4.tracks[state4.curIdx]?.id, id3);
+    assert.deepEqual(JSON.parse(window.localStorage.getItem('tape_last')), [id3, 0]);
+    assert.equal(api.el.tapeArcSvg.classList.contains('session-hint'), true);
+    assert.match(api.el.tapeArcSvg.innerHTML, /tape-arc-seg session-active" data-seg-idx="0"/);
+  });
+}
