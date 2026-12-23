@@ -99,6 +99,8 @@
     };
     const notifyReturnIfAway = () => {
       if (document.hidden) return;
+      ctx.timers?.updateSleepBarUI?.();
+      ctx.sound?.scheduleHalfHourChime?.();
       s.sleepWaitReturn = s.sleepPreset !== '0';
       ctx.clock.onReturnFocus();
       if (!awaySinceMs) return;
@@ -122,8 +124,6 @@
             ctx.clock.stopAnalogClockLoop();
           } else {
             notifyReturnIfAway();
-            ctx.sound.scheduleHalfHourChime();
-            ctx.timers.updateSleepBarUI();
             ctx.clock.onTabVisible();
             if (!el.audio.paused) ctx.player.startReelLoop();
           }

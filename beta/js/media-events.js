@@ -15,13 +15,17 @@
     const { MODE_RANDOM_PLUS } = MODES;
 
     if ('mediaSession' in navigator) {
+      const clearSleepWaitOnResume = () => {
+        if (s.sleepWaitReturn && s.sleepPreset === '0') ctx.sound?.scheduleHalfHourChime?.();
+        s.sleepWaitReturn = s.sleepPreset !== '0';
+      };
       const resumeMainTrackFromKeepalive = () => {
         if (!el.audio.paused || !el.audio.src) return false;
         const ambientPaused = Boolean(ctx.sound.isAmbientPausedViaKeepalive?.());
         if (!ctx.sound.isAmbientKeepalivePlaying?.() && !ambientPaused) return false;
         if (ambientPaused) ctx.sound.disableAllAmbient?.({ persist: false, silent: true, fadeMs: 50 });
         ctx.sound.stopAmbientKeepalive?.();
-        el.audio.play().then(() => { s.sleepWaitReturn = s.sleepPreset !== '0'; }).catch(() => {});
+        el.audio.play().then(clearSleepWaitOnResume).catch(() => {});
         return true;
       };
       /** @type {[MediaSessionAction, MediaSessionActionHandler][]} */
@@ -35,7 +39,7 @@
             ctx.sound.toggleAmbientFromHeadset?.();
             return;
           }
-          el.audio.play().then(() => { s.sleepWaitReturn = s.sleepPreset !== '0'; }).catch(() => {});
+          el.audio.play().then(clearSleepWaitOnResume).catch(() => {});
         }],
         ['pause', () => {
           if (!el.audio.paused) {

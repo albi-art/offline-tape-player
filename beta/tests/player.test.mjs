@@ -3629,3 +3629,98 @@ test('[beta/index.html] openFolder tries readwrite first, falls back to read, an
   await lib.openFolder();
   assert.deepEqual(pickerCalls, [{ mode: 'readwrite' }]);
 });
+
+test('[beta/index.html] returning from sleep settles expired timer, reschedules chime before clearing sleepWaitReturn, and sets wait flag for end/load', () => {
+  const t1215 = new Date(2026, 11, 23, 12, 15, 0, 0).getTime();
+  const { api, window, setNowMs, advanceTime, oscillatorLog } = loadPlayerModule('beta/index.html', { nowMs: t1215 });
+
+  // 1. Setup real sound, timers, and shareIo lifecycle events wired together
+  const listeners = new Map();
+  window.addEventListener = (type, fn) => {
+    if (!listeners.has(type)) listeners.set(type, []);
+    listeners.get(type).push(fn);
+  };
+  const emitWindow = (type) => {
+    for (const fn of (listeners.get(type) || [])) fn({ type });
+  };
+  const noop = () => {};
+  api.el.launcher.classList.add('hidden');
+  api.el.audio.src = 'blob:fake';
+  api.el.audio.paused = false;
+  api.el.audio.volume = 1;
+  const state = {
+    curVolume: 1, chimeOn: true, bgNoiseOn: false, bgNoiseVol: 0.35,
+    ambient: { purr: { on: false, vol: 0.35 }, fire: { on: false, vol: 0.35 } },
+    sleepEndMs: 0, sleepTotalMs: 0, sleepPreset: '0', sleepEndOfTrack: false, sleepWaitReturn: false,
+    tracks: [], curIdx: -1, pickingFolder: false, fadingToPause: false
+  };
+  const ctx = {
+    el: api.el,
+    ICONS: { up: '', down: '' },
+    KEYS: { sleepTs: 'tape_sleep_ts' },
+    state,
+    ui: { showToast: noop, setTip: noop, renderQrPopup: noop, closeQrPopup: noop, getCurrentQrLink: () => '' },
+    modes: { syncAudioLoopToRadio: noop, exitRadioIfActive: noop },
+    clock: { onReturnFocus: noop, onTabVisible: noop, stopAnalogClockLoop: noop, getState: () => ({ breathNoiseDucking: false, clockTimerNoiseDucking: false }), clearNoiseDuckFlags: noop },
+    library: { buildRawStateBase64: () => '', getSyncedNowMs: () => window.Date.now(), persistCurrentProgress: noop, savePrefs: noop },
+    player: { getTrackDuration: () => 100, startReelLoop: noop, stopReelLoop: noop }
+  };
+  ctx.sound = window.TapeBeta.sound.createSoundController(ctx);
+  ctx.timers = window.TapeBeta.timers.createTimersController(ctx);
+  window.TapeBeta.shareIo.bindShareAndLifecycleEvents(ctx);
+
+  // Schedule 12:30 chime and set 15m sleep timer at 12:15
+  ctx.sound.scheduleHalfHourChime();
+  ctx.timers.setSleepTimer(15);
+  assert.equal(state.sleepWaitReturn, true);
+
+  // Jump clock to 12:30:20 (within 75s drift window of 12:30) and fire focus return.
+  // Return handler must settle expired sleep timer AND reschedule chime to 13:00 before clearing sleepWaitReturn.
+  emitWindow('blur');
+  setNowMs(new Date(2026, 11, 23, 12, 30, 20, 0).getTime());
+  emitWindow('focus');
+  assert.equal(state.sleepPreset, '0');
+  assert.equal(state.sleepEndMs, 0);
+  assert.equal(state.sleepWaitReturn, false);
+
+  oscillatorLog.length = 0;
+  advanceTime(1000);
+  assert.equal(oscillatorLog.length, 0, 'Stale 12:30 chime within 75s window must not fire after focus reschedule');
+
+  // Next scheduled chime at 13:00:00.050 fires normally
+  advanceTime(29 * 60 * 1000 + 40_000);
+  assert.equal(oscillatorLog.length, 10, 'Rescheduled 13:00 chime must fire on time');
+
+  // 2. Focus return when sleepEndMs has passed while asleep settles timer and clears sleepWaitReturn
+  const t1400 = new Date(2026, 11, 23, 14, 0, 0, 0).getTime();
+  setNowMs(t1400);
+  state.sleepEndMs = t1400 - 1000;
+  state.sleepTotalMs = 15 * 60 * 1000;
+  state.sleepPreset = '15';
+  state.sleepWaitReturn = true;
+  emitWindow('focus');
+  assert.equal(state.sleepPreset, '0');
+  assert.equal(state.sleepEndMs, 0);
+  assert.equal(state.sleepWaitReturn, false);
+
+  // 3. setSleepTimer('end') and loadSleepTimer() set sleepWaitReturn = true
+  ctx.timers.setSleepTimer('end');
+  assert.equal(state.sleepWaitReturn, true);
+  assert.equal(state.sleepEndOfTrack, true);
+
+  state.sleepWaitReturn = false;
+  state.sleepEndOfTrack = false;
+  state.sleepPreset = '0';
+  window.localStorage.setItem('tape_sleep_ts', '-1');
+  ctx.timers.loadSleepTimer();
+  assert.equal(state.sleepWaitReturn, true);
+  assert.equal(state.sleepEndOfTrack, true);
+
+  ctx.timers.clearSleepTimer();
+  assert.equal(state.sleepWaitReturn, false);
+  window.localStorage.setItem('tape_sleep_ts', String(window.Date.now() + 10 * 60 * 1000));
+  ctx.timers.loadSleepTimer();
+  assert.equal(state.sleepWaitReturn, true);
+  assert.equal(state.sleepPreset, '15');
+  ctx.timers.clearSleepTimer();
+});

@@ -73,8 +73,11 @@
   function createSoundController(ctx) {
     const { el, ICONS, state: s, ui: { showToast } } = ctx;
 
+    const CHIME_MAX_LATE_MS = 75 * 1000;
+    const CHIME_MAX_EARLY_MS = 5 * 1000;
     /** @type {number | undefined} */
     let chimeNextTimer;
+    let lastChimeTargetMs = 0;
     /** @type {number | undefined} */
     let chimeHideTimer;
     /** @type {number | undefined} */
@@ -752,16 +755,22 @@
     /**
      * @param {boolean} [force]
      * @param {boolean | null} [forceFullHour]
+     * @param {Date | null} [displayOverride]
      */
-    function triggerHalfHourChime(force = false, forceFullHour = null) {
+    function triggerHalfHourChime(force = false, forceFullHour = null, displayOverride = null) {
       let suppressChime = s.sleepWaitReturn;
       if (!force && !s.chimeOn || suppressChime) return;
       if (!el.launcher.classList.contains('hidden')) return;
       const now = new Date();
       const isFullHour = forceFullHour !== null ? forceFullHour : now.getMinutes() === 0;
-      const displayDate = (forceFullHour === true && now.getMinutes() === 59) ? new Date(now.getTime() + 60000) : new Date(now.getTime());
-      if (forceFullHour === true) displayDate.setMinutes(0, 0, 0);
-      else if (forceFullHour === false) displayDate.setMinutes(30, 0, 0);
+      let displayDate;
+      if (displayOverride instanceof Date) {
+        displayDate = new Date(displayOverride.getTime());
+      } else {
+        displayDate = (forceFullHour === true && now.getMinutes() === 59) ? new Date(now.getTime() + 60000) : new Date(now.getTime());
+        if (forceFullHour === true) displayDate.setMinutes(0, 0, 0);
+        else if (forceFullHour === false) displayDate.setMinutes(30, 0, 0);
+      }
       const visMs = isFullHour ? 8200 : 7000;
       showSheetClock(displayDate, visMs);
       runChimeAudioSequence(isFullHour);
@@ -771,11 +780,21 @@
       clearTimeout(chimeNextTimer);
       const now = new Date();
       const mins = now.getMinutes();
-      const nextMin = mins < 30 ? 30 : 60;
-      const targetIsFullHour = nextMin === 60;
-      const delayMs = ((nextMin - mins) * 60 - now.getSeconds()) * 1000 - now.getMilliseconds() + 50;
+      let nextMin = mins < 30 ? 30 : 60;
+      let targetDate = new Date(now.getFullYear(), now.getMonth(), now.getDate(), now.getHours(), nextMin, 0, 0);
+      if (targetDate.getTime() <= lastChimeTargetMs) {
+        nextMin += 30;
+        targetDate = new Date(now.getFullYear(), now.getMonth(), now.getDate(), now.getHours(), nextMin, 0, 0);
+      }
+      const targetMs = targetDate.getTime();
+      const targetIsFullHour = targetDate.getMinutes() === 0;
+      const delayMs = targetMs - now.getTime() + 50;
       chimeNextTimer = window.setTimeout(() => {
-        triggerHalfHourChime(false, targetIsFullHour);
+        const driftMs = Date.now() - targetMs;
+        if (targetMs > lastChimeTargetMs && driftMs >= -CHIME_MAX_EARLY_MS && driftMs <= CHIME_MAX_LATE_MS) {
+          lastChimeTargetMs = targetMs;
+          triggerHalfHourChime(false, targetIsFullHour, targetDate);
+        }
         scheduleHalfHourChime();
       }, Math.max(1000, delayMs));
     }

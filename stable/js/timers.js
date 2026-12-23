@@ -47,6 +47,7 @@
       if (ts === -1) {
         s.sleepPreset = 'end';
         s.sleepEndOfTrack = true;
+        s.sleepWaitReturn = true;
         ctx.modes.syncAudioLoopToRadio();
         sleepTickTimer = window.setInterval(updateSleepBarUI, 1000);
         updateSleepBarUI();
@@ -61,6 +62,7 @@
       s.sleepPreset = is30 ? '30' : '15';
       s.sleepTotalMs = (is30 ? 30 : 15) * 60 * 1000;
       s.sleepEndMs = ts;
+      s.sleepWaitReturn = true;
       sleepTimer = window.setTimeout(finishSleepTimer, remMs);
       sleepTickTimer = window.setInterval(updateSleepBarUI, 1000);
       updateSleepBarUI();
@@ -152,6 +154,7 @@
       if (key === 'end') {
         s.sleepPreset = 'end';
         s.sleepEndOfTrack = true;
+        s.sleepWaitReturn = true;
         saveSleepTimer();
         ctx.modes.syncAudioLoopToRadio();
         sleepTickTimer = window.setInterval(updateSleepBarUI, 1000);

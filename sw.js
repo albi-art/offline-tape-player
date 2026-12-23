@@ -1,5 +1,5 @@
-const STABLE_VER = 14;
-const BETA_VER = 93;
+const STABLE_VER = 15;
+const BETA_VER = 94;
 const CACHE_NAME = `offline-tape-player-s${STABLE_VER}-b${BETA_VER}`;
 const APP_SHELL = [
   './',

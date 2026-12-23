@@ -431,13 +431,17 @@
     };
 
     if ('mediaSession' in navigator) {
+      const clearSleepWaitOnResume = () => {
+        if (s.sleepWaitReturn && s.sleepPreset === '0') ctx.sound?.scheduleHalfHourChime?.();
+        s.sleepWaitReturn = s.sleepPreset !== '0';
+      };
       const resumeMainTrackFromKeepalive = () => {
         if (!el.audio.paused || !el.audio.src) return false;
         const ambientPaused = Boolean(ctx.sound.isAmbientPausedViaKeepalive?.());
         if (!ctx.sound.isAmbientKeepalivePlaying?.() && !ambientPaused) return false;
         if (ambientPaused) ctx.sound.disableAllAmbient?.({ persist: false, silent: true, fadeMs: 50 });
         ctx.sound.stopAmbientKeepalive?.();
-        el.audio.play().then(() => { s.sleepWaitReturn = s.sleepPreset !== '0'; }).catch(() => {});
+        el.audio.play().then(clearSleepWaitOnResume).catch(() => {});
         return true;
       };
       /** @type {[MediaSessionAction, MediaSessionActionHandler][]} */
@@ -451,7 +455,7 @@
             ctx.sound.pauseAmbientKeepaliveExternal();
             return;
           }
-          el.audio.play().then(() => { s.sleepWaitReturn = s.sleepPreset !== '0'; }).catch(() => {});
+          el.audio.play().then(clearSleepWaitOnResume).catch(() => {});
         }],
         ['pause', () => {
           if (!el.audio.paused) {
@@ -619,6 +623,8 @@
     };
     const notifyReturnIfAway = () => {
       if (document.hidden) return;
+      ctx.timers?.updateSleepBarUI?.();
+      ctx.sound?.scheduleHalfHourChime?.();
       s.sleepWaitReturn = s.sleepPreset !== '0';
       ctx.clock.onReturnFocus();
       if (!awaySinceMs) return;
@@ -640,8 +646,6 @@
             ctx.clock.stopAnalogClockLoop();
           } else {
             notifyReturnIfAway();
-            ctx.sound.scheduleHalfHourChime();
-            ctx.timers.updateSleepBarUI();
             ctx.clock.onTabVisible();
             if (!el.audio.paused) ctx.player.startReelLoop();
           }

@@ -202,15 +202,32 @@ export function loadPlayerModule(relPath, { nowMs = 1_700_000_000_000, rafThrows
         }
       }
       if (!earliest) break;
-      currentMs = earliest.t.runAt;
+      currentMs = Math.max(currentMs, earliest.t.runAt);
       if (earliest.t.interval !== null) {
-        earliest.t.runAt += earliest.t.interval;
+        earliest.t.runAt = Math.max(earliest.t.runAt + earliest.t.interval, currentMs + earliest.t.interval);
       } else {
         timers.delete(earliest.id);
       }
       earliest.t.fn();
     }
     currentMs = target;
+  };
+
+  const fireNextTimer = () => {
+    let earliest = null;
+    for (const [id, t] of timers.entries()) {
+      if (!earliest || t.runAt < earliest.t.runAt) {
+        earliest = { id, t };
+      }
+    }
+    if (!earliest) return false;
+    if (earliest.t.interval !== null) {
+      earliest.t.runAt = Math.max(earliest.t.runAt + earliest.t.interval, currentMs + earliest.t.interval);
+    } else {
+      timers.delete(earliest.id);
+    }
+    earliest.t.fn();
+    return true;
   };
 
   const oscillatorLog = [];
@@ -317,6 +334,7 @@ export function loadPlayerModule(relPath, { nowMs = 1_700_000_000_000, rafThrows
     oscillatorLog,
     getAudioCtxOptions: () => lastAudioCtxOptions,
     advanceTime,
+    fireNextTimer,
     setNowMs: (ms) => { currentMs = ms; },
     getNowMs: () => currentMs
   };
@@ -475,5 +493,57 @@ export function registerCorePlayerTests(testFn, variant) {
     oscillatorLog.length = 0;
     advanceTime(30 * 60 * 1000 + 200);
     assert.equal(oscillatorLog.length, 6, '18:30 chime must play 3 notes (6 oscillators)');
+  });
+
+  testFn(`[${variant}] scheduleHalfHourChime skips stale wakeups and handles early wakeups without double-chime`, () => {
+    const t0015 = new Date(2026, 11, 23, 0, 15, 0, 0).getTime();
+    const { api, setNowMs, advanceTime, fireNextTimer, oscillatorLog } = loadPlayerModule(variant, { nowMs: t0015 });
+
+    api.el.launcher.classList.add('hidden');
+    api.setState({ chimeOn: true });
+    api.scheduleHalfHourChime();
+
+    // 1. OS sleep jump from 00:15 to 12:48: overdue 00:30 timer must NOT chime or show 12:30
+    setNowMs(new Date(2026, 11, 23, 12, 48, 0, 0).getTime());
+    advanceTime(1);
+    assert.equal(oscillatorLog.length, 0, 'Stale overdue chime must be skipped after sleep jump');
+    assert.equal(api.el.sheetBtn.classList.contains('chime'), false, 'Bottom button must not show stale 12:30');
+
+    // 2. Advancing 12m to 13:00:00.200 chimes 13:00 full hour and displays 13:00
+    advanceTime(12 * 60 * 1000 + 200);
+    assert.equal(oscillatorLog.length, 10, 'Next real 13:00 chime must play 5 notes (10 oscillators)');
+    assert.equal(api.el.sheetBtn.classList.contains('chime'), true);
+    const clockNode = api.el.chevron.children[0];
+    const clockText = clockNode?.children?.map((c) => c.textContent).join('') || '';
+    assert.match(clockText, /^(13|01):00$/, `Expected 13:00 (or 01:00 in 12h locale) on bottom button, got "${clockText}"`);
+
+    // 3. Slightly early wakeup (-100ms before 18:00:00) chimes 18:00 once and does not double-chime 1s later
+    advanceTime(9000);
+    oscillatorLog.length = 0;
+    const t1745 = new Date(2026, 11, 23, 17, 45, 0, 0).getTime();
+    const t1800 = new Date(2026, 11, 23, 18, 0, 0, 0).getTime();
+    setNowMs(t1745);
+    api.scheduleHalfHourChime();
+    setNowMs(t1800 - 100);
+    assert.equal(fireNextTimer(), true);
+    advanceTime(80);
+    assert.equal(oscillatorLog.length, 10, 'Slightly early wakeup (-100ms) should chime 18:00');
+    const earlyClockNode = api.el.chevron.children[0];
+    const earlyClockText = earlyClockNode?.children?.map((c) => c.textContent).join('') || '';
+    assert.match(earlyClockText, /^(18|06):00$/, `Expected 18:00 (or 06:00 in 12h locale) on early wakeup, got "${earlyClockText}"`);
+    oscillatorLog.length = 0;
+    advanceTime(1200);
+    assert.equal(oscillatorLog.length, 0, 'Must not double-chime 1s after slightly early wakeup');
+    advanceTime(8000);
+
+    // 4. Severely early wakeup (-10s before 18:30:00) must NOT chime early, then chimes on time at 18:30:00
+    oscillatorLog.length = 0;
+    const t1830 = new Date(2026, 11, 23, 18, 30, 0, 0).getTime();
+    setNowMs(t1830 - 10_000);
+    assert.equal(fireNextTimer(), true);
+    advanceTime(80);
+    assert.equal(oscillatorLog.length, 0, 'Severely early wakeup (-10s) must not chime');
+    advanceTime(10_200);
+    assert.equal(oscillatorLog.length, 6, 'Rescheduled chime must fire on time at 18:30:00');
   });
 }
