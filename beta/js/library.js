@@ -305,6 +305,11 @@
               if (s.activeTrackId && id === s.activeTrackId && (!radioSelected || lastInFolder)) continue;
               s.progressCache[id] = { t: off, a: s.progressCache[id]?.a !== false };
             }
+            for (const id of fileTrackIds) {
+              if (s.activeTrackId && id === s.activeTrackId && (!radioSelected || lastInFolder)) continue;
+              if (Object.hasOwn(snap.tracks, id)) continue;
+              if (s.progressCache[id]) s.progressCache[id].t = 0;
+            }
             if (snap.active_track && (!s.activeTrackId || (s.radioOn && !lastInFolder))) {
               saveLastTrack(snap.active_track, Number(snap.tracks[snap.active_track]) || 0);
             }
@@ -516,6 +521,11 @@
         if (keepCurrent && enableRadio && id === currentId) continue;
         s.progressCache[id] = { t: off, a: s.progressCache[id]?.a !== false };
       }
+      for (const tr of s.tracks) {
+        if (keepCurrent && enableRadio && tr.id === currentId) continue;
+        if (snap.tracks && Object.hasOwn(snap.tracks, tr.id)) continue;
+        if (s.progressCache[tr.id]) s.progressCache[tr.id].t = 0;
+      }
       setTapeInit(snap.b64, snap, { autoRadio: Boolean(enableRadio) });
       if (!enableRadio && s.mode === MODE_RADIO) {
         ctx.modes.setMode(MODE_NORMAL);
@@ -561,7 +571,7 @@
       pendingPasteSnap = snap;
       const trackCount = Object.keys(snap.tracks || {}).length;
       const tsLabel = snap.ts > 0 ? new Date(snap.ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '--:--';
-      if (el.pastePromptMeta) el.pastePromptMeta.textContent = `${trackCount} tr · ${tsLabel}`;
+      if (el.pastePromptMeta) el.pastePromptMeta.textContent = trackCount > 0 ? `${trackCount} tr · ${tsLabel}` : tsLabel;
       if (el.pasteRadioChk) el.pasteRadioChk.checked = true;
       if (el.pasteTrackChk) el.pasteTrackChk.checked = true;
       if (el.pasteTrackWrap) {
@@ -618,13 +628,16 @@
       const map = {};
       for (const [id, v] of Object.entries(s.progressCache)) {
         if (!v || !Number.isFinite(v.t)) continue;
-        map[id] = round3(Math.max(0, v.t));
+        const off = round3(Math.max(0, v.t));
+        if (off > 0) map[id] = off;
       }
       let curTrackId = s.activeTrackId || null;
       if (s.curIdx >= 0 && s.tracks[s.curIdx]) {
         curTrackId = s.tracks[s.curIdx].id;
         if (el.audio.src && Number.isFinite(el.audio.currentTime)) {
-          map[curTrackId] = round3(Math.max(0, el.audio.currentTime));
+          const curOff = round3(Math.max(0, el.audio.currentTime));
+          if (curOff > 0) map[curTrackId] = curOff;
+          else delete map[curTrackId];
         }
       }
       const m = buildInactiveMask();
@@ -665,6 +678,13 @@
       for (const [id, off] of Object.entries(snap.tracks)) {
         if (lastInFolder && id === s.activeTrackId) continue;
         s.progressCache[id] = { t: off, a: s.progressCache[id]?.a !== false };
+      }
+      if (fileTrackIds) {
+        for (const id of fileTrackIds) {
+          if (lastInFolder && id === s.activeTrackId) continue;
+          if (Object.hasOwn(snap.tracks, id)) continue;
+          if (s.progressCache[id]) s.progressCache[id].t = 0;
+        }
       }
       if (snap.active_track && !lastInFolder) {
         const off = Number(snap.tracks[snap.active_track]) || 0;
@@ -949,7 +969,9 @@
     function buildStateBase64ForTracks(tracks, ts) {
       /** @type {Record<string, number>} */
       const positions = {};
+      const includedIds = new Set();
       for (const tr of tracks) {
+        includedIds.add(tr.id);
         const cached = s.progressCache[tr.id]?.t;
         const snapshot = s.initSnapshot?.tracks?.[tr.id];
         let pos = Number.isFinite(cached) ? cached : (Number.isFinite(snapshot) ? snapshot : 0);
@@ -957,12 +979,13 @@
           el.audio.src && Number.isFinite(el.audio.currentTime)) {
           pos = el.audio.currentTime;
         }
-        positions[tr.id] = round3(Math.max(0, pos));
+        const rounded = round3(Math.max(0, pos));
+        if (rounded > 0) positions[tr.id] = rounded;
       }
 
       const currentId = (s.curIdx >= 0 && s.tracks[s.curIdx]?.id) || s.activeTrackId;
       const payload = { t: positions, ts: Math.round(ts) };
-      if (currentId && Object.hasOwn(positions, currentId)) payload.a = currentId;
+      if (currentId && includedIds.has(currentId)) payload.a = currentId;
       return encodeBase64Url(JSON.stringify(payload));
     }
 

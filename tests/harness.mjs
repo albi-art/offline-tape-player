@@ -410,6 +410,22 @@ export function registerCorePlayerTests(testFn, variant) {
     assert.equal(emptyNorm.active_track, null);
     assert.deepEqual({ ...emptyNorm.tracks }, {});
 
+    const zeroFiltered = api.normalizeSnapshotObj({
+      ts: 1_700_000_000_000,
+      a: 'z0',
+      t: { z0: 0, neg: -5, tiny: 0.0001, keep: 12.3456 }
+    });
+    assert.equal(zeroFiltered.active_track, 'z0');
+    assert.deepEqual({ ...zeroFiltered.tracks }, { keep: 12.346 });
+    const zeroB64 = api.encodeInitSnapshotB64({
+      ts: 1_700_000_000_000,
+      active_track: 'z0',
+      tracks: { z0: 0, neg: -1, tiny: 0.0004, keep: 7.5 }
+    });
+    const decodedZero = JSON.parse(api.decodeBase64Url(zeroB64));
+    assert.equal(decodedZero.a, 'z0');
+    assert.deepEqual(decodedZero.t, { keep: 7.5 });
+
     assert.equal(api.parseBase36BigInt('0'), 0n);
     assert.equal(api.parseBase36BigInt('1z'), 71n);
     assert.equal(api.parseBase36BigInt('zzzzzzzzzz'), BigInt(parseInt('zzzzzzzzzz', 36)));

@@ -24,8 +24,16 @@
 
   /** @param {InitSnapshot} snap */
   function serializeInitSnapshot(snap) {
+    /** @type {Record<string, number>} */
+    const tracks = {};
+    if (isObj(snap.tracks)) {
+      for (const [id, val] of Object.entries(snap.tracks)) {
+        const t = round3(Math.max(0, Number(val) || 0));
+        if (t > 0) tracks[id] = t;
+      }
+    }
     /** @type {Record<string, any>} */
-    const payload = { t: snap.tracks, ts: snap.ts };
+    const payload = { t: tracks, ts: snap.ts };
     if (snap.active_track) payload.a = snap.active_track;
     if (snap.m) payload.m = snap.m;
     return payload;
@@ -51,7 +59,8 @@
     if (isObj(rawTracks)) {
       for (const [id, val] of Object.entries(rawTracks)) {
         const t = Array.isArray(val) ? Number(val[0]) : (isObj(val) ? Number(val.t) : Number(val));
-        if (Number.isFinite(t) && t >= 0) tracksMap[id] = round3(t);
+        const rounded = Number.isFinite(t) ? round3(t) : NaN;
+        if (Number.isFinite(rounded) && rounded > 0) tracksMap[id] = rounded;
       }
     }
     const m = typeof obj.m === 'string' && obj.m ? obj.m : undefined;
