@@ -464,6 +464,7 @@
         setBgNoise: (v) => ctx.sound.setBgNoise(v),
         toggleAllAmbient: () => ctx.sound.toggleAllAmbient(),
         cycleSpatialMode: () => ctx.sound.cycleSpatialMode(),
+        toggleMono: () => ctx.sound.toggleMono(),
         toggleEqBypass: () => ctx.sound.toggleEqBypass(),
         setUiHidden: (v) => ctx.player.setUiHidden(v),
         setMinimalView: (v, p) => ctx.player.setMinimalView(v, p),

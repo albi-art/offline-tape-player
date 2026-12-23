@@ -24,6 +24,14 @@
     let spatialSpeakersGain = null;
     /** @type {GainNode | null} */
     let spatialHrtfGain = null;
+    /** @type {StereoPannerNode | null} */
+    let spatialMonoPanner = null;
+    /** @type {GainNode | null} */
+    let spatialMonoGain = null;
+
+    const MODE_COUNT = 4; // 0 Off · 1 Speakers · 2 Headphones · 3 Mono
+    /** @param {number} m */
+    const modeLabel = (m) => m === 1 ? 'Spatial: Speakers' : m === 2 ? 'Spatial: Headphones' : m === 3 ? 'Mono' : 'Spatial: Off';
 
     /**
      * Attach Dry/Balance, Speakers, and Headphones branches after EQ.
@@ -43,6 +51,29 @@
         inputNode.connect(spatialDryGain);
       }
       spatialDryGain.connect(ac.destination);
+
+      // Mono mode: downmix L+R -> 1ch, upmix back to identical L/R (same loudness as Dry), then Balance panner
+      const monoDown = ac.createGain();
+      monoDown.channelCount = 1;
+      monoDown.channelCountMode = 'explicit';
+      monoDown.channelInterpretation = 'speakers';
+      const monoUp = ac.createGain();
+      monoUp.channelCount = 2;
+      monoUp.channelCountMode = 'explicit';
+      monoUp.channelInterpretation = 'speakers';
+      spatialMonoGain = ac.createGain();
+      spatialMonoGain.gain.value = 0;
+      inputNode.connect(monoDown);
+      monoDown.connect(monoUp);
+      if (typeof ac.createStereoPanner === 'function') {
+        spatialMonoPanner = ac.createStereoPanner();
+        spatialMonoPanner.pan.value = Number(s.audioBalance) || 0;
+        monoUp.connect(spatialMonoPanner);
+        spatialMonoPanner.connect(spatialMonoGain);
+      } else {
+        monoUp.connect(spatialMonoGain);
+      }
+      spatialMonoGain.connect(ac.destination);
 
       if (typeof ac.createStereoPanner === 'function') {
         const t0 = ac.currentTime + 0.02;
@@ -127,17 +158,25 @@
       const m = s.spatialMode || 0;
       const hasSpk = Boolean(spatialSpeakersGain);
       const hasHrtf = Boolean(spatialHrtfGain);
-      ramp(spatialDryGain, (m === 0 || (m === 1 && !hasSpk) || (m === 2 && !hasHrtf)) ? 1 : 0);
+      const hasMono = Boolean(spatialMonoGain);
+      ramp(spatialDryGain, (m === 0 || (m === 1 && !hasSpk) || (m === 2 && !hasHrtf) || (m === 3 && !hasMono)) ? 1 : 0);
       ramp(spatialSpeakersGain, m === 1 && hasSpk ? 1 : 0);
       ramp(spatialHrtfGain, m === 2 && hasHrtf ? 1 : 0);
+      ramp(spatialMonoGain, m === 3 && hasMono ? 1 : 0);
+    }
+
+    /** @param {number} v */
+    function applyBalancePan(v) {
+      const ac = getAudioCtx();
+      if (!ac) return;
+      for (const p of [spatialDryPanner, spatialMonoPanner]) {
+        if (p) p.pan.setTargetAtTime(v, ac.currentTime, 0.02);
+      }
     }
 
     function applyCurrent() {
       applySpatialGains();
-      const ac = getAudioCtx();
-      if (spatialDryPanner && ac) {
-        spatialDryPanner.pan.setTargetAtTime(Number(s.audioBalance) || 0, ac.currentTime, 0.02);
-      }
+      applyBalancePan(Number(s.audioBalance) || 0);
     }
 
     /** @param {number} v */
@@ -150,8 +189,9 @@
     function updateSpatialUI() {
       const m = s.spatialMode || 0;
       const b = Number(s.audioBalance) || 0;
-      el.volStrip?.classList.toggle('spatial-on', m > 0);
+      el.volStrip?.classList.toggle('spatial-on', m === 1 || m === 2);
       el.volStrip?.classList.toggle('spatial-hrtf', m === 2);
+      el.volStrip?.classList.toggle('spatial-mono', m === 3);
       if (el.balanceThumb) {
         const pctMag = Math.abs(b) * 50;
         if (pctMag < 1) {
@@ -166,7 +206,8 @@
         }
       }
       const pct = Math.round(s.curVolume * 100);
-      const modeTip = m === 1 ? 'Spatial: Speakers' : m === 2 ? 'Spatial: Headphones' : (b ? formatBalanceLabel(b) : 'Hold: Spatial / Balance');
+      const balTip = b ? formatBalanceLabel(b) : 'Hold: Spatial / Balance';
+      const modeTip = m === 1 || m === 2 ? modeLabel(m) : m === 3 ? `Mono · ${balTip}` : balTip;
       ctx.ui?.setTip?.(el.volStrip, `Volume: ${pct}% · ${modeTip}`);
     }
 
@@ -181,10 +222,7 @@
       s.audioBalance = next;
       if (next !== 0 && persist) ensureMainAudioGraph();
       else if (next !== 0 && !hasMediaSource() && el.audio && !el.audio.paused) ensureMainAudioGraph();
-      const ac = getAudioCtx();
-      if (spatialDryPanner && ac) {
-        spatialDryPanner.pan.setTargetAtTime(next, ac.currentTime, 0.02);
-      }
+      applyBalancePan(next);
       updateSpatialUI();
       if (persist) ctx.library.savePrefs();
     }
@@ -195,7 +233,8 @@
      * @param {boolean} [announce]
      */
     function setSpatialMode(mode, persist = true, announce = true) {
-      const next = [0, 1, 2].includes(Number(mode)) ? Number(mode) : 0;
+      const n = Number(mode);
+      const next = Number.isInteger(n) && n >= 0 && n < MODE_COUNT ? n : 0;
       s.spatialMode = next;
       if (next > 0 && announce) {
         if (ensureMainAudioGraph()) applySpatialGains();
@@ -204,14 +243,15 @@
       }
       updateSpatialUI();
       if (persist) ctx.library.savePrefs();
-      if (announce) {
-        const msg = next === 1 ? 'Spatial: Speakers' : next === 2 ? 'Spatial: Headphones' : 'Spatial: Off';
-        ctx.ui?.showToast?.(msg, 1600);
-      }
+      if (announce) ctx.ui?.showToast?.(modeLabel(next), 1600);
     }
 
     function cycleSpatialMode() {
-      setSpatialMode(((s.spatialMode || 0) + 1) % 3, true, true);
+      setSpatialMode(((s.spatialMode || 0) + 1) % MODE_COUNT, true, true);
+    }
+
+    function toggleMono() {
+      setSpatialMode((s.spatialMode || 0) === 3 ? 0 : 3, true, true);
     }
 
     return {
@@ -222,7 +262,8 @@
       updateSpatialUI,
       setAudioBalance,
       setSpatialMode,
-      cycleSpatialMode
+      cycleSpatialMode,
+      toggleMono
     };
   }
 

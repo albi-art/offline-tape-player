@@ -2475,6 +2475,30 @@ test('[beta/index.html] EQ attaches lazily before Spatial with a single media so
   sound.setAudioBalance(-0.5, true);
   assert.equal(mediaSourceCalls, 1);
 
+  // Mono branch: preamp -> 1ch downmix -> 2ch upmix -> balance panner (Off -> Speakers -> Headphones -> Mono -> Off)
+  const monoDown = gains.find((g) => g.channelCount === 1 && g.channelCountMode === 'explicit');
+  assert.ok(monoDown, 'mono downmix gain must exist');
+  assert.equal(monoDown.channelInterpretation, 'speakers');
+  assert.ok(connections.some(([from, to]) => from === preampGain && to === monoDown), 'preamp must feed mono downmix');
+  const monoUp = connections.find(([from]) => from === monoDown)?.[1];
+  assert.equal(monoUp?.channelCount, 2);
+  assert.ok(connections.some(([from, to]) => from === monoUp && to.kind === 'panner'), 'mono must pass through balance panner');
+  assert.equal(state.spatialMode, 1);
+  sound.cycleSpatialMode();
+  sound.cycleSpatialMode();
+  assert.equal(state.spatialMode, 3);
+  assert.equal(toasts[toasts.length - 1], 'Mono');
+  assert.equal(el.volStrip.classList.contains('spatial-mono'), true);
+  assert.equal(el.volStrip.classList.contains('spatial-on'), false);
+  sound.cycleSpatialMode();
+  assert.equal(state.spatialMode, 0);
+  assert.equal(el.volStrip.classList.contains('spatial-mono'), false);
+  sound.toggleMono();
+  assert.equal(state.spatialMode, 3);
+  sound.toggleMono();
+  assert.equal(state.spatialMode, 0);
+  assert.equal(mediaSourceCalls, 1);
+
   // Diagonal extreme cuts-only (-8/-8) uses unity preamp gain (1)
   sound.setEq(-1, -1, true);
   assert.equal(lowFilter.gain.value, -8);

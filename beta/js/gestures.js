@@ -74,7 +74,8 @@
         holdTimer = window.setTimeout(() => {
           holdTimer = undefined;
           if (!drag || moved) return;
-          if ((s.spatialMode || 0) === 0) {
+          const sm = s.spatialMode || 0;
+          if (sm === 0 || sm === 3) {
             balOpen = true;
             ctx.sound.updateSpatialUI();
             if (el.balancePop) {

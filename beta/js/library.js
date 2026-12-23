@@ -879,7 +879,7 @@
           }
         }
       }
-      s.spatialMode = [0, 1, 2].includes(Number(p.spatial)) ? Number(p.spatial) : 0;
+      s.spatialMode = [0, 1, 2, 3].includes(Number(p.spatial)) ? Number(p.spatial) : 0;
       s.audioBalance = Number.isFinite(Number(p.balance)) ? Math.round(clamp(Number(p.balance), -1, 1) * 100) / 100 : 0;
       if (Array.isArray(p.eq) && p.eq.length >= 2 && Number.isFinite(Number(p.eq[0])) && Number.isFinite(Number(p.eq[1]))) {
         s.eqX = Math.round(clamp(Number(p.eq[0]), -1, 1) * 100) / 100;
