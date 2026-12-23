@@ -6,8 +6,8 @@
   const { isObj, round3, encodeBase64Url, decodeBase64Url } = ns.utils;
 
   /**
-   * @typedef {{ ts: number, active_track: string | null, tracks: Record<string, number>, m?: string }} InitSnapshot
-   * @typedef {{ b64: string, ts: number, active_track: string | null, tracks: Record<string, number>, m?: string }} SessionSnapshot
+   * @typedef {{ ts: number, active_track: string | null, tracks: Record<string, number>, m?: string, f?: string }} InitSnapshot
+   * @typedef {{ b64: string, ts: number, active_track: string | null, tracks: Record<string, number>, m?: string, f?: string }} SessionSnapshot
    */
 
   /** @param {string} str */
@@ -36,6 +36,7 @@
     const payload = { t: tracks, ts: snap.ts };
     if (snap.active_track) payload.a = snap.active_track;
     if (snap.m) payload.m = snap.m;
+    if (snap.f) payload.f = snap.f;
     return payload;
   }
 
@@ -64,7 +65,8 @@
       }
     }
     const m = typeof obj.m === 'string' && obj.m ? obj.m : undefined;
-    return { ts, active_track: activeTrack, tracks: tracksMap, m };
+    const f = typeof obj.f === 'string' && obj.f ? obj.f : undefined;
+    return { ts, active_track: activeTrack, tracks: tracksMap, m, f };
   }
 
   /** @param {string} raw */

@@ -464,7 +464,7 @@
       if (!snap) {
         const b64Snap = parseRawStateBase64(storedInit);
         if (b64Snap) {
-          snap = { ts: b64Snap.ts, active_track: b64Snap.active_track, tracks: b64Snap.tracks, m: b64Snap.m };
+          snap = { ts: b64Snap.ts, active_track: b64Snap.active_track, tracks: b64Snap.tracks, m: b64Snap.m, f: b64Snap.f };
           migratedFromB64 = true;
         }
       }

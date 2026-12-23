@@ -390,7 +390,8 @@ export function registerCorePlayerTests(testFn, variant) {
       ts: 1_700_000_000_000,
       active_track: 'abc123',
       tracks: { abc123: 42, def456: 1200 },
-      m: '1z'
+      m: '1z',
+      f: 'k3x9q1'
     };
     const b64 = api.encodeInitSnapshotB64(snap);
     assert.doesNotMatch(b64, /[+/=]/, 'Base64URL must be URL-safe');
@@ -401,6 +402,8 @@ export function registerCorePlayerTests(testFn, variant) {
     assert.equal(fromUrl.active_track, 'abc123');
     assert.deepEqual({ ...fromUrl.tracks }, { abc123: 42, def456: 1200 });
     assert.equal(fromUrl.m, '1z');
+    assert.equal(fromUrl.f, 'k3x9q1');
+    assert.equal(api.normalizeSnapshotObj({ t: {}, ts: 1 }).f, undefined);
 
     assert.equal(api.parseRawStateBase64('not-valid-base64!!!'), null);
     assert.equal(api.normalizeSnapshotObj(null), null);

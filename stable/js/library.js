@@ -278,19 +278,25 @@
         el.audio.pause();
         s.curIdx = -1;
         loadLastTrack();
+        aud.sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true }));
         const fileTrackIds = new Set(aud.map((f) => hashTrackName(f.name)));
+        const folderHash = computeFolderHash(aud);
         const lastInFolder = Boolean(s.activeTrackId && fileTrackIds.has(s.activeTrackId));
-        const prevLocalMask = s.initSnapshot?.m || '';
 
-        const urlSnap = consumeUrlHashSession(fileTrackIds);
+        const urlResult = consumeUrlHashSession(fileTrackIds, folderHash);
+        const urlSnap = urlResult.snap;
+        let sessionSkipped = urlResult.skipped;
         const radioSelected = s.mode === MODE_RADIO;
         let foundHashOrState = Boolean(urlSnap);
         let generatedNewRadioState = false;
+        let freshInit = false;
 
-        if (!urlSnap && stateFile) {
+        if (!urlSnap && !sessionSkipped && stateFile) {
           const txt = (await stateFile.text().catch(() => '')).trim();
           const snap = parseRawStateBase64(txt);
-          if (snap) {
+          if (snap && sessionDoesNotMatch(snap, fileTrackIds, folderHash)) {
+            sessionSkipped = true;
+          } else if (snap) {
             foundHashOrState = true;
             setTapeInit(snap.b64, snap, { autoRadio: radioSelected });
             for (const [id, off] of Object.entries(snap.tracks)) {
@@ -314,6 +320,12 @@
             (s.initSnapshot.active_track && fileTrackIds.has(s.initSnapshot.active_track))
           )
         );
+        if (!foundHashOrState && s.initSnapshot &&
+          sessionDoesNotMatch(s.initSnapshot, fileTrackIds, folderHash)) {
+          sessionSkipped = true;
+          s.initSnapshot = null;
+          storage.del(KEYS.init);
+        }
 
         if (!foundHashOrState && s.initSnapshot && initMatchesFolder) {
           for (const [id, off] of Object.entries(s.initSnapshot.tracks || {})) {
@@ -324,18 +336,8 @@
           }
         }
 
-        if (!foundHashOrState && (!s.initSnapshot || (radioSelected && !initMatchesFolder))) {
-          const freshB64 = buildRawStateBase64(getSyncedNowMs());
-          const freshSnap = parseRawStateBase64(freshB64);
-          if (freshSnap) {
-            setTapeInit(freshSnap.b64, freshSnap, { autoRadio: radioSelected });
-            if (radioSelected) generatedNewRadioState = true;
-          }
-        }
-
         stopProbing();
         ctx.player.setAudioFile(null);
-        aud.sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true }));
 
         el.folderLbl.textContent = folderName;
         el.pickBtn.classList.toggle('has-folder', Boolean(folderName));
@@ -347,11 +349,32 @@
           s.trackIndexById[id] = idx;
           return { id, name: f.name, file: f, duration: 0 };
         });
-        const maskToApply = s.initSnapshot?.m || (!foundHashOrState ? prevLocalMask : '');
-        if (foundHashOrState || maskToApply) {
-          applyInactiveMask(maskToApply);
-          if (s.initSnapshot && !s.initSnapshot.m) syncMaskToTapeInit();
+        if (sessionSkipped) applyInactiveMask('');
+        if (!foundHashOrState && (!s.initSnapshot || (radioSelected && !initMatchesFolder))) {
+          const freshSnap = parseRawStateBase64(buildRawStateBase64(getSyncedNowMs()));
+          if (freshSnap) {
+            for (const id of Object.keys(freshSnap.tracks)) {
+              if (!fileTrackIds.has(id)) delete freshSnap.tracks[id];
+            }
+            if (!lastInFolder) freshSnap.active_track = null;
+            setTapeInit(freshSnap.b64, freshSnap, { autoRadio: radioSelected });
+            freshInit = true;
+            if (radioSelected) generatedNewRadioState = true;
+          }
         }
+        // Mask is index-based: trust it only when the snapshot belongs to this folder (f hash).
+        const maskSnap = (foundHashOrState || initMatchesFolder) ? s.initSnapshot : null;
+        let maskStatus = '';
+        if (!sessionSkipped && (foundHashOrState || maskSnap?.m || (maskSnap?.f && maskSnap.f !== folderHash))) {
+          if (maskSnap?.m || (maskSnap?.f && maskSnap.f !== folderHash)) maskStatus = applySnapMask(maskSnap, { legacyTrust: !foundHashOrState });
+          else applyInactiveMask('');
+        }
+        const snapBoundHere = initMatchesFolder || freshInit || (foundHashOrState && snapTouchesFolder(s.initSnapshot));
+        if (!sessionSkipped && snapBoundHere && s.initSnapshot && maskStatus !== 'skipped' &&
+          (s.initSnapshot.f !== computeFolderHash() || ((foundHashOrState || maskSnap?.m) && !s.initSnapshot.m))) {
+          syncMaskToTapeInit();
+        }
+        const maskNote = sessionSkipped ? 'Session skipped: folder changed' : sessionMaskNote(maskStatus);
 
         el.launcher.classList.add('hidden');
         ctx.setSheets(false, false);
@@ -379,9 +402,11 @@
           if (freshSnap) setTapeInit(freshSnap.b64, freshSnap, { autoRadio: false });
         }
 
-        if ((urlSnap || generatedNewRadioState) && s.initSnapshot) {
+        if (!sessionSkipped && (urlSnap || generatedNewRadioState) && s.initSnapshot) {
           const savedDirectly = await writeStateB64File(encodeInitSnapshotB64(s.initSnapshot));
-          showToast(savedDirectly ? '_state.b64 saved' : '_state.b64 downloaded');
+          showToast((savedDirectly ? '_state.b64 saved' : '_state.b64 downloaded') + (maskNote ? ` · ${maskNote}` : ''), maskNote ? 4000 : 1500);
+        } else if (maskNote) {
+          showToast(maskNote, 4000);
         }
       } finally {
         setFolderLoading(false);
@@ -504,6 +529,15 @@
      */
     function applySessionSnapshot(snap, { enableRadio = false, syncTrack = true } = {}) {
       if (!snap) return;
+      const fileTrackIds = new Set(s.tracks.map((/** @type {any} */ tr) => tr.id));
+      if (s.tracks.length && sessionDoesNotMatch(snap, fileTrackIds, computeFolderHash())) {
+        applyInactiveMask('');
+        s.tracks.forEach((/** @type {any} */ _, /** @type {number} */ i) => ctx.playlist.updatePlaylistItem(i));
+        ctx.playlist.updateCountUI();
+        showToast('Session skipped: folder changed', 4000);
+        return;
+      }
+      let maskStatus = '';
       const currentId = (s.curIdx >= 0 && s.tracks[s.curIdx]?.id) || s.activeTrackId || null;
       const keepCurrent = Boolean(!syncTrack && currentId && s.trackIndexById && s.trackIndexById[currentId] !== undefined);
       for (const [id, off] of Object.entries(snap.tracks || {})) {
@@ -529,14 +563,14 @@
         }
       }
       if (s.tracks.length > 0) {
-        applyInactiveMask(snap.m || '');
-        const targetId = (preferredId && s.trackIndexById[preferredId] !== undefined)
-          ? preferredId
-          : ((snap.active_track && s.trackIndexById[snap.active_track] !== undefined)
-            ? snap.active_track
-            : ((currentId && s.trackIndexById[currentId] !== undefined)
-              ? currentId
-              : Object.keys(snap.tracks || {}).find((id) => s.trackIndexById[id] !== undefined)));
+        if (snap.m || (snap.f && snap.f !== computeFolderHash())) maskStatus = applySnapMask(snap);
+        else applyInactiveMask('');
+        if (maskStatus !== 'skipped' && snapTouchesFolder(snap) && s.initSnapshot?.f !== computeFolderHash()) {
+          syncMaskToTapeInit();
+        }
+        const targetId = [preferredId, snap.active_track, currentId, ...Object.keys(snap.tracks || {})]
+          .find((id) => id && s.trackIndexById[id] !== undefined &&
+            (maskStatus !== 'rebuilt' || ctx.playlist.isTrackActive(s.tracks[s.trackIndexById[id]])));
         const nextIdx = targetId !== undefined ? s.trackIndexById[targetId] : (s.curIdx >= 0 ? s.curIdx : 0);
         if (nextIdx >= 0) {
           ctx.player.selectTrack(nextIdx, !el.audio.paused || !el.audio.src, false);
@@ -547,7 +581,8 @@
           ctx.playlist.flashTapeArcTrack?.(snap.active_track);
         }
       }
-      showToast(enableRadio ? 'Session applied · Radio on' : 'Session applied');
+      const maskNote = sessionMaskNote(maskStatus);
+      showToast(maskNote || (enableRadio ? 'Session applied · Radio on' : 'Session applied'), maskNote ? 4000 : 1500);
     }
 
     /** @param {string} rawText */
@@ -584,6 +619,67 @@
       applySessionSnapshot(snap, { enableRadio, syncTrack });
     }
 
+    /** @param {any[]} [tracks] */
+    function computeFolderHash(tracks = s.tracks) {
+      return tracks.length ? hashTrackName(tracks.map((/** @type {any} */ tr) => tr.name).join('\n')) : '';
+    }
+
+    /** @param {any} snap @param {Set<string>} ids @param {string} folderHash */
+    function sessionDoesNotMatch(snap, ids, folderHash) {
+      if (!snap || (snap.f && snap.f === folderHash)) return false;
+      return !((snap.active_track && ids.has(snap.active_track)) ||
+        Object.keys(snap.tracks || {}).some((id) => ids.has(id)));
+    }
+
+    /** @param {string} status */
+    function sessionMaskNote(status) {
+      if (status === 'rebuilt') return 'Activity rebuilt: folder changed';
+      if (status === 'stale') return 'Activity skipped: legacy session';
+      return '';
+    }
+
+    /** @param {any} snap */
+    function snapTouchesFolder(snap) {
+      if (!snap || !s.trackIndexById) return false;
+      if (snap.active_track && s.trackIndexById[snap.active_track] !== undefined) return true;
+      return Object.keys(snap.tracks || {}).some((id) => s.trackIndexById[id] !== undefined);
+    }
+
+    /**
+     * Apply the index-based mask only when the snapshot folder hash (f) matches.
+     * Otherwise keep active only tracks referenced by the snapshot (t keys + a).
+     * @param {any} snap
+     * @param {{ legacyTrust?: boolean }} [opts] trust a mask without f (own localStorage)
+     * @returns {'applied' | 'rebuilt' | 'skipped' | 'stale'}
+     */
+    function applySnapMask(snap, { legacyTrust = false } = {}) {
+      if (!snap.f && legacyTrust && Object.keys(snap.tracks || {}).some((id) => s.trackIndexById?.[id] === undefined)) {
+        // Legacy local session references files missing from this folder: indexes are unreliable.
+        return 'stale';
+      }
+      if (snap.f ? snap.f === computeFolderHash() : legacyTrust) {
+        applyInactiveMask(snap.m || '');
+        return 'applied';
+      }
+      const keep = new Set(Object.keys(snap.tracks || {}));
+      if (snap.active_track) keep.add(snap.active_track);
+      if (!s.tracks.some((/** @type {any} */ tr) => keep.has(tr.id))) {
+        for (const tr of s.tracks) {
+          if (s.progressCache[tr.id]) s.progressCache[tr.id].a = true;
+        }
+        return 'rebuilt';
+      }
+      for (let i = 0; i < s.tracks.length; i++) {
+        const id = s.tracks[i].id;
+        if (keep.has(id)) {
+          if (s.progressCache[id]) s.progressCache[id].a = true;
+        } else {
+          s.progressCache[id] = { t: s.progressCache[id]?.t || 0, a: false };
+        }
+      }
+      return 'rebuilt';
+    }
+
     function buildInactiveMask() {
       let mask = 0n;
       for (let i = 0; i < s.tracks.length; i++) {
@@ -609,6 +705,7 @@
     function syncMaskToTapeInit() {
       if (!s.initSnapshot) return;
       s.initSnapshot.m = buildInactiveMask() || undefined;
+      s.initSnapshot.f = computeFolderHash() || undefined;
       storage.setJson(KEYS.init, serializeInitSnapshot(s.initSnapshot));
     }
 
@@ -634,6 +731,8 @@
       const payload = { t: map, ts: Math.round(ts) };
       if (curTrackId) payload.a = curTrackId;
       if (m) payload.m = m;
+      const f = computeFolderHash();
+      if (f) payload.f = f;
       return encodeBase64Url(JSON.stringify(payload));
     }
 
@@ -649,19 +748,20 @@
         storage.del(KEYS.init);
         return;
       }
-      s.initSnapshot = { ts: snap.ts, active_track: snap.active_track || null, tracks: snap.tracks, m: snap.m };
+      s.initSnapshot = { ts: snap.ts, active_track: snap.active_track || null, tracks: snap.tracks, m: snap.m, f: snap.f };
       storage.setJson(KEYS.init, serializeInitSnapshot(s.initSnapshot));
       if (autoRadio && s.mode !== MODE_RADIO) {
         ctx.modes.setMode(MODE_RADIO);
       }
     }
 
-    /** @param {Set<string> | null} [fileTrackIds] */
-    function consumeUrlHashSession(fileTrackIds = null) {
-      if (!location.hash.startsWith('#s=')) return null;
+    /** @param {Set<string>} fileTrackIds @param {string} folderHash */
+    function consumeUrlHashSession(fileTrackIds, folderHash) {
+      if (!location.hash.startsWith('#s=')) return { snap: null, skipped: false };
       const snap = parseRawStateBase64(location.hash);
       stripUrlHash();
-      if (!snap) return null;
+      if (!snap) return { snap: null, skipped: false };
+      if (sessionDoesNotMatch(snap, fileTrackIds, folderHash)) return { snap: null, skipped: true };
       setTapeInit(snap.b64, snap, { autoRadio: true });
       const lastInFolder = Boolean(s.activeTrackId && fileTrackIds?.has(s.activeTrackId));
       for (const [id, off] of Object.entries(snap.tracks)) {
@@ -679,7 +779,7 @@
         const off = Number(snap.tracks[snap.active_track]) || 0;
         saveLastTrack(snap.active_track, off);
       }
-      return snap;
+      return { snap, skipped: false };
     }
 
     /**
@@ -945,6 +1045,8 @@
       const currentId = (s.curIdx >= 0 && s.tracks[s.curIdx]?.id) || s.activeTrackId;
       const payload = { t: positions, ts: Math.round(ts) };
       if (currentId && includedIds.has(currentId)) payload.a = currentId;
+      const f = computeFolderHash(tracks);
+      if (f) payload.f = f;
       return encodeBase64Url(JSON.stringify(payload));
     }
 

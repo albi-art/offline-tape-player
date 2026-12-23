@@ -73,6 +73,9 @@
   function createToast(toastEl) {
     /** @type {number | undefined} */
     let toastTimer;
+    /** @type {number | undefined} */
+    let pendingSliderTimer;
+    let noticeUntil = 0;
     /**
      * @param {string} msg
      * @param {number} [durationMs]
@@ -83,14 +86,24 @@
       toastEl.textContent = msg;
       toastEl.classList.add('show');
       clearTimeout(toastTimer);
+      noticeUntil = Date.now() + durationMs;
       toastTimer = window.setTimeout(() => toastEl.classList.remove('show'), durationMs);
     }
 
     /**
-     * @param {{ label: string, onNudge: (deltaMs: number) => void, onReset?: () => void, getLabel?: () => string, getValue?: () => number, minValue?: number, maxValue?: number, durationMs?: number }} opts
+     * @param {{ label: string, onNudge: (deltaMs: number) => void, onReset?: () => void, getLabel?: () => string, getValue?: () => number, minValue?: number, maxValue?: number, durationMs?: number, deferWhileToast?: boolean, shouldShow?: () => boolean }} opts
      */
-    function showSliderToast({ label, onNudge, onReset, getLabel, getValue, minValue = -2000, maxValue = 2000, durationMs = 4000 }) {
+    function showSliderToast(opts) {
       if (!toastEl) return;
+      clearTimeout(pendingSliderTimer);
+      if (opts.deferWhileToast && noticeUntil > Date.now()) {
+        pendingSliderTimer = window.setTimeout(() => {
+          if (!opts.shouldShow || opts.shouldShow()) showSliderToast(opts);
+        }, noticeUntil - Date.now());
+        return;
+      }
+      const { label, onNudge, onReset, getLabel, getValue, minValue = -2000, maxValue = 2000, durationMs = 4000 } = opts;
+      noticeUntil = 0;
       const labelBtn = document.createElement('button');
       labelBtn.type = 'button';
       labelBtn.className = 'toast-step-label';

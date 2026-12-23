@@ -641,7 +641,7 @@ for (const variant of ['stable/index.html', 'beta/index.html']) {
       return n;
     };
 
-    const makeCtx = (state) => {
+    const makeCtx = (state, toasts = []) => {
       const ctx = {
         el: api.el,
         ICONS: { eye: '', eyeOff: '', upDown: '' },
@@ -649,7 +649,7 @@ for (const variant of ['stable/index.html', 'beta/index.html']) {
         ALLOWED_EXTS: new Set(['mp3']),
         MODES: { MODE_NORMAL: 0, MODE_RANDOM_PLUS: 1, MODE_RADIO: 2 },
         state,
-        ui: { setTip: noop, showToast: noop },
+        ui: { setTip: noop, showToast: (message) => toasts.push(message) },
         sound: { setBgNoise: noop, setAmbient: noop },
         clock: { getState: () => ({ breathDucking: false, clockTimerDucking: false, analogClockOn: false, calendarOn: false }), syncCompactClockSlot: noop },
         modes: { syncAudioLoopToRadio: noop, setMode: (m) => { state.mode = m; state.radioOn = m === 2; } },
@@ -772,6 +772,40 @@ for (const variant of ['stable/index.html', 'beta/index.html']) {
     assert.deepEqual(JSON.parse(window.localStorage.getItem('tape_last')), [id3, 0]);
     assert.equal(api.el.tapeArcSvg.classList.contains('session-hint'), true);
     assert.match(api.el.tapeArcSvg.innerHTML, /tape-arc-seg session-active" data-seg-idx="0"/);
+
+    // An unrelated state file or URL session must not replace the current session.
+    const foreign = api.encodeInitSnapshotB64({
+      ts: startMs - 99_000, active_track: 'other', tracks: { other: 14 }, f: 'different'
+    });
+    for (const source of ['file', 'url', 'local']) {
+      const toasts = [];
+      window.localStorage.setItem('tape_last', JSON.stringify([id2, 42.5]));
+      const state = {
+        ...state4, curIdx: -1, mode: 0, radioOn: false, applyingFolder: false,
+        activeTrackId: null, activeTrackOffset: 0, initSnapshot: null,
+        progressCache: { [id1]: { t: 12, a: false }, [id3]: { t: 19, a: false } },
+        tracks: [], trackIndexById: {}
+      };
+      const ctx = makeCtx(state, toasts);
+      if (source === 'url') window.location.hash = `#s=${foreign}`;
+      if (source === 'local') {
+        state.initSnapshot = api.parseRawStateBase64(foreign);
+        window.localStorage.setItem('tape_init', JSON.stringify({ ts: startMs - 99_000, a: 'other', t: { other: 14 }, f: 'different' }));
+      }
+      const input = source === 'file'
+        ? [...files.slice(0, 3), { name: '_state.b64', text: async () => foreign }]
+        : files.slice(0, 3);
+      await ctx.library.applyFiles(input, { folderName: 'mix' });
+      assert.equal(toasts.at(-1), 'Session skipped: folder changed');
+      assert.equal(state.progressCache[id1].t, 12);
+      assert.equal(state.progressCache[id3].t, 19);
+      assert.ok(state.tracks.every((tr) => state.progressCache[tr.id]?.a !== false));
+      assert.notEqual(state.initSnapshot?.active_track, 'other');
+      assert.notEqual(state.initSnapshot?.ts, startMs - 99_000);
+      assert.equal(state.initSnapshot?.f, api.hashTrackName('a.mp3\nb.mp3\nc.mp3'));
+      assert.equal(state.mode, 0);
+      window.location.hash = '';
+    }
   });
 
   test(`[${variant}] session snapshots omit zero offsets and reset omitted tracks to 0 on apply`, async () => {
@@ -853,5 +887,150 @@ for (const variant of ['stable/index.html', 'beta/index.html']) {
     assert.equal(lib.getInitTrackOffset({ id: 't1' }), 0);
     assert.equal(lib.getInitTrackOffset({ id: 't2' }), 0);
     assert.equal(lib.getInitTrackOffset({ id: 't3' }), 9.25);
+  });
+
+  test(`[${variant}] folder hash f gates the index-based inactive mask`, () => {
+    const startMs = 1_700_000_000_000;
+    const { api, window } = loadPlayerModule(variant, { nowMs: startMs });
+    const noop = () => {};
+    const messages = [];
+    const state = {
+      curIdx: 0,
+      radioOn: false,
+      mode: 0,
+      serverClockOffsetMs: 0,
+      activeTrackId: 't1',
+      activeTrackOffset: 0,
+      initSnapshot: null,
+      progressCache: { t1: { t: 10, a: true }, t2: { t: 20, a: false }, t3: { t: 30, a: true } },
+      tracks: [
+        { id: 't1', name: 't1.mp3', file: new window.Blob(['a']), duration: 100 },
+        { id: 't2', name: 't2.mp3', file: new window.Blob(['b']), duration: 100 },
+        { id: 't3', name: 't3.mp3', file: new window.Blob(['c']), duration: 100 }
+      ],
+      trackIndexById: { t1: 0, t2: 1, t3: 2 }
+    };
+    api.el.audio.src = '';
+    api.el.audio.paused = true;
+    const ctx = {
+      el: api.el,
+      KEYS: { last: 'tape_last', prefs: 'tape_prefs', init: 'tape_init', clockOffset: 'tape_clock_offset' },
+      ALLOWED_EXTS: new Set(['mp3']),
+      MODES: { MODE_NORMAL: 0, MODE_RANDOM_PLUS: 1, MODE_RADIO: 2 },
+      state,
+      ui: { setTip: noop, showToast: (message) => messages.push(message) },
+      playlist: {
+        isTrackActive: (tr) => state.progressCache[tr.id]?.a !== false,
+        updatePlaylistItem: noop,
+        updateCountUI: noop
+      },
+      player: { selectTrack: noop },
+      modes: { setMode: (m) => { state.mode = m; state.radioOn = m === 2; } }
+    };
+    const lib = window.TapeBeta.library.createLibraryController(ctx);
+    const folderHash = api.hashTrackName('t1.mp3\nt2.mp3\nt3.mp3');
+    const activeFlags = () => state.tracks.map((tr) => state.progressCache[tr.id]?.a !== false);
+    const resetActive = () => { for (const tr of state.tracks) state.progressCache[tr.id].a = true; };
+    const paste = (snap) => {
+      lib.openPastePrompt(api.encodeInitSnapshotB64({ ts: startMs, ...snap }));
+      lib.applyPendingPastePrompt();
+    };
+
+    // 1. Saved session carries f = hash of sorted track names next to m
+    const raw = JSON.parse(api.decodeBase64Url(lib.buildRawStateBase64(startMs)));
+    assert.equal(raw.f, folderHash);
+    assert.equal(raw.m, '2');
+
+    // 2. Matching f -> mask applied as-is
+    resetActive();
+    paste({ active_track: 't1', tracks: { t3: 5 }, m: '2', f: folderHash });
+    assert.deepEqual(activeFlags(), [true, false, true]);
+
+    // 3. Missing f (legacy session) -> mask ignored, only t keys + a stay active, mask/f re-stamped
+    resetActive();
+    paste({ active_track: 't1', tracks: { t3: 5 }, m: '4' });
+    assert.deepEqual(activeFlags(), [true, false, true]);
+    assert.equal(state.initSnapshot.f, folderHash);
+    assert.equal(state.initSnapshot.m, '2');
+
+    // 4. Mismatched f with overlap -> only tracks found in the session stay active
+    resetActive();
+    paste({ active_track: 't2', tracks: { t2: 7 }, m: '1', f: 'zzzzzz' });
+    assert.deepEqual(activeFlags(), [false, true, false]);
+    assert.equal(messages.at(-1), 'Activity rebuilt: folder changed');
+
+    // 5. Mismatched f with no overlap -> every track becomes active
+    for (const tr of state.tracks) state.progressCache[tr.id].a = false;
+    const previousSnapshot = state.initSnapshot;
+    const previousPositions = state.tracks.map((tr) => state.progressCache[tr.id].t);
+    paste({ active_track: 'x9', tracks: { y8: 3 }, m: '7', f: 'zzzzzz' });
+    assert.deepEqual(activeFlags(), [true, true, true]);
+    assert.equal(state.initSnapshot, previousSnapshot);
+    assert.deepEqual(state.tracks.map((tr) => state.progressCache[tr.id].t), previousPositions);
+    assert.equal(messages.at(-1), 'Session skipped: folder changed');
+
+    // The same cases also work when the snapshot has no inactive mask.
+    paste({ active_track: 't2', tracks: {}, f: 'zzzzzz' });
+    assert.deepEqual(activeFlags(), [false, true, false]);
+    assert.equal(messages.at(-1), 'Activity rebuilt: folder changed');
+    paste({ active_track: 'x9', tracks: {}, f: 'zzzzzz' });
+    assert.deepEqual(activeFlags(), [true, true, true]);
+    assert.equal(messages.at(-1), 'Session skipped: folder changed');
+
+    // Keeping the current track cannot reactivate it when it is absent from the changed session.
+    state.curIdx = 0;
+    state.activeTrackId = 't1';
+    ctx.player.selectTrack = (index) => {
+      state.curIdx = index;
+      state.progressCache[state.tracks[index].id].a = true;
+    };
+    lib.openPastePrompt(api.encodeInitSnapshotB64({
+      ts: startMs, active_track: 't2', tracks: { t2: 7 }, f: 'zzzzzz'
+    }));
+    api.el.pasteTrackChk.checked = false;
+    lib.applyPendingPastePrompt();
+    assert.equal(state.curIdx, 1);
+    assert.deepEqual(activeFlags(), [false, true, false]);
+  });
+
+  test(`[${variant}] automatic radio slider waits for notifications`, () => {
+    const { api, window, advanceTime } = loadPlayerModule(variant);
+    const toast = window.TapeBeta.ui.createToast(api.el.toast);
+    const state = {
+      radioOn: true, seeking: false, curIdx: 0, radioOffsetMs: 0,
+      tracks: [{ id: 't1' }]
+    };
+    api.el.audio.src = 'blob:t1';
+    api.el.audio.paused = false;
+    const modes = window.TapeBeta.modes.createModesController({
+      el: api.el, ICONS: {}, state, ui: { ...toast, setTip() {} },
+      library: { getRadioRefTs: () => 1, getInitTrackOffset: () => 0, resolveEffectivePos: () => 0 },
+      player: { getTrackDuration: () => 100 }
+    });
+    let active = true;
+    const slider = {
+      label: 'Radio · 0ms', onNudge() {}, deferWhileToast: true,
+      shouldShow: () => active
+    };
+    toast.showToast('Session partially applied', 4000);
+    modes.scheduleRadioDriftReport();
+    advanceTime(800);
+    assert.equal(api.el.toast.textContent, 'Session partially applied');
+    assert.equal(api.el.toast.classList.contains('interactive'), false);
+    advanceTime(3199);
+    assert.equal(api.el.toast.classList.contains('interactive'), false);
+    advanceTime(1);
+    assert.equal(api.el.toast.classList.contains('interactive'), true);
+
+    toast.showToast('Another notification', 2000);
+    toast.showSliderToast(slider);
+    advanceTime(1000);
+    toast.showToast('New notification', 2000);
+    advanceTime(1000);
+    assert.equal(api.el.toast.textContent, 'New notification');
+    assert.equal(api.el.toast.classList.contains('interactive'), false);
+    active = false;
+    advanceTime(1000);
+    assert.equal(api.el.toast.classList.contains('interactive'), false);
   });
 }

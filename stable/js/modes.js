@@ -41,8 +41,8 @@
       radioDriftTimer = undefined;
     }
 
-    /** @param {string} label */
-    function showRadioOffsetToast(label) {
+    /** @param {string} label @param {boolean} [deferWhileToast] */
+    function showRadioOffsetToast(label, deferWhileToast = false) {
       if (typeof showSliderToast === 'function') {
         showSliderToast({
           label,
@@ -52,7 +52,9 @@
           getValue: () => s.radioOffsetMs,
           minValue: -2000,
           maxValue: 2000,
-          durationMs: 4000
+          durationMs: 4000,
+          deferWhileToast,
+          shouldShow: () => s.radioOn && !el.audio.paused
         });
       } else {
         showToast(label);
@@ -75,7 +77,8 @@
       scheduleRadioDriftReport();
     }
 
-    function reportRadioDrift() {
+    /** @param {boolean} [deferWhileToast] */
+    function reportRadioDrift(deferWhileToast = false) {
       if (!s.radioOn || !el.audio.src || el.audio.seeking || s.seeking) return false;
       const tr = s.curIdx >= 0 ? s.tracks[s.curIdx] : null;
       const radioTs = ctx.library.getRadioRefTs();
@@ -86,7 +89,7 @@
       const actual = Number(el.audio.currentTime) || 0;
       const rawTarget = ctx.library.resolveEffectivePos(baseT, dur, radioTs, { useDeviceOffset: false });
       const totalDriftMs = Math.round(computeCircularErrorSec(actual, rawTarget, dur) * 1000);
-      showRadioOffsetToast(`Radio · ${totalDriftMs > 0 ? '+' : ''}${totalDriftMs}ms`);
+      showRadioOffsetToast(`Radio · ${totalDriftMs > 0 ? '+' : ''}${totalDriftMs}ms`, deferWhileToast);
       return true;
     }
 
@@ -102,7 +105,7 @@
       if (!s.radioOn || !el.audio.src || el.audio.paused) return;
       radioDriftTimer = window.setTimeout(() => {
         radioDriftTimer = undefined;
-        if (!el.audio.paused) reportRadioDrift();
+        if (!el.audio.paused) reportRadioDrift(true);
       }, RADIO_DRIFT_REPORT_MS);
     }
 
