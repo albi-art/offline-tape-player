@@ -1,6 +1,6 @@
 # Offline Tape Player
 
-> [Русский](README.RU.md)
+> English | [Русский](README.RU.md)
 
 Zero-build offline PWA audio player for long mixes, podcasts, and local folders. Open [`index.html`](index.html) *(routes to the last selected version)*, [`stable/index.html`](stable/index.html) *(Stable)*, or [`beta/index.html`](beta/index.html) *(Beta)*, pick a mode, and drop a folder (`.opus`, `.ogg`, `.mp3`, `.m4a`, `.wav`, `.flac`, `.aac`). Switch versions on the folder screen.
 
@@ -81,6 +81,8 @@ Zero-build offline PWA audio player for long mixes, podcasts, and local folders.
 ```
 
 - **`_bg.{jpg,jpeg,png,webp,gif,bmp}`** — Background image from the folder root *(supports **animated GIFs** and WebP alongside static images)*. In **Beta** it works out of the box without feature flags: folder `_bg.*` appears as a preview swatch on the right edge of the theme swipe strip and turns on only when selected via swipe. Pasting (`Ctrl/⌘+V`) or drag-and-dropping an image or animated GIF saves it in `IndexedDB`, activates it immediately with priority over `_bg.*`, and keeps it available in the strip next to the last color even after reset *(in Stable v2, both remain behind `tape_ff_folder_bg` / `tape_ff_custom_bg`)*. Fades smoothly in/out during Meditation, reset, and mode switches, and adds a translucent dark blur backdrop behind the clock/cat. Limits: ≤ 10 MB and ≤ 40 MP; static images over 2560 px on the long side are downscaled, oversized GIFs are skipped. The image is detached while the tab is hidden, so animated GIF/WebP doesn't drain the battery.
+
+*Vibe reference for the background GIF: calm, cozy looped animation without visual clutter — similar to [Lofi Girl — Cozy Winter](https://www.youtube.com/watch?v=_tV5LEBDs7w).*
 
 ## Pack Tool (`tools/pack_tape.sh`)
 
