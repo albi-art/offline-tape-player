@@ -5,6 +5,20 @@
   const ns = /** @type {any} */ (window).TapeBeta || (/** @type {any} */ (window).TapeBeta = {});
   const { isEditableEl } = ns.utils;
 
+  /** @type {Record<string, number>} */
+  const JAM_PETAL_CODES = {
+    Digit1: 0,
+    Digit2: 2,
+    Digit3: 4,
+    Digit4: 6,
+    Digit5: 8,
+    Digit6: 9,
+    Digit7: 7,
+    Digit8: 5,
+    Digit9: 3,
+    Digit0: 1
+  };
+
   /**
    * Bind global keyboard shortcuts (layout-independent via e.code).
    * @param {any} deps
@@ -14,6 +28,7 @@
 
     window.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
+        if (el.jamOverlay?.classList.contains('open')) { e.preventDefault(); actions.closeJamMode?.(); return; }
         if (el.obsPopup?.classList.contains('open')) { e.preventDefault(); actions.closeObsidianModal(); return; }
         if (el.qrPopup?.classList.contains('open')) { e.preventDefault(); actions.closeQrPopup(); return; }
         if (el.pastePrompt?.classList.contains('open')) { e.preventDefault(); actions.closePastePrompt(); return; }
@@ -39,6 +54,63 @@
       if ((e.altKey || e.metaKey) && !e.ctrlKey && !e.shiftKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
         e.preventDefault();
         actions.setVolume(getState().curVolume + (e.key === 'ArrowUp' ? 0.05 : -0.05), true);
+        return;
+      }
+      if (!e.metaKey && !e.ctrlKey && !e.altKey && e.shiftKey && e.code === 'KeyJ' && !isEditableEl(document.activeElement) && !el.obsPopup?.classList.contains('open')) {
+        e.preventDefault();
+        actions.toggleJamMode?.();
+        return;
+      }
+      if (el.jamOverlay?.classList.contains('open')) {
+        if (!e.metaKey && !e.ctrlKey && !e.altKey && e.shiftKey) {
+          if (e.code === 'KeyD') {
+            e.preventDefault();
+            if (actions.toggleJamDrums) actions.toggleJamDrums();
+            else actions.disableJamDrums?.();
+          } else if (e.code === 'KeyA') {
+            e.preventDefault();
+            if (actions.toggleJamAccomp) actions.toggleJamAccomp();
+            else actions.disableJamAccomp?.();
+          }
+        } else if (!e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) {
+          if (e.code === 'Space' || e.key === ' ') {
+            e.preventDefault();
+            if (!e.repeat) {
+              if (actions.pressJamSpace) actions.pressJamSpace();
+              else actions.tapJamCenter?.();
+            }
+          } else if (Object.prototype.hasOwnProperty.call(JAM_PETAL_CODES, e.code)) {
+            e.preventDefault();
+            if (e.repeat) return;
+            const petalIdx = JAM_PETAL_CODES[e.code];
+            if (actions.pressJamPetal) actions.pressJamPetal(petalIdx);
+            else actions.playJamPetal?.(petalIdx);
+          } else if (e.code === 'KeyK') {
+            e.preventDefault();
+            actions.cycleJamKey?.();
+          } else if (e.code === 'KeyI') {
+            e.preventDefault();
+            actions.cycleJamMelodyTimbre?.();
+          } else if (e.code === 'KeyD') {
+            e.preventDefault();
+            actions.cycleJamDrumPreset?.();
+          } else if (e.code === 'KeyG') {
+            e.preventDefault();
+            actions.cycleJamRhythmPattern?.();
+          } else if (e.code === 'KeyA') {
+            e.preventDefault();
+            actions.cycleJamAccompTimbre?.();
+          } else if (e.code === 'KeyS') {
+            e.preventDefault();
+            actions.toggleJamBass?.();
+          } else if (e.code === 'KeyN') {
+            e.preventDefault();
+            actions.toggleJamNotes?.();
+          } else if (e.code === 'Enter' || e.code === 'KeyP') {
+            e.preventDefault();
+            if (!e.repeat) actions.toggleJamGroove?.();
+          }
+        }
         return;
       }
       if (!el.launcher.classList.contains('hidden')) {
@@ -113,6 +185,17 @@
         e.preventDefault(); actions.applySeekSec((el.audio.currentTime || 0) + (e.key === 'ArrowRight' ? 5 : -5), true);
       } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
         e.preventDefault(); actions.stepTrack(e.key === 'ArrowDown' ? 1 : -1, !el.audio.paused);
+      }
+    });
+
+    window.addEventListener('keyup', (e) => {
+      if (!el.jamOverlay?.classList.contains('open')) return;
+      if (e.code === 'Space' || e.key === ' ') {
+        actions.releaseJamSpace?.();
+        return;
+      }
+      if (!e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && Object.prototype.hasOwnProperty.call(JAM_PETAL_CODES, e.code)) {
+        actions.releaseJamPetal?.(JAM_PETAL_CODES[e.code]);
       }
     });
   }

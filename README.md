@@ -40,6 +40,18 @@ Zero-build offline PWA audio player for long mixes, podcasts, and local folders.
 
 **Mobile Bluetooth ambient:** on mobile with ambient sound active, pausing from UI or headset/lockscreen keeps ambient running smoothly via a silent keepalive stream (2nd **Pause** pauses ambient too); **Next/Previous track** stops keepalive and resumes the current music track without skipping (if ambient was also paused, keeps ambient off). Enabling **Chime** also keeps this silent stream active on pause even with ambient off (so half-hour chimes don't sleep in background), and headset **Play/Pause** toggles your last ambient mix (or white noise by default) on/off.
 
+## Jam Mode *(Beta)*
+
+Procedural Web Audio play-along mode built around a 10-petal pentatonic glucophone (`2` octaves) with built-in **Space** reverb (`3.8s`).
+
+- **Open / Exit:** click the circle during **Meditation**, tap the glucophone icon on the start screen, or press `Shift+J` *(smoothly fades main audio out/in)*. Hold the drum rim (`650ms`) or press `Esc` to exit.
+- **Instrument:** curved top arcs switch key register (`A (F#m)` · `C (Am)` · `E (C#m)`); right arc switches solo timbre (**Glucophone**, **Xylophone** · sustained **Flute**, **Trumpet**, **Saxophone**).
+- **Tempo & Rhythm Section:** tap center or press `Space` to set BPM (`55–160`, auto-starts **Shaker**); drag center ↑/↓ to fine-tune; hold center (`450ms`) or `Space` to stop/resume the groove. After 10 taps (or tap-tempo), the left arc unlocks:
+  - **Drums** — click cycles `Off → Shaker → Kick+Shaker → Beat`; hover / hold-slide opens groove (`Straight`, `Syncopated`, `Triplet`, `Reggae` — One Drop + offbeat skank).
+  - **Bass** — toggle; hover / hold-slide picks pattern (`Drone`, `Groove`, `Octave`).
+  - **Accompaniment** — click cycles `Off → Hammond → Choir`; hover / hold-slide picks pattern (`Pad`, `Pulse`, `Arp`), chord length (`½` / `1` bar), and 4 presets (`○ □ ◇ ⬭`).
+- **Chord Loop & Clean Mode:** bottom curved 4-bar arc uses degree notation (`1, 5, 6m, 4, 3⁷, 2⁷`; hold any cell to replace its chord). Right-click or 2-finger tap toggles Clean Mode (hides degree labels, shows digit key hints and chord-quality border cues).
+
 ## Shortcuts
 
 > Letter shortcuts work in any keyboard layout.
@@ -58,6 +70,7 @@ Zero-build offline PWA audio player for long mixes, podcasts, and local folders.
 | `E` | Toggle **EQ** *(Flat ↔ last non-zero)* |
 | `C` / `Shift+C` | Toggle analog clock / current-week arc |
 | `Shift+M` | Start / End **Meditation** |
+| `Shift+J` | Toggle **Jam Mode** *(Beta)* |
 | `Shift+T` / `Shift+W` | Toggle chime / **Stopwatch** |
 | `P` / `I` | Toggle **Playlist** / `_about.md` |
 | `H` / `V` | Hide / Show player / Toggle **Cassette ↔ Minimal view** |
@@ -67,6 +80,8 @@ Zero-build offline PWA audio player for long mixes, podcasts, and local folders.
 | `Cmd/Ctrl+C` / `V` / `X` *(×2)* | Share QR & `#s=` link / Apply session / Clear session |
 | `.` / `/` | Show keyboard shortcuts help |
 | `Esc` | Close popups & sheets / Show hidden player |
+
+> **Inside Jam Mode *(Beta)*:** `1–0` petals (`1–5` left bottom→top, `6–0` right top→bottom) · `Space` tap tempo / hold groove · `Enter` / `P` stop/resume groove · `K` key · `I` instrument · `D` / `Shift+D` drums · `G` groove · `S` bass · `A` / `Shift+A` accompaniment · `N` notes.
 
 ## Folder Files (Optional)
 

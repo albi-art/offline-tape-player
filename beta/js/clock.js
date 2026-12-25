@@ -240,7 +240,7 @@
       }
       syncAmbientClockShell();
       ctx.ui?.syncBgColor?.();
-      if (announce) showToast(breathOn ? 'Meditation: Begin' : 'Meditation: Done');
+      if (announce) showToast(breathOn ? 'Meditation · Click circle for Jam' : 'Meditation: Done');
     }
 
     function playClockTimerTone() {
@@ -790,6 +790,12 @@
         if (analogClockHeld) {
           lastClockClickMs = 0;
           analogClockHeld = false;
+          return;
+        }
+        if (breathOn && ctx.jam?.open) {
+          lastClockClickMs = 0;
+          analogClockDownMs = 0;
+          ctx.jam.open({ fromMeditation: true });
           return;
         }
         const nowMs = analogClockDownMs || performance.now();

@@ -153,6 +153,10 @@
       ctx.modes.setMode(nextMode);
       if (nextMode === MODE_RADIO) ctx.modes.syncToRadioSnapshotTrack();
     });
+    el.launcherJamBtn?.addEventListener('click', (/** @type {MouseEvent} */ e) => {
+      e.stopPropagation();
+      ctx.jam?.open?.({ fromMeditation: false });
+    });
     el.folderIn.onchange = () => {
       s.pickingFolder = false;
       if (el.folderIn.files?.length) ctx.library.applyFiles(el.folderIn.files, { dirHandle: null });
@@ -435,6 +439,26 @@
       getState: () => ({ curVolume: s.curVolume, shuffleOn: s.shuffleOn, loopOn: s.loopOn, bgNoiseOn: s.bgNoiseOn, uiHidden: s.uiHidden, minimalView: s.minimalView, clock: ctx.clock.getState() }),
       actions: {
         closeObsidianModal: () => ctx.obsidian.closeObsidianModal(),
+        closeJamMode: () => ctx.jam?.close?.(),
+        toggleJamMode: () => ctx.jam?.toggle?.(),
+        toggleJamGroove: () => ctx.jam?.toggleGroove?.(),
+        playJamPetal: (idx) => ctx.jam?.playPetal?.(idx),
+        pressJamPetal: (idx) => ctx.jam?.pressPetal?.(idx),
+        releaseJamPetal: (idx) => ctx.jam?.releasePetal?.(idx),
+        cycleJamKey: () => ctx.jam?.cycleKey?.(),
+        cycleJamMelodyTimbre: () => ctx.jam?.cycleMelodyTimbre?.(),
+        cycleJamDrumPreset: () => ctx.jam?.cycleDrumPreset?.(),
+        disableJamDrums: () => ctx.jam?.disableDrums?.(),
+        toggleJamDrums: () => ctx.jam?.toggleDrums?.(),
+        cycleJamRhythmPattern: () => ctx.jam?.cycleRhythmPattern?.(),
+        cycleJamAccompTimbre: () => ctx.jam?.cycleAccompTimbre?.(),
+        disableJamAccomp: () => ctx.jam?.disableAccomp?.(),
+        toggleJamAccomp: () => ctx.jam?.toggleAccomp?.(),
+        toggleJamBass: () => ctx.jam?.toggleBass?.(true),
+        toggleJamNotes: () => ctx.jam?.toggleNotesHidden?.(),
+        tapJamCenter: () => ctx.jam?.tapCenter?.(),
+        pressJamSpace: () => ctx.jam?.pressSpaceTempo?.(),
+        releaseJamSpace: () => ctx.jam?.releaseSpaceTempo?.(),
         closeQrPopup: shareIo.closeSessionQrPopup,
         closePastePrompt: () => ctx.library.closePastePrompt(),
         setSheets: ctx.setSheets,

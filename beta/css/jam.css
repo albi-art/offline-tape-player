@@ -1,0 +1,764 @@
+.jam-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 115;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: calc(10px + env(safe-area-inset-top, 0px)) 6px calc(12px + env(safe-area-inset-bottom, 0px));
+  background:
+    radial-gradient(circle at 50% 42%, rgba(var(--accent-rgb), 0.14), transparent 58%),
+    rgba(var(--bg-rgb), 0.94);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: scale(0.975);
+  overflow-y: auto;
+  transition: opacity 0.28s ease, transform 0.3s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 0.3s;
+  touch-action: manipulation;
+}
+.jam-overlay.open {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: scale(1);
+  transition: opacity 0.32s ease, transform 0.34s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 0s;
+}
+body.jam-open {
+  overflow: hidden;
+}
+
+.jam-pill-group {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 5px;
+}
+#jamTimbreRow .jam-icon-pill {
+  width: 38px;
+  height: 38px;
+}
+#jamTimbreRow .jam-icon-pill svg {
+  width: 18px;
+  height: 18px;
+}
+
+.jam-pill {
+  padding: 5px 10px;
+  border-radius: 999px;
+  background-color: rgba(var(--surface-rgb), 0.72);
+  border: 1px solid var(--border-sub);
+  color: var(--text-dim);
+  font-size: 11.5px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.18s ease, transform 0.12s ease;
+}
+.jam-pill:hover {
+  background-color: var(--surface-2);
+  border-color: var(--border);
+  color: var(--text);
+}
+.jam-pill.active {
+  background-color: rgba(var(--accent-rgb), 0.42);
+  color: var(--text-hi);
+  box-shadow: 0 0 12px rgba(var(--accent-hi-rgb), 0.42), inset 0 0 8px rgba(var(--accent-hi-rgb), 0.14);
+}
+.jam-pill:active {
+  transform: scale(0.96);
+}
+.jam-icon-pill {
+  width: 34px;
+  height: 30px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.jam-icon-pill svg {
+  width: 17px;
+  height: 17px;
+  stroke-width: 1.75;
+}
+.jam-rate-pill {
+  min-width: 30px;
+  height: 30px;
+  padding: 0 7px;
+  font-family: var(--mono);
+  font-size: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.jam-key-pill {
+  cursor: pointer;
+  outline: none;
+}
+.jam-key-pill:focus,
+.jam-strip-cell:focus {
+  outline: none;
+}
+.jam-key-hit {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 24;
+  stroke-linecap: round;
+  pointer-events: stroke;
+}
+.jam-key-shape {
+  fill: rgba(var(--surface-rgb), 0.65);
+  stroke: var(--border-sub);
+  stroke-width: 1;
+  transition: fill 0.16s ease, stroke 0.16s ease, filter 0.18s ease;
+}
+.jam-key-pill:hover .jam-key-shape {
+  fill: var(--surface-2);
+  stroke: var(--border);
+}
+.jam-key-pill.active .jam-key-shape {
+  fill: rgba(var(--accent-hi-rgb), 0.36);
+  stroke: rgba(var(--accent-hi-rgb), 0.45);
+  filter: drop-shadow(0 0 6px rgba(var(--accent-hi-rgb), 0.65));
+}
+.jam-timbre-sep {
+  width: 1px;
+  height: 18px;
+  margin: 0 5px;
+  align-self: center;
+  background-color: var(--border-hi);
+  opacity: 0.6;
+}
+
+.jam-stage-row {
+  --stage-w: min(470px, calc(100vw - 108px), 70vh);
+  --orbit-r: calc(var(--stage-w) * 172 / 360 + 34px);
+  position: relative;
+  width: var(--stage-w);
+  height: calc(var(--stage-w) * 430 / 360);
+  flex-shrink: 0;
+}
+
+.jam-side-col {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+}
+.jam-side-col > * {
+  position: absolute;
+  left: 50%;
+  top: 46.9767%;
+  transform: translate(-50%, -50%) rotate(var(--btn-angle, 0deg)) translateX(var(--orbit-r)) rotate(calc(-1 * var(--btn-angle, 0deg)));
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.jam-side-col > button:active {
+  transform: translate(-50%, -50%) rotate(var(--btn-angle, 0deg)) translateX(var(--orbit-r)) rotate(calc(-1 * var(--btn-angle, 0deg))) scale(0.95);
+}
+#jamTimbreRow > button {
+  pointer-events: auto;
+}
+.jam-side-col > .jam-timbre-sep {
+  width: 14px;
+  height: 1px;
+  margin: 0;
+  pointer-events: none;
+  transform: translate(-50%, -50%) rotate(var(--btn-angle, -5deg)) translateX(var(--orbit-r));
+}
+/* Right arc: solo instruments orbiting the exact glucophone center */
+#jamTimbreRow > button:nth-of-type(1) { --btn-angle: -23.5deg; }
+#jamTimbreRow > button:nth-of-type(2) { --btn-angle: -12.5deg; }
+#jamTimbreRow > .jam-timbre-sep { --btn-angle: -5deg; }
+#jamTimbreRow > button:nth-of-type(3) { --btn-angle: 2.5deg; }
+#jamTimbreRow > button:nth-of-type(4) { --btn-angle: 13.5deg; }
+#jamTimbreRow > button:nth-of-type(5) { --btn-angle: 24.5deg; }
+/* Left arc: action buttons orbiting the exact glucophone center (3 or 4 visible) */
+#jamUnlockBar > #jamDrumsWrap { --btn-angle: 191deg; }
+#jamUnlockBar > #jamBassWrap { --btn-angle: 180deg; }
+#jamUnlockBar > #jamAccompWrap { --btn-angle: 169deg; }
+#jamUnlockBar:has(.jam-groove-toggle.visible) > #jamGrooveToggleBtn { --btn-angle: 199.5deg; }
+#jamUnlockBar:has(.jam-groove-toggle.visible) > #jamGrooveSep { display: block; --btn-angle: 192deg; }
+#jamUnlockBar:has(.jam-groove-toggle.visible) > #jamDrumsWrap { --btn-angle: 184.5deg; }
+#jamUnlockBar:has(.jam-groove-toggle.visible) > #jamBassWrap { --btn-angle: 173.5deg; }
+#jamUnlockBar:has(.jam-groove-toggle.visible) > #jamAccompWrap { --btn-angle: 162.5deg; }
+.jam-action-wrap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.jam-action-wrap.flyout-open {
+  z-index: 25;
+}
+.jam-action-wrap > button:active {
+  transform: scale(0.95);
+}
+.jam-unlock-col {
+  opacity: 0;
+  transition: opacity 0.34s ease;
+}
+.jam-unlock-col > * {
+  pointer-events: none;
+}
+.jam-unlock-col.unlocked {
+  opacity: 1;
+}
+.jam-unlock-col.unlocked > * {
+  pointer-events: auto;
+}
+.jam-unlock-col.unlocked > .jam-timbre-sep {
+  pointer-events: none;
+}
+
+.jam-drum-stage {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.jam-drum-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  overflow: visible;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.jam-body-ring {
+  stroke: rgba(var(--accent-hi-rgb), 0.18);
+  stroke-width: 1.4;
+  cursor: pointer;
+  filter: drop-shadow(0 14px 26px rgba(0, 0, 0, 0.55));
+}
+.jam-exit-track {
+  fill: none;
+  stroke: rgba(var(--accent-hi-rgb), 0.06);
+  stroke-width: 2.5;
+  pointer-events: none;
+}
+.jam-exit-ring {
+  fill: none;
+  stroke: var(--accent-hi);
+  stroke-width: 2.8;
+  stroke-linecap: round;
+  transform: rotate(-90deg);
+  transform-origin: 180px 180px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.16s ease;
+}
+.jam-drum-svg.exiting .jam-exit-ring {
+  opacity: 0.9;
+  animation: jamExitProgress 650ms linear forwards;
+}
+@keyframes jamExitProgress {
+  from { stroke-dashoffset: 1055.58; }
+  to { stroke-dashoffset: 0; }
+}
+
+.jam-face-ring {
+  fill: none;
+  stroke: rgba(var(--accent-hi-rgb), 0.08);
+  stroke-width: 1;
+  pointer-events: none;
+}
+
+.jam-petal {
+  cursor: pointer;
+  touch-action: none;
+  outline: none;
+}
+.jam-petal-shape {
+  fill: rgba(var(--surface-rgb), 0.72);
+  stroke: rgba(var(--accent-hi-rgb), 0.24);
+  stroke-width: 1.2;
+  transition: fill 0.14s ease, stroke 0.14s ease, transform 0.14s ease;
+}
+.jam-petal-slit {
+  fill: none;
+  stroke: rgba(0, 0, 0, 0.52);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  pointer-events: none;
+}
+.jam-petal:hover .jam-petal-shape {
+  stroke: rgba(var(--accent-hi-rgb), 0.42);
+}
+.jam-petal.hit .jam-petal-shape,
+.jam-petal.sustained .jam-petal-shape {
+  stroke: rgba(var(--accent-hi-rgb), 0.56);
+}
+.jam-petal-wave {
+  fill: none;
+  stroke: var(--accent-hi);
+  stroke-width: 1.5;
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+  pointer-events: none;
+}
+.jam-petal.hit .jam-petal-wave {
+  animation: jamPetalWave 0.56s ease-out;
+}
+.jam-petal.hit .jam-petal-wave-2 {
+  animation: jamPetalWaveOuter 0.66s ease-out 0.1s;
+}
+.jam-petal.sustained .jam-petal-wave {
+  animation: jamPetalWave 1.05s ease-out infinite;
+}
+.jam-petal.sustained .jam-petal-wave-2 {
+  animation: jamPetalWaveOuter 1.05s ease-out 0.52s infinite;
+}
+@keyframes jamPetalWave {
+  0% { opacity: 0.72; transform: scale(0.88); }
+  100% { opacity: 0; transform: scale(1.42); }
+}
+@keyframes jamPetalWaveOuter {
+  0% { opacity: 0.42; transform: scale(0.92); }
+  100% { opacity: 0; transform: scale(1.64); }
+}
+.jam-petal-root-dot {
+  fill: var(--accent-hi);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.26s ease;
+}
+.jam-overlay:not(.notes-hidden) .jam-petal.is-root .jam-petal-note {
+  fill: var(--accent-hi);
+  font-weight: 600;
+  opacity: 1;
+}
+.jam-overlay:not(.notes-hidden) .jam-petal.is-root .jam-petal-root-dot {
+  opacity: 0.78;
+}
+.jam-overlay:not(.notes-hidden) .jam-petal.is-root .jam-petal-shape {
+  stroke: rgba(var(--accent-hi-rgb), 0.44);
+}
+.jam-petal-note {
+  fill: var(--text);
+  font-family: var(--mono);
+  font-size: 14px;
+  font-weight: 500;
+  pointer-events: none;
+  opacity: 0.88;
+  transition: opacity 0.26s ease;
+}
+.jam-petal-oct-dot {
+  fill: var(--text);
+  opacity: 0.78;
+  pointer-events: none;
+  transition: opacity 0.26s ease;
+}
+.jam-overlay:not(.notes-hidden) .jam-petal.is-root .jam-petal-oct-dot {
+  fill: var(--accent-hi);
+  opacity: 0.95;
+}
+.jam-petal-num {
+  fill: var(--text);
+  font-family: var(--mono);
+  font-size: 12.5px;
+  font-weight: 400;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.26s ease;
+}
+.jam-overlay.notes-hidden .jam-petal-num {
+  opacity: 0.24;
+}
+.jam-overlay.notes-hidden .jam-petal:hover .jam-petal-num,
+.jam-overlay.notes-hidden .jam-petal.hit .jam-petal-num,
+.jam-overlay.notes-hidden .jam-petal.sustained .jam-petal-num {
+  opacity: 0.55;
+}
+
+.jam-center {
+  cursor: pointer;
+  touch-action: none;
+  outline: none;
+}
+.jam-center-disc {
+  stroke: rgba(var(--accent-hi-rgb), 0.28);
+  stroke-width: 1.4;
+  transition: stroke 0.14s ease, filter 0.14s ease;
+}
+.jam-center:hover .jam-center-disc {
+  stroke: rgba(var(--accent-hi-rgb), 0.6);
+}
+.jam-center:active .jam-center-disc {
+  stroke: var(--accent-hi);
+}
+.jam-beat-ring {
+  fill: none;
+  stroke: var(--accent-hi);
+  stroke-width: 1.6;
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+  pointer-events: none;
+}
+.jam-beat-ring.pulse {
+  animation: jamBeatPulse 0.36s ease-out;
+}
+.jam-beat-ring.downbeat {
+  stroke-width: 2.4;
+}
+@keyframes jamBeatPulse {
+  0% { opacity: 0.78; transform: scale(0.9); }
+  100% { opacity: 0; transform: scale(1.24); }
+}
+.jam-bpm-text {
+  fill: var(--text-hi);
+  font-family: var(--mono);
+  font-size: 16px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.25s ease;
+}
+.jam-bpm-text.visible {
+  opacity: 0.9;
+}
+.jam-drum-svg.dragging-bpm .jam-center {
+  cursor: ns-resize;
+}
+.jam-drum-svg.dragging-bpm .jam-center-disc {
+  stroke: var(--accent-hi);
+}
+.jam-drum-svg.dragging-bpm .jam-bpm-text {
+  fill: var(--accent-hi);
+  opacity: 1;
+}
+
+.jam-flyout {
+  position: absolute;
+  left: calc(100% + 10px);
+  top: 50%;
+  z-index: 25;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 7px;
+  border-radius: 999px;
+  background-color: rgba(var(--surface-rgb), 0.96);
+  border: 1px solid var(--border-hi);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.52);
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-6px, -50%) scale(0.95);
+  transition: opacity 0.16s ease, transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.jam-flyout::before {
+  content: '';
+  position: absolute;
+  left: -14px;
+  top: -8px;
+  bottom: -8px;
+  width: 14px;
+}
+.jam-flyout.open {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translate(0, -50%) scale(1);
+}
+.jam-flyout .jam-pill-group {
+  flex-wrap: nowrap;
+}
+.jam-flyout .jam-icon-pill {
+  width: 30px;
+  height: 30px;
+}
+.jam-flyout .jam-icon-pill svg {
+  width: 16px;
+  height: 16px;
+}
+.jam-flyout .jam-rate-pill {
+  min-width: 28px;
+  height: 30px;
+  padding: 0 6px;
+}
+.jam-flyout .jam-preset-btn {
+  width: 26px;
+  height: 26px;
+}
+.jam-flyout .slide-hover {
+  background-color: rgba(var(--accent-rgb), 0.5);
+  color: var(--text-hi);
+  box-shadow: 0 0 12px rgba(var(--accent-hi-rgb), 0.52);
+  transform: scale(1.1);
+}
+.jam-action-btn {
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border-radius: 999px;
+  background-color: var(--surface-2);
+  border: 1px solid var(--border);
+  color: var(--text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.18s ease, opacity 0.2s ease, transform 0.15s ease;
+}
+.jam-action-btn svg {
+  width: 18px;
+  height: 18px;
+  stroke-width: 1.75;
+}
+.jam-action-btn:hover {
+  background-color: var(--surface-2-hover);
+  border-color: var(--border-hi);
+}
+.jam-action-btn.active {
+  background-color: rgba(var(--accent-rgb), 0.45);
+  color: var(--text-hi);
+  box-shadow: 0 0 13px rgba(var(--accent-hi-rgb), 0.45), inset 0 0 8px rgba(var(--accent-hi-rgb), 0.14);
+}
+.jam-groove-toggle,
+.jam-groove-sep {
+  display: none;
+}
+.jam-groove-toggle.visible {
+  display: inline-flex;
+}
+.jam-groove-toggle.paused {
+  color: var(--accent-hi);
+  box-shadow: 0 0 10px rgba(var(--accent-hi-rgb), 0.32);
+}
+
+.jam-timeline-strip {
+  opacity: 0;
+  pointer-events: none;
+  transform-origin: 180px 180px;
+  transform: scale(0.96);
+  transition: opacity 0.42s ease, transform 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.jam-timeline-strip.open {
+  opacity: 1;
+  pointer-events: auto;
+  transform: scale(1);
+}
+.jam-strip-cell {
+  cursor: pointer;
+  touch-action: none;
+  outline: none;
+}
+.jam-strip-shape {
+  fill: rgba(var(--surface-rgb), 0.55);
+  stroke: var(--border-sub);
+  stroke-width: 1.1;
+  transition: fill 0.2s ease, stroke 0.2s ease, filter 0.16s ease;
+}
+.jam-strip-edge {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease, stroke 0.2s ease;
+}
+.jam-cell-label {
+  fill: var(--text-hi);
+  font-family: var(--mono);
+  font-size: 13px;
+  font-weight: 500;
+  pointer-events: none;
+  transition: opacity 0.26s ease;
+}
+.jam-strip-cell.filled .jam-strip-shape {
+  fill: var(--chord-bg);
+  stroke: var(--chord-border);
+}
+.jam-strip-cell.playing .jam-strip-shape {
+  filter: drop-shadow(0 0 7px rgba(var(--accent-hi-rgb), 0.65));
+}
+.jam-strip-cell.editing .jam-strip-shape {
+  filter: drop-shadow(0 0 8px rgba(var(--accent-hi-rgb), 0.72));
+}
+
+.jam-chord-popover {
+  position: absolute;
+  bottom: 11%;
+  left: 50%;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 6px 8px;
+  border-radius: 12px;
+  background-color: rgba(var(--surface-rgb), 0.94);
+  border: 1px solid var(--border-hi);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
+  opacity: 0;
+  pointer-events: none;
+  transform: translateX(-50%) scale(0.95);
+  transition: opacity 0.16s ease, transform 0.16s ease;
+}
+.jam-chord-popover.open {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateX(-50%) scale(1);
+}
+.jam-chord-chip {
+  position: relative;
+  min-width: 40px;
+  height: 32px;
+  padding: 0 8px;
+  border-radius: 9px;
+  background-color: var(--surface-2);
+  border: 1px solid var(--border);
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.2s ease, border-color 0.2s ease, transform 0.12s ease, box-shadow 0.16s ease;
+}
+.jam-chord-chip:hover {
+  border-color: var(--chord-border, var(--border-hi));
+  background-color: var(--chord-bg, var(--surface-2-hover));
+}
+.jam-chord-chip.selected {
+  background-color: var(--chord-bg);
+  box-shadow: 0 0 12px rgba(var(--accent-hi-rgb), 0.48);
+}
+.jam-chord-label {
+  transition: opacity 0.26s ease;
+}
+
+/* Hidden notes / Clean mode: hide petal & chord text, illuminate theme-derived shades */
+.jam-overlay.notes-hidden .jam-petal-note,
+.jam-overlay.notes-hidden .jam-petal-oct-dot,
+.jam-overlay.notes-hidden .jam-chord-label,
+.jam-overlay.notes-hidden .jam-cell-label {
+  opacity: 0;
+}
+.jam-overlay.notes-hidden .jam-chord-chip {
+  background-color: var(--chord-bg);
+  border-color: var(--chord-border);
+}
+.jam-overlay.notes-hidden .jam-strip-cell.filled.playing .jam-strip-shape {
+  filter: drop-shadow(0 0 8px rgba(var(--accent-hi-rgb), 0.72));
+}
+
+/* Clean Mode border cues: bottom-only accent = major, muted dark border = minor (m), light border = seventh (7) */
+.jam-overlay.notes-hidden .jam-chord-chip[data-quality=""] {
+  border-color: var(--border-sub);
+  border-bottom-color: var(--chord-border);
+}
+.jam-overlay.notes-hidden .jam-chord-chip[data-quality="m"] {
+  border-color: var(--border-hi);
+}
+.jam-overlay.notes-hidden .jam-chord-chip[data-quality="7"] {
+  border-color: rgba(var(--text-rgb), 0.78);
+}
+.jam-overlay.notes-hidden .jam-strip-cell.filled[data-quality=""] .jam-strip-shape {
+  stroke: var(--border-sub);
+}
+.jam-overlay.notes-hidden .jam-strip-cell.filled[data-quality=""] .jam-strip-edge {
+  stroke: var(--chord-border);
+  opacity: 1;
+}
+.jam-overlay.notes-hidden .jam-strip-cell.filled[data-quality="m"] .jam-strip-shape {
+  stroke: var(--border-hi);
+}
+.jam-overlay.notes-hidden .jam-strip-cell.filled[data-quality="7"] .jam-strip-shape {
+  stroke: rgba(var(--text-rgb), 0.78);
+}
+
+.jam-preset-btn {
+  width: 28px;
+  height: 22px;
+  padding: 0;
+  border-radius: 999px;
+  background-color: rgba(var(--bg-rgb), 0.42);
+  border: 1px solid var(--border);
+  color: var(--muted-hi);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: border-color 0.16s ease, background-color 0.16s ease, color 0.16s ease, box-shadow 0.18s ease;
+}
+.jam-preset-btn svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.45;
+}
+.jam-preset-btn:hover {
+  border-color: var(--border-hi);
+  background-color: var(--surface-2);
+  color: var(--text);
+}
+.jam-preset-btn.active {
+  background-color: rgba(var(--accent-rgb), 0.28);
+  color: var(--accent-hi);
+  box-shadow: 0 0 11px rgba(var(--accent-hi-rgb), 0.42);
+}
+
+@media (max-width: 430px) {
+  .jam-stage-row {
+    --stage-w: min(calc(100vw - 88px), 68vh);
+    --orbit-r: calc(var(--stage-w) * 172 / 360 + 26px);
+  }
+  #jamTimbreRow > button:nth-of-type(1) { --btn-angle: -30deg; }
+  #jamTimbreRow > button:nth-of-type(2) { --btn-angle: -16.5deg; }
+  #jamTimbreRow > .jam-timbre-sep { --btn-angle: -8deg; }
+  #jamTimbreRow > button:nth-of-type(3) { --btn-angle: 0.5deg; }
+  #jamTimbreRow > button:nth-of-type(4) { --btn-angle: 14deg; }
+  #jamTimbreRow > button:nth-of-type(5) { --btn-angle: 27.5deg; }
+  #jamUnlockBar > #jamDrumsWrap { --btn-angle: 194deg; }
+  #jamUnlockBar > #jamBassWrap { --btn-angle: 180deg; }
+  #jamUnlockBar > #jamAccompWrap { --btn-angle: 166deg; }
+  #jamUnlockBar:has(.jam-groove-toggle.visible) > #jamGrooveToggleBtn { --btn-angle: 204deg; }
+  #jamUnlockBar:has(.jam-groove-toggle.visible) > #jamGrooveSep { --btn-angle: 195.5deg; }
+  #jamUnlockBar:has(.jam-groove-toggle.visible) > #jamDrumsWrap { --btn-angle: 187deg; }
+  #jamUnlockBar:has(.jam-groove-toggle.visible) > #jamBassWrap { --btn-angle: 173deg; }
+  #jamUnlockBar:has(.jam-groove-toggle.visible) > #jamAccompWrap { --btn-angle: 159deg; }
+  #jamTimbreRow .jam-icon-pill,
+  .jam-action-btn {
+    width: 34px;
+    height: 34px;
+  }
+  #jamTimbreRow .jam-icon-pill svg,
+  .jam-action-btn svg {
+    width: 16px;
+    height: 16px;
+  }
+  .jam-flyout {
+    gap: 3px;
+    padding: 4px 6px;
+  }
+  .jam-flyout .jam-icon-pill {
+    width: 26px;
+    height: 26px;
+  }
+  .jam-flyout .jam-rate-pill {
+    min-width: 24px;
+    height: 26px;
+    padding: 0 5px;
+  }
+  .jam-flyout .jam-preset-btn {
+    width: 23px;
+    height: 23px;
+  }
+  .jam-flyout .jam-timbre-sep {
+    margin: 0 3px;
+  }
+}

@@ -18,6 +18,7 @@
       el.launcher.classList.contains('hidden') && !el.qrPopup?.classList.contains('open')
       && !el.obsPopup?.classList.contains('open')
       && !el.pastePrompt?.classList.contains('open')
+      && !el.jamOverlay?.classList.contains('open')
       && (e.target === document.body || e.target === document.documentElement);
     const isLauncherBgTarget = (/** @type {Event} */ e) =>
       !el.launcher.classList.contains('hidden')
@@ -25,6 +26,7 @@
       && !el.qrPopup?.classList.contains('open')
       && !el.obsPopup?.classList.contains('open')
       && !el.pastePrompt?.classList.contains('open')
+      && !el.jamOverlay?.classList.contains('open')
       && (e.target === el.launcher || e.target === el.openBtn || Boolean(closestEl(e.target, '#fullscreenOpenBtn')));
 
     const BG_COLOR_RESET_RATIO = 0.07;

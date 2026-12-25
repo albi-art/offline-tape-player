@@ -16,6 +16,7 @@
 <link rel="stylesheet" href="css/player.css">
 <link rel="stylesheet" href="css/sheets.css">
 <link rel="stylesheet" href="css/overlays.css">
+<link rel="stylesheet" href="css/jam.css">
 </head>
 <body>
 <div class="fullscreen-launcher" id="launcherOverlay">
@@ -36,6 +37,9 @@
       <span>Random+</span>
     </button>
   </div>
+  <button type="button" class="launcher-jam-btn" id="launcherJamBtn" aria-label="Jam Mode (Shift+J)" data-tip="Jam Mode (Shift+J)">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.6"/><path d="M12 5.4a6.6 6.6 0 0 1 2.2.4"/><path d="M12 18.6a6.6 6.6 0 0 1-2.2-.4"/><path d="M5.4 12a6.6 6.6 0 0 1 .4-2.2"/><path d="M18.6 12a6.6 6.6 0 0 1-.4 2.2"/></svg>
+  </button>
   <a class="launcher-brand" href="https://github.com/albi-art/offline-tape-player" target="_blank" rel="noopener noreferrer" data-tip="Open GitHub Repository">Offline Tape Player</a>
 </div>
 
@@ -321,6 +325,7 @@
   <div class="bg-color-thumb" id="bgColorThumb"></div>
 </div>
 
+<div class="jam-overlay" id="jamOverlay" role="dialog" aria-modal="true" aria-label="Jam Mode" aria-hidden="true"></div>
 <audio id="audio" preload="metadata"></audio>
 <script defer src="../assets/version.js"></script>
 <script defer src="../assets/vendor/qrcode.min.js"></script>
@@ -337,6 +342,8 @@
 <script defer src="js/sound.js"></script>
 <script defer src="js/timers.js"></script>
 <script defer src="js/clock.js"></script>
+<script defer src="js/jam-audio.js"></script>
+<script defer src="js/jam.js"></script>
 <script defer src="js/playlist.js"></script>
 <script defer src="js/modes.js"></script>
 <script defer src="js/player.js"></script>

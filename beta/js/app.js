@@ -18,6 +18,7 @@
   const { createSoundController } = ns.sound;
   const { createTimersController } = ns.timers;
   const { createClockController } = ns.clock;
+  const createJamController = ns.jam?.createJamController;
   const { createPlaylistController } = ns.playlist;
   const { MODE_NORMAL, MODE_RANDOM_PLUS, MODE_RADIO, createModesController } = ns.modes;
   const { createPlayerController } = ns.player;
@@ -69,7 +70,7 @@
   };
 
   const el = {
-    launcher: $('launcherOverlay'), openBtn: $('fullscreenOpenBtn'), sub: $('launcherSub'), launcherModeBar: $('launcherModeBar'),
+    launcher: $('launcherOverlay'), openBtn: $('fullscreenOpenBtn'), sub: $('launcherSub'), launcherModeBar: $('launcherModeBar'), launcherJamBtn: $('launcherJamBtn'),
     analogClock: $('analogClock'), purrCat: $('purrCat'), ambientWidgets: $('ambientWidgets'), clockFace: $('clockFace'), clockHandH: $('clockHandH'), clockHandM: $('clockHandM'), clockHandHOffset: $('clockHandHOffset'), clockHandMOffset: $('clockHandMOffset'), clockBreathRing: $('clockBreathRing'), clockBreathGuide: $('clockBreathGuide'), clockTimerDot: $('clockTimerDot'), clockCrown: $('clockCrown'), clockCalArc: $('clockCalArc'), clockCalDay: $('clockCalDay'), clockCalWeekday: $('clockCalWeekday'),
     app: $('appRoot'), playerSheet: $('playerSheet'), playerCard: $('playerCard'), tapeArcSvg: /** @type {SVGSVGElement} */ (/** @type {unknown} */ ($('tapeArcSvg'))),
     aboutBtn: $('aboutToggleBtn'), aboutSheet: $('aboutSheet'), aboutBody: $('aboutBody'),
@@ -93,7 +94,8 @@
     obsPopup: $('obsPopup'), obsCloseBtn: $('obsCloseBtn'), obsForm: $('obsForm'),
     obsNoteInput: /** @type {HTMLInputElement} */ ($('obsNoteInput')), obsHeadingInput: /** @type {HTMLInputElement} */ ($('obsHeadingInput')), obsCancelBtn: $('obsCancelBtn'),
     toast: $('toastEl'), tooltip: $('uiTooltip'), swUpdateBtn: $('swUpdateBtn'),
-    hotkeysSheet: $('hotkeysSheet'), hotkeysBody: $('hotkeysBody'), hotkeysGrid: $('hotkeysGrid')
+    hotkeysSheet: $('hotkeysSheet'), hotkeysBody: $('hotkeysBody'), hotkeysGrid: $('hotkeysGrid'),
+    jamOverlay: $('jamOverlay')
   };
 
   /** @type {Track[]} */
@@ -399,6 +401,7 @@
   const soundCtrl = ctx.sound = createSoundController(ctx);
   const timersCtrl = ctx.timers = createTimersController(ctx);
   const clockCtrl = ctx.clock = createClockController(ctx);
+  const jamCtrl = ctx.jam = createJamController ? createJamController(ctx) : null;
   const playlistCtrl = ctx.playlist = createPlaylistController(ctx);
   const modesCtrl = ctx.modes = createModesController(ctx);
   const playerCtrl = ctx.player = createPlayerController(ctx);
@@ -452,6 +455,7 @@
     loadBgColor();
     libraryCtrl.loadCustomBackground();
     loadObsidianConfig();
+    jamCtrl?.init?.();
     bindEvents(ctx);
 
     const storedInit = storage.get(KEYS.init) || '';
@@ -588,7 +592,8 @@
         ['↑ ↓', 'Previous / Next track'],
         ['Alt/Cmd + ↑ ↓', 'Volume ±5%'],
         ['M', 'Mute'],
-        ['Shift+M', 'Meditation']
+        ['Shift+M', 'Meditation'],
+        ['Shift+J', 'Jam Mode']
       ]},
       { title: 'Modes', keys: [
         ['R', 'Radio'],

@@ -231,6 +231,19 @@ body.drop-active .player-card, body.drop-active .overlay-sheet { box-shadow: 0 0
   opacity: 0.48; transition: opacity 0.18s ease;
 }
 .launcher-ver-bar:hover, .launcher-ver-bar:focus-within { opacity: 0.96; }
+.launcher-jam-btn {
+  position: absolute; left: 36px; bottom: calc(38px + env(safe-area-inset-bottom, 0px)); z-index: 102;
+  width: 34px; height: 34px; padding: 0; border-radius: 999px;
+  background-color: var(--surface-2); border: 1px solid var(--border-sub); color: var(--muted-hi);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  display: inline-flex; align-items: center; justify-content: center;
+  opacity: 0.46; transition: opacity 0.18s ease, background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.14s ease;
+}
+.launcher-jam-btn svg { width: 17px; height: 17px; stroke-width: 1.7; }
+.launcher-jam-btn:hover, .launcher-jam-btn:focus-visible {
+  opacity: 0.96; background-color: var(--surface-2-hover); border-color: var(--border-hi); color: var(--accent-hi);
+}
+.launcher-jam-btn:active { transform: scale(0.94); }
 .launcher-brand {
   position: absolute; right: 36px; bottom: calc(44px + env(safe-area-inset-bottom, 0px)); z-index: 102;
   font-family: var(--mono); font-size: 11px; font-weight: 500; letter-spacing: 0.02em;
@@ -243,6 +256,7 @@ body.drop-active .player-card, body.drop-active .overlay-sheet { box-shadow: 0 0
   .fullscreen-launcher { padding: 0; }
   .fullscreen-open-btn { border-radius: 0; }
   .launcher-mode-bar { bottom: calc(52px + env(safe-area-inset-bottom, 0px)); }
+  .launcher-jam-btn { left: 24px; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); }
   .launcher-brand { right: 28px; bottom: calc(26px + env(safe-area-inset-bottom, 0px)); }
 }
 
