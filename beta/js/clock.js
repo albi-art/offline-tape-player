@@ -7,6 +7,8 @@
 
   const CLOCK_TIMER_PRESETS = [0, 1, 2, 5, 10, 15, 20, 30, 40, 60];
   const CLOCK_TIMER_MAX_MINS = 60;
+  const CLOCK_TIMER_NOTE_MAX_LEN = 60;
+  const CLOCK_TIMER_SPEECH_DELAY_MS = 950;
   const CROWN_FINE_HOLD_MS = 550;
   const CROWN_FINE_STEP_PX = 14;
   const CROWN_FINE_MOVE_TOL_PX = 6;
@@ -37,7 +39,7 @@
    * @param {any} ctx
    */
   function createClockController(ctx) {
-    const { el, state: s, ui: { showToast } } = ctx;
+    const { el, state: s, ui: { showToast, showTimerNoteToast } } = ctx;
     const { bindHoldAction } = ns.ui;
     const getState = () => s;
     const getTargetAudioVolume = () => ctx.player.getTargetAudioVolume();
@@ -63,6 +65,7 @@
     let clockTimerPresetIdx = 0;
     let clockTimerMins = 0;
     let clockTimerEndMs = 0;
+    let clockTimerNote = '';
     let clockTimerRinging = false;
     let clockTimerDucking = false;
     let clockTimerNoiseDucking = false;
@@ -73,6 +76,10 @@
     let clockTimerAlarmInterval;
     /** @type {number | undefined} */
     let clockTimerAlarmStopTimer;
+    /** @type {number | undefined} */
+    let clockTimerSpeechTimer;
+    /** @type {number | undefined} */
+    let clockTimerWheelPromptTimer;
     /** @type {number | undefined} */
     let clockCrownHideTimer;
     /** @type {number | undefined} */
@@ -335,12 +342,101 @@
       clockTimerNotification = null;
     }
 
-    function showClockTimerNotification() {
+    /** @param {string} raw */
+    function normalizeTimerNote(raw) {
+      const s = String(raw || '').replace(/\s+/g, ' ').trim();
+      if (s.length <= CLOCK_TIMER_NOTE_MAX_LEN) return s;
+      const cut = s.slice(0, CLOCK_TIMER_NOTE_MAX_LEN);
+      const nextChar = s[CLOCK_TIMER_NOTE_MAX_LEN];
+      if (nextChar && nextChar !== ' ') {
+        const sp = cut.lastIndexOf(' ');
+        if (sp >= Math.floor(CLOCK_TIMER_NOTE_MAX_LEN * 0.5)) return cut.slice(0, sp).trim();
+      }
+      return cut.trim();
+    }
+
+    function syncClockCrownTip() {
+      el.clockCrown?.setAttribute?.('data-tip', clockTimerNote ? `Timer: ${clockTimerNote}` : 'Drag / Scroll: Timer');
+    }
+
+    function warmUpSpeech() {
+      try {
+        if (typeof window.speechSynthesis?.speak !== 'function' || typeof window.SpeechSynthesisUtterance !== 'function') return;
+        const utt = new window.SpeechSynthesisUtterance('');
+        utt.volume = 0;
+        window.speechSynthesis.speak(utt);
+      } catch {}
+    }
+
+    function cancelTimerSpeech() {
+      clearTimeout(clockTimerSpeechTimer);
+      clockTimerSpeechTimer = undefined;
+      try { window.speechSynthesis?.cancel?.(); } catch {}
+    }
+
+    /**
+     * @param {string} text
+     * @param {() => void} [onDone]
+     */
+    function speakTimerNote(text, onDone) {
+      if (!text || typeof window.speechSynthesis?.speak !== 'function' || typeof window.SpeechSynthesisUtterance !== 'function') {
+        onDone?.();
+        return;
+      }
+      try {
+        try { window.speechSynthesis.cancel?.(); } catch {}
+        const utt = new window.SpeechSynthesisUtterance(text);
+        utt.lang = /[А-Яа-яЁё]/.test(text) ? 'ru-RU' : 'en-US';
+        utt.rate = 0.96;
+        utt.volume = 1;
+        let done = false;
+        const finish = () => {
+          if (done) return;
+          done = true;
+          onDone?.();
+        };
+        utt.onend = finish;
+        utt.onerror = finish;
+        window.speechSynthesis.speak(utt);
+      } catch {
+        onDone?.();
+      }
+    }
+
+    function formatRemainingTimerLabel() {
+      const rem = clockTimerEndMs > 0 ? Math.max(1, Math.ceil((clockTimerEndMs - Date.now()) / 60000)) : clockTimerMins;
+      return `${rem}m`;
+    }
+
+    /** @param {string} raw */
+    function setClockTimerNote(raw) {
+      clockTimerNote = normalizeTimerNote(raw);
+      syncClockCrownTip();
+    }
+
+    function showTimerNotePrompt() {
+      if (clockTimerEndMs <= 0 || clockTimerRinging || typeof showTimerNoteToast !== 'function') return;
+      showTimerNoteToast({
+        label: `Timer: ${formatRemainingTimerLabel()}`,
+        note: clockTimerNote,
+        maxLen: CLOCK_TIMER_NOTE_MAX_LEN,
+        promptDurationMs: 6000,
+        editDurationMs: 10000,
+        onOpenEditor: warmUpSpeech,
+        onSave: (/** @type {string} */ next) => {
+          setClockTimerNote(next);
+          if (clockTimerNote) showToast(`${formatRemainingTimerLabel()} · ${clockTimerNote}`, 1600);
+        }
+      });
+    }
+
+    /** @param {string} [note] */
+    function showClockTimerNotification(note = '') {
       if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
       closeClockTimerNotification();
       /** @type {NotificationOptions} */
       const opts = {
-        body: 'Timer finished',
+        body: note || 'Timer finished',
         tag: 'tape-clock-timer'
       };
       if (location.protocol === 'http:' || location.protocol === 'https:') {
@@ -369,6 +465,7 @@
       clockTimerAlarmInterval = undefined;
       clearTimeout(clockTimerAlarmStopTimer);
       clockTimerAlarmStopTimer = undefined;
+      cancelTimerSpeech();
       closeClockTimerNotification();
       if (restoreAudio) {
         if (clockTimerDucking) {
@@ -387,6 +484,11 @@
 
     function triggerClockTimerAlarm() {
       const { curVolume, bgNoiseOn, bgNoiseVol } = getState();
+      const note = clockTimerNote;
+      clockTimerNote = '';
+      syncClockCrownTip();
+      clearTimeout(clockTimerWheelPromptTimer);
+      clockTimerWheelPromptTimer = undefined;
       clearInterval(clockTimerTickId);
       clockTimerTickId = undefined;
       clockTimerEndMs = 0;
@@ -403,31 +505,53 @@
       }
       updateClockTimerVisual();
       syncAmbientClockShell();
-      showClockTimerNotification();
+      showClockTimerNotification(note);
       const ringOnce = () => {
         if (!clockTimerRinging) return;
         pulseHaptic(22);
         playClockTimerTone();
       };
       ringOnce();
-      clockTimerAlarmInterval = window.setInterval(ringOnce, 2600);
-      clockTimerAlarmStopTimer = window.setTimeout(() => stopClockTimerAlarm(true), 10000);
+      if (note) {
+        showToast(note, 9000);
+        clockTimerSpeechTimer = window.setTimeout(() => {
+          clockTimerSpeechTimer = undefined;
+          if (!clockTimerRinging) return;
+          speakTimerNote(note, () => {
+            if (!clockTimerRinging) return;
+            clearTimeout(clockTimerAlarmStopTimer);
+            clockTimerAlarmStopTimer = window.setTimeout(() => stopClockTimerAlarm(true), 600);
+          });
+        }, CLOCK_TIMER_SPEECH_DELAY_MS);
+        clockTimerAlarmStopTimer = window.setTimeout(() => stopClockTimerAlarm(true), 12000);
+      } else {
+        clockTimerAlarmInterval = window.setInterval(ringOnce, 2600);
+        clockTimerAlarmStopTimer = window.setTimeout(() => stopClockTimerAlarm(true), 10000);
+      }
     }
 
     /** @param {boolean} [announce] */
     function clearClockTimer(announce = false) {
+      clearTimeout(clockTimerWheelPromptTimer);
+      clockTimerWheelPromptTimer = undefined;
       clearInterval(clockTimerTickId);
       clockTimerTickId = undefined;
       clockTimerEndMs = 0;
       clockTimerMins = 0;
       clockTimerPresetIdx = 0;
+      clockTimerNote = '';
+      syncClockCrownTip();
       stopClockTimerAlarm(true);
       updateClockTimerVisual();
       if (announce) showToast('Timer: Off');
     }
 
-    /** @param {number} mins */
-    function startClockTimer(mins) {
+    /**
+     * @param {number} mins
+     * @param {{ promptNote?: boolean }} [opts]
+     */
+    function startClockTimer(mins, { promptNote = false } = {}) {
+      const wasActive = clockTimerEndMs > 0;
       stopClockTimerAlarm(true);
       clearInterval(clockTimerTickId);
       clockTimerTickId = undefined;
@@ -441,6 +565,8 @@
         clearClockTimer(true);
         return;
       }
+      if (!wasActive) clockTimerNote = '';
+      syncClockCrownTip();
       clockTimerEndMs = Date.now() + clockTimerMins * 60 * 1000;
       clockTimerPresetIdx = nearestPresetIdx(clockTimerMins);
       try {
@@ -459,6 +585,7 @@
         if (clockTimerEndMs <= 0) return;
         if (Date.now() >= clockTimerEndMs) triggerClockTimerAlarm();
       }, 500);
+      if (promptNote) showTimerNotePrompt();
     }
 
     function syncCompactClockSlot() {
@@ -811,6 +938,7 @@
         }
         lastClockClickMs = nowMs;
         showClockCrown(2500);
+        if (clockTimerEndMs > 0) showTimerNotePrompt();
         handleBgTap(nowMs);
         analogClockDownMs = 0;
       });
@@ -1008,7 +1136,7 @@
           return;
         }
         disarmCrownCancel();
-        if (crownCurMins > 0) startClockTimer(crownCurMins);
+        if (crownCurMins > 0) startClockTimer(crownCurMins, { promptNote: true });
         else clearClockTimer(true);
         if (wasFine) {
           showSheetPulse(crownCurMins > 0 ? `${crownCurMins}m` : 'Off', { visMs: 2000 });
@@ -1032,8 +1160,14 @@
           previewCrownMins(nextMins, true);
           clearTimeout(clockCrownWheelTimer);
           clockCrownWheelTimer = window.setTimeout(restoreClockMinuteHand, 650);
-          if (nextMins > 0) startClockTimer(nextMins);
-          else clearClockTimer(true);
+          if (nextMins > 0) {
+            startClockTimer(nextMins, { promptNote: false });
+            clearTimeout(clockTimerWheelPromptTimer);
+            clockTimerWheelPromptTimer = window.setTimeout(() => {
+              clockTimerWheelPromptTimer = undefined;
+              showTimerNotePrompt();
+            }, 700);
+          } else clearClockTimer(true);
           return;
         }
         const baseIdx = clockTimerEndMs > 0 ? nearestPresetIdx(clockTimerMins) : 0;
@@ -1043,8 +1177,14 @@
         previewCrownMins(mins, false);
         clearTimeout(clockCrownWheelTimer);
         clockCrownWheelTimer = window.setTimeout(restoreClockMinuteHand, 650);
-        if (mins > 0) startClockTimer(mins);
-        else clearClockTimer(true);
+        if (mins > 0) {
+          startClockTimer(mins, { promptNote: false });
+          clearTimeout(clockTimerWheelPromptTimer);
+          clockTimerWheelPromptTimer = window.setTimeout(() => {
+            clockTimerWheelPromptTimer = undefined;
+            showTimerNotePrompt();
+          }, 700);
+        } else clearClockTimer(true);
       }, { passive: false });
 
     }
@@ -1063,6 +1203,8 @@
       syncCompactClockSlot,
       onPurrChange,
       stopClockTimerAlarm,
+      setClockTimerNote,
+      showTimerNotePrompt,
       onTabVisible: () => {
         if (analogClockOn && !isPurrCatVisible()) startAnalogClockLoop();
         if (calendarOn) renderCalendarScale();
@@ -1079,7 +1221,7 @@
         calendarOn, breathOn,
         breathDucking, breathNoiseDucking,
         clockTimerDucking, clockTimerNoiseDucking,
-        clockTimerRinging, clockTimerEndMs, clockTimerMins
+        clockTimerRinging, clockTimerEndMs, clockTimerMins, clockTimerNote
       }),
       bindEvents
     };

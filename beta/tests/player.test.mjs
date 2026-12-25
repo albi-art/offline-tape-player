@@ -4668,3 +4668,203 @@ test('[beta/index.html] Jam Mode fades main music out smoothly on enter and fade
   await new Promise(setImmediate);
   assert.equal(playCalls, 0);
 });
+
+test('[beta/index.html] clock timer voice reminder: prompt toast, 60-char word clamp, 10s timeout, edit while running, and TTS after chime', () => {
+  const { api, window, advanceTime } = loadPlayerModule('beta/index.html');
+  window.Element = class Element {};
+
+  const makeEl = (tag) => {
+    const listeners = new Map();
+    const classes = new Set();
+    const attrs = new Map();
+    const node = {
+      tagName: String(tag).toUpperCase(),
+      className: '',
+      textContent: '',
+      value: '',
+      type: '',
+      maxLength: 0,
+      placeholder: '',
+      autocomplete: '',
+      children: [],
+      focused: false,
+      selected: false,
+      classList: {
+        add: (...cs) => cs.forEach((c) => classes.add(c)),
+        remove: (...cs) => cs.forEach((c) => classes.delete(c)),
+        toggle: (c, f) => (f === undefined ? (classes.has(c) ? classes.delete(c) : classes.add(c)) : (f ? classes.add(c) : classes.delete(c))),
+        contains: (c) => classes.has(c)
+      },
+      style: { setProperty: () => {}, transform: '' },
+      setAttribute: (k, v) => attrs.set(k, String(v)),
+      getAttribute: (k) => attrs.get(k) ?? null,
+      addEventListener: (t, fn) => {
+        if (!listeners.has(t)) listeners.set(t, []);
+        listeners.get(t).push(fn);
+      },
+      emit: (t, ev = {}) => {
+        const e = { stopPropagation: () => {}, preventDefault: () => {}, ...ev };
+        for (const fn of listeners.get(t) || []) fn(e);
+      },
+      append: (...cs) => { node.children.push(...cs); },
+      replaceChildren: (...cs) => { node.children = cs; },
+      focus: () => { node.focused = true; },
+      select: () => { node.selected = true; },
+      closest: () => null,
+      setPointerCapture: () => {},
+      hasPointerCapture: () => false,
+      releasePointerCapture: () => {}
+    };
+    return node;
+  };
+
+  window.document.createElement = makeEl;
+  const winListeners = new Map();
+  const origAddWin = window.addEventListener.bind(window);
+  window.addEventListener = (t, fn, opts) => {
+    if (!winListeners.has(t)) winListeners.set(t, []);
+    winListeners.get(t).push(fn);
+    return origAddWin(t, fn, opts);
+  };
+  const emitWin = (t, ev = {}) => {
+    const e = { stopPropagation: () => {}, preventDefault: () => {}, ...ev };
+    for (const fn of winListeners.get(t) || []) fn(e);
+  };
+  const toastEl = makeEl('div');
+  const { showToast, showSliderToast, showTimerNoteToast } = window.TapeBeta.ui.createToast(toastEl);
+
+  const spoken = [];
+  let cancelCalls = 0;
+  const notifications = [];
+  window.SpeechSynthesisUtterance = function SpeechSynthesisUtterance(text) {
+    this.text = text;
+    this.lang = '';
+    this.rate = 1;
+    this.volume = 1;
+    this.onend = null;
+    this.onerror = null;
+  };
+  window.speechSynthesis = {
+    speak: (u) => { spoken.push(u); },
+    cancel: () => { cancelCalls++; }
+  };
+  window.Notification = function Notification(title, opts) {
+    notifications.push({ title, opts });
+    this.close = () => {};
+  };
+  window.Notification.permission = 'granted';
+
+  const clockEl = makeEl('button');
+  const crownEl = makeEl('g');
+  const toasts = [];
+  const clockCtrl = window.TapeBeta.clock.createClockController({
+    el: {
+      ...api.el,
+      analogClock: clockEl,
+      clockCrown: crownEl,
+      clockTimerDot: makeEl('circle'),
+      clockHandHOffset: makeEl('g'),
+      clockHandMOffset: makeEl('g'),
+      clockFace: makeEl('g')
+    },
+    state: { curVolume: 0.5, bgNoiseOn: false, bgNoiseVol: 0, fadingToPause: false, uiHidden: false, ambient: { purr: { on: false } } },
+    ui: {
+      showToast: (m) => { toasts.push(m); showToast(m); },
+      showSliderToast,
+      showTimerNoteToast,
+      syncBgColor: () => {}
+    },
+    sound: { getSharedAudioCtx: () => null, rampAudioVolume: () => {}, syncBgNoiseVolume: () => {}, showSheetPulse: () => {}, handleBgTap: () => {} },
+    player: { setUiHidden: () => {}, getTargetAudioVolume: () => 0.5 },
+    library: { savePrefs: () => {} },
+    timers: { formatStopwatch: (sec) => `${sec}s` }
+  });
+  clockCtrl.setAnalogClock(true, false);
+  clockCtrl.bindEvents();
+
+  // 1. Prompt appears after dragging crown to set a 1m timer; without clicking "+ note", it auto-hides
+  crownEl.emit('pointerdown', { pointerType: 'mouse', button: 0, pointerId: 1, clientY: 100 });
+  emitWin('pointermove', { pointerId: 1, clientY: 116 });
+  emitWin('pointerup', { pointerId: 1, clientY: 116 });
+  assert.ok(clockCtrl.getState().clockTimerEndMs > 0);
+  assert.equal(toastEl.classList.contains('toast-timer-note'), true);
+  assert.equal(toastEl.children[0].children[1].textContent, '+ note');
+  advanceTime(6100);
+  assert.equal(toastEl.classList.contains('show'), false);
+  assert.equal(clockCtrl.getState().clockTimerNote, '');
+
+  // 2. Clicking clock while timer is active reopens prompt; clicking "+ note" focuses input and warms up speechSynthesis
+  clockEl.emit('click');
+  assert.equal(toastEl.classList.contains('toast-timer-note'), true);
+  const addBtn = toastEl.children[0].children[1];
+  addBtn.emit('click');
+  assert.equal(spoken.length, 1);
+  assert.equal(spoken[0].volume, 0);
+  spoken.length = 0;
+
+  let input = toastEl.children[0].children[0];
+  assert.equal(input.focused, true);
+  // Empty input auto-closes after 10s without saving
+  advanceTime(10100);
+  assert.equal(toastEl.classList.contains('show'), false);
+  assert.equal(clockCtrl.getState().clockTimerNote, '');
+
+  // 3. Dictated/pasted text > 60 chars trims cleanly at a word boundary and auto-saves after 10s
+  clockEl.emit('click');
+  toastEl.children[0].children[1].emit('click');
+  spoken.length = 0;
+  input = toastEl.children[0].children[0];
+  const longPhrase = 'позвонить курьеру насчёт доставки заказа прямо сейчас пожалуйста';
+  input.value = longPhrase;
+  input.emit('input');
+  assert.ok(input.value.length <= 60);
+  assert.ok(longPhrase.startsWith(input.value + ' '), `Expected word-boundary trim, got "${input.value}"`);
+  const expectedRu = input.value.trim();
+  advanceTime(10100);
+  assert.equal(clockCtrl.getState().clockTimerNote, expectedRu);
+  assert.ok(crownEl.getAttribute('data-tip').includes(expectedRu));
+
+  // 4. Active timer lets user view & edit the existing reminder
+  clockEl.emit('click');
+  assert.equal(toastEl.children[0].children[1].textContent, 'edit');
+  toastEl.children[0].children[1].emit('click');
+  spoken.length = 0;
+  input = toastEl.children[0].children[0];
+  assert.equal(input.selected, true);
+  input.value = '   чайник готов  ';
+  input.emit('keydown', { key: 'Enter' });
+  assert.equal(clockCtrl.getState().clockTimerNote, 'чайник готов');
+
+  // 5. Expiration plays chime immediately, shows toast + notification, then speaks ru-RU after 950ms
+  advanceTime(Math.max(0, clockCtrl.getState().clockTimerEndMs - window.Date.now()) + 100);
+  assert.equal(clockCtrl.getState().clockTimerRinging, true);
+  assert.equal(toasts[toasts.length - 1], 'чайник готов');
+  assert.equal(notifications[notifications.length - 1].opts.body, 'чайник готов');
+  assert.equal(spoken.length, 0);
+  advanceTime(960);
+  assert.equal(spoken.length, 1);
+  assert.equal(spoken[0].text, 'чайник готов');
+  assert.equal(spoken[0].lang, 'ru-RU');
+
+  // Stopping alarm cancels speechSynthesis
+  const prevCancels = cancelCalls;
+  clockCtrl.stopClockTimerAlarm(true);
+  assert.ok(cancelCalls > prevCancels);
+
+  // 6. Latin note uses en-US language
+  spoken.length = 0;
+  crownEl.emit('pointerdown', { pointerType: 'mouse', button: 0, pointerId: 2, clientY: 100 });
+  emitWin('pointermove', { pointerId: 2, clientY: 116 });
+  emitWin('pointerup', { pointerId: 2, clientY: 116 });
+  toastEl.children[0].children[1].emit('click');
+  spoken.length = 0;
+  input = toastEl.children[0].children[0];
+  input.value = 'Check the oven';
+  input.emit('keydown', { key: 'Enter' });
+  advanceTime(Math.max(0, clockCtrl.getState().clockTimerEndMs - window.Date.now()) + 100);
+  advanceTime(960);
+  assert.equal(spoken.length, 1);
+  assert.equal(spoken[0].text, 'Check the oven');
+  assert.equal(spoken[0].lang, 'en-US');
+  clockCtrl.stopClockTimerAlarm(true);
+});

@@ -82,7 +82,7 @@
      */
     function showToast(msg, durationMs = 1500) {
       if (!toastEl) return;
-      toastEl.classList.remove('interactive');
+      toastEl.classList.remove('interactive', 'toast-timer-note');
       toastEl.textContent = msg;
       toastEl.classList.add('show');
       clearTimeout(toastTimer);
@@ -160,11 +160,178 @@
       rangeWrap.append(plusLabel, range, centerMark, minusLabel);
       control.append(labelBtn, rangeWrap);
       toastEl.replaceChildren(control);
+      toastEl.classList.remove('toast-timer-note');
       toastEl.classList.add('interactive', 'show');
       refreshTimer();
     }
 
-    return { showToast, showSliderToast };
+    /**
+     * Interactive timer toast with a `+ note` / `edit` prompt that expands into an auto-focused input.
+     * @param {{ label: string, note?: string, maxLen?: number, promptDurationMs?: number, editDurationMs?: number, onOpenEditor?: () => void, onSave?: (note: string) => void }} opts
+     */
+    function showTimerNoteToast(opts) {
+      if (!toastEl) return;
+      clearTimeout(pendingSliderTimer);
+      clearTimeout(toastTimer);
+      noticeUntil = 0;
+
+      const {
+        label,
+        note = '',
+        maxLen = 60,
+        promptDurationMs = 6000,
+        editDurationMs = 10000,
+        onOpenEditor,
+        onSave
+      } = opts;
+
+      /** @param {string} str */
+      const trimAtWord = (str) => {
+        if (str.length <= maxLen) return str;
+        const cut = str.slice(0, maxLen);
+        const nextChar = str[maxLen];
+        if (nextChar && nextChar !== ' ') {
+          const sp = cut.lastIndexOf(' ');
+          if (sp >= Math.floor(maxLen * 0.5)) return cut.slice(0, sp);
+        }
+        return cut;
+      };
+      /** @param {string} raw */
+      const clampNote = (raw) => trimAtWord(String(raw || '').replace(/\s+/g, ' ').trimStart());
+      /** @param {string} raw */
+      const finalizeNote = (raw) => trimAtWord(String(raw || '').replace(/\s+/g, ' ').trim()).trim();
+
+      const hideInteractiveToast = () => {
+        clearTimeout(toastTimer);
+        toastTimer = undefined;
+        toastEl.classList.remove('show', 'interactive', 'toast-timer-note');
+      };
+
+      const renderEditor = () => {
+        clearTimeout(toastTimer);
+        const row = document.createElement('div');
+        row.className = 'toast-note-row editing';
+
+        const input = document.createElement('input');
+        input.type = 'text';
+        input.className = 'toast-note-input';
+        input.maxLength = maxLen;
+        input.placeholder = 'reminder...';
+        input.autocomplete = 'off';
+        input.setAttribute('aria-label', 'Voice reminder text');
+        input.value = clampNote(note);
+
+        const okBtn = document.createElement('button');
+        okBtn.type = 'button';
+        okBtn.className = 'toast-note-btn primary';
+        okBtn.textContent = 'ok';
+        okBtn.setAttribute('aria-label', 'Save reminder');
+
+        let settled = false;
+        /** @param {string} val */
+        const commit = (val) => {
+          if (settled) return;
+          settled = true;
+          hideInteractiveToast();
+          onSave?.(val);
+        };
+        const cancel = () => {
+          if (settled) return;
+          settled = true;
+          hideInteractiveToast();
+        };
+        const refreshEditTimer = () => {
+          clearTimeout(toastTimer);
+          toastTimer = window.setTimeout(() => {
+            if (settled) return;
+            const next = finalizeNote(input.value);
+            if (next) commit(next);
+            else cancel();
+          }, editDurationMs);
+        };
+
+        input.addEventListener('input', () => {
+          const clamped = clampNote(input.value);
+          if (input.value !== clamped) input.value = clamped;
+          refreshEditTimer();
+        });
+        input.addEventListener('keydown', (e) => {
+          e.stopPropagation();
+          refreshEditTimer();
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            commit(finalizeNote(input.value));
+          } else if (e.key === 'Escape') {
+            e.preventDefault();
+            cancel();
+          }
+        });
+        input.addEventListener('blur', () => {
+          if (settled) return;
+          const next = finalizeNote(input.value);
+          if (next && next !== finalizeNote(note)) commit(next);
+          else if (next) commit(next);
+          else cancel();
+        });
+
+        okBtn.addEventListener('pointerdown', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+        });
+        okBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          commit(finalizeNote(input.value));
+        });
+
+        row.addEventListener('pointerdown', (e) => e.stopPropagation());
+        row.addEventListener('click', (e) => e.stopPropagation());
+
+        row.append(input, okBtn);
+        toastEl.replaceChildren(row);
+        toastEl.classList.add('interactive', 'toast-timer-note', 'show');
+        refreshEditTimer();
+        try {
+          input.focus();
+          if (note) input.select?.();
+        } catch {}
+      };
+
+      const renderPrompt = () => {
+        const row = document.createElement('div');
+        row.className = 'toast-note-row';
+
+        const summary = document.createElement('span');
+        summary.className = note ? 'toast-note-summary editable' : 'toast-note-summary';
+        summary.textContent = note ? `${label} · ${note}` : label;
+
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'toast-note-btn';
+        btn.textContent = note ? 'edit' : '+ note';
+        btn.setAttribute('aria-label', note ? 'Edit reminder' : 'Add voice reminder');
+
+        const openEditor = (/** @type {Event} */ e) => {
+          e.stopPropagation();
+          onOpenEditor?.();
+          renderEditor();
+        };
+
+        btn.addEventListener('click', openEditor);
+        if (note) summary.addEventListener('click', openEditor);
+
+        row.addEventListener('pointerdown', (e) => e.stopPropagation());
+        row.addEventListener('click', (e) => e.stopPropagation());
+
+        row.append(summary, btn);
+        toastEl.replaceChildren(row);
+        toastEl.classList.add('interactive', 'toast-timer-note', 'show');
+        toastTimer = window.setTimeout(hideInteractiveToast, promptDurationMs);
+      };
+
+      renderPrompt();
+    }
+
+    return { showToast, showSliderToast, showTimerNoteToast };
   }
 
   /**

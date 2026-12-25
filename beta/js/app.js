@@ -164,7 +164,7 @@
   // Startup
   // =========================================================================
 
-  const { showToast, showSliderToast } = createToast(el.toast);
+  const { showToast, showSliderToast, showTimerNoteToast } = createToast(el.toast);
   const { setTip, hideTooltip, bindTooltips } = createTooltips(el.tooltip, () => appClean);
   const { renderQrPopup, closeQrPopup, getCurrentQrLink } = createQrPopup(el);
 
@@ -392,7 +392,7 @@
     ALLOWED_EXTS,
     MODES: { MODE_NORMAL, MODE_RANDOM_PLUS, MODE_RADIO },
     state: appState,
-    ui: { showToast, showSliderToast, setTip, hideTooltip, bindTooltips, renderQrPopup, closeQrPopup, getCurrentQrLink, syncBgColor, setBgColor, setBgMode, syncBgImageUI, loadBgColor },
+    ui: { showToast, showSliderToast, showTimerNoteToast, setTip, hideTooltip, bindTooltips, renderQrPopup, closeQrPopup, getCurrentQrLink, syncBgColor, setBgColor, setBgMode, syncBgImageUI, loadBgColor },
     setSheets: (/** @type {boolean} */ plOpen, /** @type {boolean} */ abOpen, /** @type {boolean} */ hkOpen) => setSheets(plOpen, abOpen, hkOpen),
     toggleAboutHeading: (/** @type {Element | null} */ hEl, /** @type {boolean | undefined} */ forceOpen) => toggleAboutHeading(hEl, forceOpen)
   };
