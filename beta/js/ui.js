@@ -82,7 +82,8 @@
      */
     function showToast(msg, durationMs = 1500) {
       if (!toastEl) return;
-      toastEl.classList.remove('interactive', 'toast-timer-note');
+      toastEl.onclick = null;
+      toastEl.classList.remove('interactive', 'toast-timer-note', 'toast-timer-prompt');
       toastEl.textContent = msg;
       toastEl.classList.add('show');
       clearTimeout(toastTimer);
@@ -160,7 +161,8 @@
       rangeWrap.append(plusLabel, range, centerMark, minusLabel);
       control.append(labelBtn, rangeWrap);
       toastEl.replaceChildren(control);
-      toastEl.classList.remove('toast-timer-note');
+      toastEl.onclick = null;
+      toastEl.classList.remove('toast-timer-note', 'toast-timer-prompt');
       toastEl.classList.add('interactive', 'show');
       refreshTimer();
     }
@@ -204,11 +206,14 @@
       const hideInteractiveToast = () => {
         clearTimeout(toastTimer);
         toastTimer = undefined;
-        toastEl.classList.remove('show', 'interactive', 'toast-timer-note');
+        toastEl.onclick = null;
+        toastEl.classList.remove('show', 'interactive', 'toast-timer-note', 'toast-timer-prompt');
       };
 
       const renderEditor = () => {
         clearTimeout(toastTimer);
+        toastEl.onclick = null;
+        toastEl.classList.remove('toast-timer-prompt');
         const row = document.createElement('div');
         row.className = 'toast-note-row editing';
 
@@ -301,7 +306,7 @@
         row.className = 'toast-note-row';
 
         const summary = document.createElement('span');
-        summary.className = note ? 'toast-note-summary editable' : 'toast-note-summary';
+        summary.className = 'toast-note-summary';
         summary.textContent = note ? `${label} · ${note}` : label;
 
         const btn = document.createElement('button');
@@ -310,21 +315,26 @@
         btn.textContent = note ? 'edit' : '+ note';
         btn.setAttribute('aria-label', note ? 'Edit reminder' : 'Add voice reminder');
 
+        let opened = false;
         const openEditor = (/** @type {Event} */ e) => {
           e.stopPropagation();
+          if (opened) return;
+          opened = true;
+          toastEl.onclick = null;
+          toastEl.classList.remove('toast-timer-prompt');
           onOpenEditor?.();
           renderEditor();
         };
 
         btn.addEventListener('click', openEditor);
-        if (note) summary.addEventListener('click', openEditor);
+        row.addEventListener('click', openEditor);
+        toastEl.onclick = openEditor;
 
         row.addEventListener('pointerdown', (e) => e.stopPropagation());
-        row.addEventListener('click', (e) => e.stopPropagation());
 
         row.append(summary, btn);
         toastEl.replaceChildren(row);
-        toastEl.classList.add('interactive', 'toast-timer-note', 'show');
+        toastEl.classList.add('interactive', 'toast-timer-note', 'toast-timer-prompt', 'show');
         toastTimer = window.setTimeout(hideInteractiveToast, promptDurationMs);
       };
 

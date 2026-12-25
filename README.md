@@ -44,13 +44,13 @@ Zero-build offline PWA audio player for long mixes, podcasts, and local folders.
 
 Procedural Web Audio play-along mode built around a 10-petal pentatonic glucophone (`2` octaves) with built-in **Space** reverb (`3.8s`).
 
-- **Open / Exit:** click the circle during **Meditation**, tap the glucophone icon on the start screen, or press `Shift+J` *(smoothly fades main audio out/in)*. Hold the drum rim (`650ms`) or press `Esc` to exit.
-- **Instrument:** curved top arcs switch key register (`A (F#m)` · `C (Am)` · `E (C#m)`); right arc switches solo timbre (**Glucophone**, **Xylophone** · sustained **Flute**, **Trumpet**, **Saxophone**).
+- **Open / Exit:** click the circle during **Meditation**, tap the glucophone icon on the start screen, or press `Shift+J` *(smoothly fades main audio out/in)*. Click the bottom-left exit button or press `Esc` to exit.
+- **Instrument:** curved top arcs switch key register (`A (F#m)` · `C (Am)` · `E (C#m)`); right arc switches solo timbre (**Glucophone**, **Xylophone** · sustained **Flute**, **Trumpet**, **Saxophone**). Slide across petals to play glissandos *(works with touch and mouse; multi-touch chords play freely)*.
 - **Tempo & Rhythm Section:** tap center or press `Space` to set BPM (`55–160`, auto-starts **Shaker**); drag center ↑/↓ to fine-tune; hold center (`450ms`) or `Space` to stop/resume the groove. After 10 taps (or tap-tempo), the left arc unlocks:
-  - **Drums** — click cycles `Off → Shaker → Kick+Shaker → Beat`; hover / hold-slide opens groove (`Straight`, `Syncopated`, `Triplet`, `Reggae` — One Drop + offbeat skank).
-  - **Bass** — toggle; hover / hold-slide picks pattern (`Drone`, `Groove`, `Octave`).
-  - **Accompaniment** — click cycles `Off → Hammond → Choir`; hover / hold-slide picks pattern (`Pad`, `Pulse`, `Arp`), chord length (`½` / `1` bar), and 4 presets (`○ □ ◇ ⬭`).
-- **Chord Loop & Clean Mode:** bottom curved 4-bar arc uses degree notation (`1, 5, 6m, 4, 3⁷, 2⁷`; hold any cell to replace its chord). Right-click or 2-finger tap toggles Clean Mode (hides degree labels, shows digit key hints and chord-quality border cues).
+  - **Drums** — click cycles `Off → Shaker → Kick+Shaker → Beat`; hover / hold toggles groove (`Straight`, `Syncopated`, `Triplet`, `Reggae` — One Drop + offbeat skank; auto-hides after `10s`, tap outside, or repeat hold).
+  - **Bass** — toggle; hover / hold toggles pattern (`Drone`, `Groove`, `Octave`).
+  - **Accompaniment** — click cycles `Off → Hammond → Choir`; hover / hold toggles pattern (`Pad`, `Pulse`, `Arp`), chord length (`½` / `1` bar), and 4 presets (`○ □ ◇ ⬭`).
+- **Chord Loop & Clean Mode:** bottom curved 4-bar arc uses degree notation (`1, 5, 6m, 4, 3⁷, 2⁷`; hold any cell to replace its chord). Double-tap or right-click the empty background to toggle Clean Mode (hides degree labels, shows digit key hints and chord-quality border cues).
 
 ## Shortcuts
 

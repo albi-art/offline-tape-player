@@ -532,6 +532,7 @@
 
     /** @param {boolean} [announce] */
     function clearClockTimer(announce = false) {
+      const prevNote = clockTimerNote;
       clearTimeout(clockTimerWheelPromptTimer);
       clockTimerWheelPromptTimer = undefined;
       clearInterval(clockTimerTickId);
@@ -543,7 +544,7 @@
       syncClockCrownTip();
       stopClockTimerAlarm(true);
       updateClockTimerVisual();
-      if (announce) showToast('Timer: Off');
+      if (announce) showToast(prevNote ? `Timer: Off · ${prevNote}` : 'Timer: Off', prevNote ? 2600 : 1500);
     }
 
     /**
@@ -1125,7 +1126,7 @@
             } else {
               crownCancelArmed = true;
               showClockCrown(2500);
-              showToast('Tap crown again to cancel timer');
+              showToast(clockTimerNote ? `Tap crown again to cancel · ${clockTimerNote}` : 'Tap crown again to cancel timer', clockTimerNote ? 2500 : 1500);
               clearTimeout(crownCancelArmTimer);
               crownCancelArmTimer = window.setTimeout(disarmCrownCancel, 2500);
             }

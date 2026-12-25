@@ -8,7 +8,6 @@
 
   const UNLOCK_TAP_TARGET = 10;
   const LOOP_BARS = 4;
-  const EXIT_HOLD_MS = 650;
   const CENTER_HOLD_MS = 450;
   const BPM_MIN = 55;
   const BPM_MAX = 160;
@@ -16,14 +15,13 @@
   const BPM_DRAG_PX_PER_STEP = 6;
   const AUDIO_FADE_OUT_MS = 450;
   const AUDIO_FADE_IN_MS = 650;
-  const EXIT_CIRCUMFERENCE = 2 * Math.PI * 168;
-  const TWO_FINGER_WINDOW_MS = 250;
-  const TWO_FINGER_MAX_DURATION_MS = 450;
-  const TWO_FINGER_MAX_MOVE_PX = 18;
+  const BG_DOUBLE_TAP_MS = 360;
+  const BG_DOUBLE_TAP_MAX_DIST_PX = 36;
   const STRIP_HOLD_MS = 380;
   const FLYOUT_HOVER_OPEN_MS = 140;
   const FLYOUT_HOVER_CLOSE_MS = 180;
-  const FLYOUT_HOLD_MS = 300;
+  const FLYOUT_HOLD_MS = 280;
+  const FLYOUT_IDLE_MS = 10000;
 
   // Concentric SVG arc spans (degrees in SVG coords, center 180,180, body r=172)
   const KEY_ARC_SPANS = [[-138, -110], [-104, -76], [-70, -42]];
@@ -135,7 +133,8 @@
     presetCircle: '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="4.2"/></svg>',
     presetSquare: '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="4.2" y="4.2" width="7.6" height="7.6" rx="1.2"/></svg>',
     presetDiamond: '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="4.7" y="4.7" width="6.6" height="6.6" rx="0.8" transform="rotate(45 8 8)"/></svg>',
-    presetOval: '<svg viewBox="0 0 16 16" aria-hidden="true"><ellipse cx="8" cy="8" rx="5.5" ry="3.5"/></svg>'
+    presetOval: '<svg viewBox="0 0 16 16" aria-hidden="true"><ellipse cx="8" cy="8" rx="5.5" ry="3.5"/></svg>',
+    close: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 5h4.5a1 1 0 0 1 1 1v14"/><line x1="3.5" y1="20" x2="6" y2="20"/><line x1="13" y1="20" x2="20.5" y2="20"/><path d="M13 4.4V20.6a.9.9 0 0 1-1.1.88L6 20V5.4a1.2 1.2 0 0 1 .92-1.17l4.9-1.1A1 1 0 0 1 13 4.4z"/><circle cx="10.4" cy="12.5" r="0.85" fill="currentColor" stroke="none"/></svg>'
   };
 
   /**
@@ -192,12 +191,10 @@
     let currentBar = -1;
     let domReady = false;
 
-    // Exit hold state
-    /** @type {number | undefined} */
-    let exitHoldTimer;
-    let exitPointerId = -1;
-    let exitStartX = 0;
-    let exitStartY = 0;
+    // Background double-tap Clean Mode state
+    let lastBgTapMs = 0;
+    let lastBgTapX = 0;
+    let lastBgTapY = 0;
 
     // Center hold-to-stop/resume groove & vertical drag BPM state
     /** @type {number | undefined} */
@@ -217,30 +214,30 @@
     /** @type {ReturnType<typeof snapshotTempoState> | null} */
     let spaceTempoSnap = null;
 
-    // Flyout hover (desktop) & long-press slide (touch) state
+    // Flyout hover (desktop), long-tap toggle (touch), and inactivity auto-hide state
     /** @type {number | undefined} */
     let hoverOpenTimer;
     /** @type {number | undefined} */
     let hoverCloseTimer;
     /** @type {number | undefined} */
     let flyoutHoldTimer;
+    /** @type {number | undefined} */
+    let flyoutIdleTimer;
     let flyoutPointerId = -1;
     /** @type {null | 'drums' | 'bass' | 'accomp'} */
     let flyoutKind = null;
-    let flyoutStartX = 0;
-    let flyoutStartY = 0;
-    let flyoutSlideActive = false;
     /** @type {HTMLElement | null} */
-    let hoveredFlyoutEl = null;
+    let flyoutBtnEl = null;
+    let flyoutHoldFired = false;
+    /** @type {null | 'drums' | 'bass' | 'accomp'} */
+    let flyoutMouseHovered = null;
+    let ignoreNextBgClick = false;
+    let ignoreNextStripOpen = false;
     let suppressNextActionClick = false;
 
-    // Two-finger tap state
-    /** @type {Map<number, { x: number, y: number }>} */
-    const activeTouches = new Map();
-    let twoFingerArmed = false;
-    let twoFingerCancelled = false;
-    let twoFingerStartMs = 0;
-    let suppressBgClickUntil = 0;
+    // Active pointer -> petal index map for touch/mouse glissando slides
+    /** @type {Map<number, number>} */
+    const pointerPetalMap = new Map();
 
     // Loop strip long-press chord replacement popover state
     let popoverCellIdx = -1;
@@ -411,8 +408,6 @@
               </defs>
               <g class="jam-key-arc" id="jamKeyRow" role="group" aria-label="Key">${keysSvg}</g>
               <circle class="jam-body-ring" id="jamBodyRing" cx="180" cy="180" r="172" fill="url(#jamShellGrad)"/>
-              <circle class="jam-exit-track" cx="180" cy="180" r="168"/>
-              <circle class="jam-exit-ring" id="jamExitRing" cx="180" cy="180" r="168" stroke-dasharray="${EXIT_CIRCUMFERENCE.toFixed(2)}" stroke-dashoffset="${EXIT_CIRCUMFERENCE.toFixed(2)}"/>
               <circle class="jam-face-ring" cx="180" cy="180" r="158"/>
               <g class="jam-petals">${petalsSvg}</g>
               <g class="jam-center" id="jamCenter" role="button" aria-label="Tap Tempo · Drag Up/Down: Fine-Tune BPM · Hold: Stop or Resume Groove">
@@ -426,6 +421,7 @@
           </div>
           <div class="jam-side-col" id="jamTimbreRow" role="group" aria-label="Instrument">${timbresHtml}</div>
         </div>
+        <button type="button" class="jam-exit-btn" id="jamExitBtn" aria-label="Exit Jam Mode (Esc)" data-tip="Exit Jam Mode (Esc)">${JAM_ICONS.close}</button>
       `;
     }
 
@@ -680,15 +676,6 @@
       drumPreset = snap.drumPreset;
       toolsUnlocked = snap.toolsUnlocked;
       activePanel = snap.activePanel;
-    }
-
-    function cancelExitHold() {
-      if (exitHoldTimer !== undefined) {
-        clearTimeout(exitHoldTimer);
-        exitHoldTimer = undefined;
-      }
-      exitPointerId = -1;
-      drumSvgEl?.classList?.remove('exiting');
     }
 
     function cancelCenterHold() {
@@ -1093,6 +1080,8 @@
       cancelStripHold();
       closeChordPopover();
       activePanel = activePanel === panel ? null : panel;
+      if (activePanel !== null) resetFlyoutIdleTimer();
+      else clearFlyoutIdleTimer();
       syncTopControlsUI();
       renderGridAndStrip();
     }
@@ -1203,52 +1192,104 @@
       }
     }
 
-    function clearFlyoutSlideHover() {
-      if (hoveredFlyoutEl) {
-        hoveredFlyoutEl.classList?.remove('slide-hover');
-        hoveredFlyoutEl = null;
+    function clearFlyoutIdleTimer() {
+      if (flyoutIdleTimer !== undefined) {
+        clearTimeout(flyoutIdleTimer);
+        flyoutIdleTimer = undefined;
       }
+    }
+
+    function resetFlyoutIdleTimer() {
+      clearFlyoutIdleTimer();
+      if (activePanel === null || flyoutMouseHovered === activePanel) return;
+      flyoutIdleTimer = window.setTimeout(() => {
+        flyoutIdleTimer = undefined;
+        if (activePanel !== null && flyoutMouseHovered !== activePanel) openPanel(null);
+      }, FLYOUT_IDLE_MS);
     }
 
     function cancelFlyoutTimers() {
       if (hoverOpenTimer !== undefined) { clearTimeout(hoverOpenTimer); hoverOpenTimer = undefined; }
       if (hoverCloseTimer !== undefined) { clearTimeout(hoverCloseTimer); hoverCloseTimer = undefined; }
       if (flyoutHoldTimer !== undefined) { clearTimeout(flyoutHoldTimer); flyoutHoldTimer = undefined; }
+      try {
+        if (flyoutBtnEl && flyoutPointerId !== -1 && flyoutBtnEl.hasPointerCapture?.(flyoutPointerId)) {
+          flyoutBtnEl.releasePointerCapture(flyoutPointerId);
+        }
+      } catch {}
+      flyoutBtnEl?.classList?.remove('holding');
       flyoutPointerId = -1;
       flyoutKind = null;
-      flyoutSlideActive = false;
-      clearFlyoutSlideHover();
+      flyoutBtnEl = null;
+      flyoutHoldFired = false;
+    }
+
+    /** @param {any} target */
+    function isInsideActiveFlyoutOrTrigger(target) {
+      if (activePanel === null) return false;
+      if (closestEl(target, '.jam-flyout')) return true;
+      const triggerSel = activePanel === 'drums'
+        ? '#jamDrumsBtn'
+        : activePanel === 'bass'
+          ? '#jamBassBtn'
+          : '#jamAccompBtn';
+      return Boolean(closestEl(target, triggerSel));
+    }
+
+    /** @param {any} target */
+    function isBgTarget(target) {
+      return !closestEl(target, '#jamDrumSvg, .jam-side-col, .jam-panel, .jam-flyout, .jam-chord-popover, #jamExitBtn, button');
     }
 
     /**
      * @param {number} x
      * @param {number} y
-     * @returns {HTMLElement | null}
+     * @param {any} fallbackTarget
+     * @returns {number}
      */
-    function findFlyoutItemAtPoint(x, y) {
-      const sel = '[data-jam-pattern], [data-jam-bass-pattern], [data-jam-accomp-pattern], [data-jam-beats], [data-jam-preset]';
-      if (typeof document.elementsFromPoint === 'function') {
-        const stack = document.elementsFromPoint(x, y);
-        for (const node of stack) {
-          if (node instanceof Element) {
-            const match = closestEl(node, sel);
-            if (match && closestEl(match, '.jam-flyout.open')) return match;
-          }
+    function findPetalAtPoint(x, y, fallbackTarget) {
+      if (typeof document.elementFromPoint === 'function') {
+        const hit = document.elementFromPoint(x, y);
+        const petal = closestEl(hit, '.jam-petal');
+        if (petal) {
+          const idx = Number(petal.getAttribute('data-petal'));
+          if (Number.isInteger(idx) && idx >= 0) return idx;
         }
+        return -1;
       }
-      return null;
+      const petal = closestEl(fallbackTarget, '.jam-petal');
+      if (petal) {
+        const idx = Number(petal.getAttribute('data-petal'));
+        if (Number.isInteger(idx) && idx >= 0) return idx;
+      }
+      return -1;
     }
 
     function bindDomEvents() {
       const overlay = el.jamOverlay;
       if (!overlay) return;
 
+      overlay.addEventListener('pointerdown', (/** @type {PointerEvent} */ e) => {
+        if (activePanel === null) return;
+        if (isInsideActiveFlyoutOrTrigger(e.target)) {
+          resetFlyoutIdleTimer();
+          return;
+        }
+        if (isBgTarget(e.target)) ignoreNextBgClick = true;
+        if (activePanel === 'accomp' && closestEl(e.target, '.jam-strip-cell')) ignoreNextStripOpen = true;
+        openPanel(null);
+      });
+
       overlay.addEventListener('contextmenu', (/** @type {Event} */ e) => {
         e.preventDefault();
-        toggleNotesHidden();
+        if (isBgTarget(e.target)) toggleNotesHidden();
       });
 
       overlay.addEventListener('click', (/** @type {MouseEvent} */ e) => {
+        if (!isBgTarget(e.target)) lastBgTapMs = 0;
+
+        if (closestEl(e.target, '#jamExitBtn')) { close(); return; }
+
         const keyBtn = closestEl(e.target, '[data-jam-key]');
         if (keyBtn) { setKey(keyBtn.getAttribute('data-jam-key') || 'Am'); return; }
 
@@ -1258,34 +1299,37 @@
         if (closestEl(e.target, '#jamDrumsBtn')) {
           if (suppressNextActionClick) { suppressNextActionClick = false; return; }
           cycleDrumPresetWithOff();
+          if (activePanel !== null) resetFlyoutIdleTimer();
           return;
         }
         if (closestEl(e.target, '#jamGrooveToggleBtn')) { toggleGroove(); return; }
         if (closestEl(e.target, '#jamBassBtn')) {
           if (suppressNextActionClick) { suppressNextActionClick = false; return; }
           toggleBass(false);
+          if (activePanel !== null) resetFlyoutIdleTimer();
           return;
         }
         if (closestEl(e.target, '#jamAccompBtn')) {
           if (suppressNextActionClick) { suppressNextActionClick = false; return; }
           cycleAccompTimbreWithOff();
+          if (activePanel !== null) resetFlyoutIdleTimer();
           return;
         }
 
         const patBtn = closestEl(e.target, '[data-jam-pattern]');
-        if (patBtn) { setRhythmPattern(patBtn.getAttribute('data-jam-pattern') || 'straight'); return; }
+        if (patBtn) { setRhythmPattern(patBtn.getAttribute('data-jam-pattern') || 'straight'); if (activePanel !== null) resetFlyoutIdleTimer(); return; }
 
         const bassPatBtn = closestEl(e.target, '[data-jam-bass-pattern]');
-        if (bassPatBtn) { setBassPattern(bassPatBtn.getAttribute('data-jam-bass-pattern') || 'groove'); return; }
+        if (bassPatBtn) { setBassPattern(bassPatBtn.getAttribute('data-jam-bass-pattern') || 'groove'); if (activePanel !== null) resetFlyoutIdleTimer(); return; }
 
         const accompPatBtn = closestEl(e.target, '[data-jam-accomp-pattern]');
-        if (accompPatBtn) { setAccompPattern(accompPatBtn.getAttribute('data-jam-accomp-pattern') || 'pad'); return; }
+        if (accompPatBtn) { setAccompPattern(accompPatBtn.getAttribute('data-jam-accomp-pattern') || 'pad'); if (activePanel !== null) resetFlyoutIdleTimer(); return; }
 
         const beatsBtn = closestEl(e.target, '[data-jam-beats]');
-        if (beatsBtn) { setBeatsPerCell(Number(beatsBtn.getAttribute('data-jam-beats')) === 4 ? 4 : 2); return; }
+        if (beatsBtn) { setBeatsPerCell(Number(beatsBtn.getAttribute('data-jam-beats')) === 4 ? 4 : 2); if (activePanel !== null) resetFlyoutIdleTimer(); return; }
 
         const presetBtn = closestEl(e.target, '[data-jam-preset]');
-        if (presetBtn) { applyChordPreset(presetBtn.getAttribute('data-jam-preset') || ''); return; }
+        if (presetBtn) { applyChordPreset(presetBtn.getAttribute('data-jam-preset') || ''); if (activePanel !== null) resetFlyoutIdleTimer(); return; }
 
         const chip = closestEl(e.target, '.jam-chord-chip');
         if (chip && popoverCellIdx >= 0) {
@@ -1301,6 +1345,10 @@
 
         const stripCell = closestEl(e.target, '.jam-strip-cell');
         if (stripCell && toolsUnlocked) {
+          if (ignoreNextStripOpen) {
+            ignoreNextStripOpen = false;
+            return;
+          }
           if (suppressNextStripClick) {
             suppressNextStripClick = false;
             return;
@@ -1318,72 +1366,57 @@
           return;
         }
 
-        if (
-          activePanel !== null &&
-          performance.now() >= suppressBgClickUntil &&
-          !closestEl(e.target, '.jam-panel, .jam-flyout, .jam-chord-popover, #jamDrumSvg, .jam-pill-group, .jam-side-col, .jam-timeline-strip, button')
-        ) {
-          openPanel(null);
-        }
-      });
-
-      // Two-finger touch tap toggles notesHidden silently
-      overlay.addEventListener('pointerdown', (/** @type {PointerEvent} */ e) => {
-        if (e.pointerType !== 'touch') return;
-        const now = performance.now();
-        activeTouches.set(e.pointerId, { x: e.clientX, y: e.clientY });
-        if (activeTouches.size === 1) {
-          twoFingerArmed = false;
-          twoFingerCancelled = false;
-          twoFingerStartMs = now;
-        } else if (activeTouches.size === 2 && !twoFingerCancelled && (now - twoFingerStartMs) <= TWO_FINGER_WINDOW_MS) {
-          twoFingerArmed = true;
-          cancelExitHold();
-          cancelCenterHold();
-        } else if (activeTouches.size > 2) {
-          twoFingerCancelled = true;
-        }
-      });
-      overlay.addEventListener('pointermove', (/** @type {PointerEvent} */ e) => {
-        if (e.pointerType !== 'touch' || !activeTouches.has(e.pointerId)) return;
-        const start = activeTouches.get(e.pointerId);
-        if (start && Math.hypot(e.clientX - start.x, e.clientY - start.y) > TWO_FINGER_MAX_MOVE_PX) {
-          twoFingerCancelled = true;
-        }
-      });
-      const onTouchEnd = (/** @type {PointerEvent} */ e) => {
-        if (e.pointerType !== 'touch') return;
-        activeTouches.delete(e.pointerId);
-        if (activeTouches.size === 0) {
-          if (twoFingerArmed && !twoFingerCancelled && (performance.now() - twoFingerStartMs) <= TWO_FINGER_MAX_DURATION_MS) {
-            suppressBgClickUntil = performance.now() + 350;
-            toggleNotesHidden();
+        if (isBgTarget(e.target)) {
+          if (ignoreNextBgClick) {
+            ignoreNextBgClick = false;
+            lastBgTapMs = 0;
+            return;
           }
-          twoFingerArmed = false;
-          twoFingerCancelled = false;
+          if (activePanel !== null) {
+            lastBgTapMs = 0;
+            openPanel(null);
+            return;
+          }
+          const now = performance.now();
+          const x = typeof e.clientX === 'number' ? e.clientX : 0;
+          const y = typeof e.clientY === 'number' ? e.clientY : 0;
+          if (
+            lastBgTapMs > 0 &&
+            (now - lastBgTapMs) <= BG_DOUBLE_TAP_MS &&
+            Math.hypot(x - lastBgTapX, y - lastBgTapY) <= BG_DOUBLE_TAP_MAX_DIST_PX
+          ) {
+            lastBgTapMs = 0;
+            toggleNotesHidden();
+          } else {
+            lastBgTapMs = now;
+            lastBgTapX = x;
+            lastBgTapY = y;
+          }
         }
-      };
-      overlay.addEventListener('pointerup', onTouchEnd);
-      overlay.addEventListener('pointercancel', onTouchEnd);
+      });
 
-      // Glucophone petals, center tap-tempo / hold-to-stop, and outer shell hold-to-exit
+      // Glucophone petals (with glissando slide) and center tap-tempo / hold-to-stop
       drumSvgEl?.addEventListener('pointerdown', (/** @type {Event} */ rawE) => {
         const e = /** @type {PointerEvent} */ (rawE);
         if (e.pointerType === 'mouse' && e.button !== 0) return;
-        if (e.pointerType === 'touch' && twoFingerArmed) return;
+
+        if (activePanel !== null && !closestEl(e.target, '#jamTimelineStrip')) {
+          openPanel(null);
+        }
 
         const petal = closestEl(e.target, '.jam-petal');
         if (petal) {
           e.preventDefault();
-          if (e.pointerType === 'touch' && activeTouches.size > 1) return;
           const idx = Number(petal.getAttribute('data-petal'));
-          pressPetal(idx, `p:${e.pointerId}`);
+          if (Number.isInteger(idx) && idx >= 0) {
+            pointerPetalMap.set(e.pointerId, idx);
+            pressPetal(idx, `p:${e.pointerId}`);
+          }
           return;
         }
 
         if (closestEl(e.target, '#jamCenter')) {
           e.preventDefault();
-          if (e.pointerType === 'touch' && activeTouches.size > 1) return;
           cancelCenterHold();
           centerTempoSnap = snapshotTempoState();
           tapCenter(performance.now());
@@ -1400,40 +1433,10 @@
               toggleGroove();
             }, CENTER_HOLD_MS);
           }
-          return;
-        }
-
-        if (closestEl(e.target, '#jamKeyRow, #jamTimelineStrip')) return;
-
-        if (closestEl(e.target, '#jamBodyRing') || e.target === drumSvgEl) {
-          cancelExitHold();
-          exitPointerId = e.pointerId;
-          exitStartX = e.clientX;
-          exitStartY = e.clientY;
-          drumSvgEl?.classList?.add('exiting');
-          exitHoldTimer = window.setTimeout(() => {
-            exitHoldTimer = undefined;
-            drumSvgEl?.classList?.remove('exiting');
-            close();
-          }, EXIT_HOLD_MS);
         }
       });
 
-      const onDrumPointerMove = (/** @type {Event} */ rawE) => {
-        const e = /** @type {PointerEvent} */ (rawE);
-        if (exitPointerId !== -1 && e.pointerId === exitPointerId) {
-          if (Math.hypot(e.clientX - exitStartX, e.clientY - exitStartY) > 12) cancelExitHold();
-        }
-      };
-      const onDrumPointerEnd = () => {
-        cancelExitHold();
-      };
-      drumSvgEl?.addEventListener('pointermove', onDrumPointerMove);
-      drumSvgEl?.addEventListener('pointerup', onDrumPointerEnd);
-      drumSvgEl?.addEventListener('pointercancel', onDrumPointerEnd);
-      drumSvgEl?.addEventListener('pointerleave', onDrumPointerEnd);
-
-      // Desktop mouse hover flyouts & touch long-press slide-to-select for Drums (groove), Bass (pattern), and Accomp (pattern/beats/presets)
+      // Desktop mouse hover flyouts & touch long-tap toggle for Drums (groove), Bass (pattern), and Accomp (pattern/beats/presets)
       /** @type {Array<[HTMLElement | null, HTMLElement | null, 'drums' | 'bass' | 'accomp']>} */
       const flyoutPairs = [
         [drumsWrapEl, drumsBtnEl, 'drums'],
@@ -1443,6 +1446,8 @@
       for (const [wrap, btn, kind] of flyoutPairs) {
         wrap?.addEventListener('pointerenter', (/** @type {PointerEvent} */ e) => {
           if (e.pointerType !== 'mouse' || !toolsUnlocked) return;
+          flyoutMouseHovered = kind;
+          clearFlyoutIdleTimer();
           if (hoverCloseTimer !== undefined) { clearTimeout(hoverCloseTimer); hoverCloseTimer = undefined; }
           if (hoverOpenTimer !== undefined) clearTimeout(hoverOpenTimer);
           hoverOpenTimer = window.setTimeout(() => {
@@ -1452,6 +1457,7 @@
         });
         wrap?.addEventListener('pointerleave', (/** @type {PointerEvent} */ e) => {
           if (e.pointerType !== 'mouse') return;
+          if (flyoutMouseHovered === kind) flyoutMouseHovered = null;
           if (hoverOpenTimer !== undefined) { clearTimeout(hoverOpenTimer); hoverOpenTimer = undefined; }
           if (hoverCloseTimer !== undefined) clearTimeout(hoverCloseTimer);
           hoverCloseTimer = window.setTimeout(() => {
@@ -1460,21 +1466,24 @@
           }, FLYOUT_HOVER_CLOSE_MS);
         });
         btn?.addEventListener('pointerdown', (/** @type {PointerEvent} */ e) => {
-          if (e.pointerType === 'mouse' || !toolsUnlocked) return;
+          if ((e.pointerType === 'mouse' && e.button !== 0) || !toolsUnlocked) return;
           cancelFlyoutTimers();
           flyoutPointerId = e.pointerId;
           flyoutKind = kind;
-          flyoutStartX = e.clientX;
-          flyoutStartY = e.clientY;
-          flyoutSlideActive = false;
+          flyoutBtnEl = btn;
+          flyoutHoldFired = false;
+          suppressNextActionClick = false;
+          try { btn.setPointerCapture?.(e.pointerId); } catch {}
           flyoutHoldTimer = window.setTimeout(() => {
+            if (flyoutPointerId !== e.pointerId) return;
             flyoutHoldTimer = undefined;
-            flyoutSlideActive = true;
+            flyoutHoldFired = true;
             suppressNextActionClick = true;
-            window.setTimeout(() => { suppressNextActionClick = false; }, 500);
-            if (activePanel !== kind) openPanel(kind);
+            btn.classList?.add('holding');
+            openPanel(kind);
           }, FLYOUT_HOLD_MS);
         });
+        btn?.addEventListener('contextmenu', (/** @type {Event} */ e) => e.preventDefault());
       }
 
       // Long-press on a loop strip cell opens the 6-chord replacement popover
@@ -1498,6 +1507,16 @@
       });
 
       window.addEventListener('pointermove', (/** @type {PointerEvent} */ e) => {
+        if (pointerPetalMap.has(e.pointerId)) {
+          const prevIdx = pointerPetalMap.get(e.pointerId);
+          const nextIdx = findPetalAtPoint(e.clientX, e.clientY, e.target);
+          if (nextIdx !== prevIdx) {
+            pointerPetalMap.set(e.pointerId, nextIdx);
+            if (nextIdx >= 0) pressPetal(nextIdx, `p:${e.pointerId}`);
+            else releaseVoice(`p:${e.pointerId}`);
+          }
+          return;
+        }
         if (centerPointerId !== -1 && e.pointerId === centerPointerId) {
           const dx = e.clientX - centerStartX;
           const dy = e.clientY - centerStartY;
@@ -1531,26 +1550,20 @@
             cancelStripHold();
           }
         }
-        if (flyoutPointerId !== -1 && e.pointerId === flyoutPointerId) {
-          if (!flyoutSlideActive) {
-            if (Math.hypot(e.clientX - flyoutStartX, e.clientY - flyoutStartY) > 14 && flyoutHoldTimer !== undefined) {
-              clearTimeout(flyoutHoldTimer);
-              flyoutHoldTimer = undefined;
-              flyoutPointerId = -1;
-              flyoutKind = null;
-            }
-          } else {
-            const hit = findFlyoutItemAtPoint(e.clientX, e.clientY);
-            if (hit !== hoveredFlyoutEl) {
-              clearFlyoutSlideHover();
-              hoveredFlyoutEl = hit;
-              hoveredFlyoutEl?.classList?.add('slide-hover');
-            }
-          }
-        }
       });
 
+      /** @param {PointerEvent | null} e */
+      const endFlyoutHold = (e) => {
+        if (flyoutPointerId === -1 || (e && e.pointerId !== flyoutPointerId)) return;
+        const fired = flyoutHoldFired;
+        cancelFlyoutTimers();
+        if (fired) {
+          window.setTimeout(() => { suppressNextActionClick = false; }, 0);
+        }
+      };
+
       const onWindowPointerUp = (/** @type {PointerEvent} */ e) => {
+        pointerPetalMap.delete(e.pointerId);
         releaseVoice(`p:${e.pointerId}`);
         if (centerPointerId !== -1 && e.pointerId === centerPointerId) {
           if (centerDragging) tapTimes = [];
@@ -1559,28 +1572,32 @@
         if (stripHoldPointerId !== -1 && e.pointerId === stripHoldPointerId) {
           cancelStripHold();
         }
-        if (flyoutPointerId !== -1 && e.pointerId === flyoutPointerId) {
-          const picked = flyoutSlideActive ? hoveredFlyoutEl : null;
-          cancelFlyoutTimers();
-          if (picked) {
-            const pat = picked.getAttribute('data-jam-pattern');
-            const bassPat = picked.getAttribute('data-jam-bass-pattern');
-            const accompPat = picked.getAttribute('data-jam-accomp-pattern');
-            const beats = picked.getAttribute('data-jam-beats');
-            const preset = picked.getAttribute('data-jam-preset');
-            if (pat) setRhythmPattern(pat);
-            else if (bassPat) setBassPattern(bassPat);
-            else if (accompPat) setAccompPattern(accompPat);
-            else if (beats) setBeatsPerCell(Number(beats) === 4 ? 4 : 2);
-            else if (preset) applyChordPreset(preset);
-            openPanel(null);
-          }
+        endFlyoutHold(e);
+      };
+      const onWindowPointerCancel = (/** @type {PointerEvent} */ e) => {
+        pointerPetalMap.delete(e.pointerId);
+        releaseVoice(`p:${e.pointerId}`);
+        if (centerPointerId !== -1 && e.pointerId === centerPointerId) {
+          cancelCenterHold();
         }
-        cancelExitHold();
+        if (stripHoldPointerId !== -1 && e.pointerId === stripHoldPointerId) {
+          cancelStripHold();
+        }
+        if (flyoutPointerId !== -1 && e.pointerId === flyoutPointerId) {
+          endFlyoutHold(null);
+        }
       };
       window.addEventListener('pointerup', onWindowPointerUp);
-      window.addEventListener('pointercancel', onWindowPointerUp);
+      window.addEventListener('pointercancel', onWindowPointerCancel);
       window.addEventListener('blur', () => {
+        pointerPetalMap.clear();
+        lastBgTapMs = 0;
+        clearFlyoutIdleTimer();
+        flyoutMouseHovered = null;
+        ignoreNextBgClick = false;
+        ignoreNextStripOpen = false;
+        cancelFlyoutTimers();
+        suppressNextActionClick = false;
         releaseAllVoices();
         cancelSpaceHold();
       });
@@ -1664,11 +1681,17 @@
       if (!openFlag) return;
       openFlag = false;
       cancelMainFade();
-      cancelExitHold();
       cancelCenterHold();
       cancelSpaceHold();
+      clearFlyoutIdleTimer();
+      flyoutMouseHovered = null;
+      ignoreNextBgClick = false;
+      ignoreNextStripOpen = false;
       cancelFlyoutTimers();
+      suppressNextActionClick = false;
       cancelStripHold();
+      pointerPetalMap.clear();
+      lastBgTapMs = 0;
       closeChordPopover();
       releaseAllVoices();
       engine?.stopAll?.();

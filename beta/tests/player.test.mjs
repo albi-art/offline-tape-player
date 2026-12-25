@@ -4116,6 +4116,7 @@ test('[beta/index.html] Jam Mode lifecycle: meditation click, Shift+J, Esc, 10-t
   const keyupListeners = [];
   const winMoveListeners = [];
   const winUpListeners = [];
+  const winCancelListeners = [];
 
   const origAddWin = window.addEventListener.bind(window);
   window.addEventListener = (type, fn, opts) => {
@@ -4123,6 +4124,7 @@ test('[beta/index.html] Jam Mode lifecycle: meditation click, Shift+J, Esc, 10-t
     else if (type === 'keyup') keyupListeners.push(fn);
     else if (type === 'pointermove') winMoveListeners.push(fn);
     else if (type === 'pointerup') winUpListeners.push(fn);
+    else if (type === 'pointercancel') winCancelListeners.push(fn);
     return origAddWin(type, fn, opts);
   };
 
@@ -4145,11 +4147,41 @@ test('[beta/index.html] Jam Mode lifecycle: meditation click, Shift+J, Esc, 10-t
   };
   const bodyRingStub = Object.assign(new window.Element(), { id: 'jamBodyRing', closest: (sel) => (sel === '#jamBodyRing' ? bodyRingStub : null) });
   const centerStub = Object.assign(new window.Element(), { id: 'jamCenter', closest: (sel) => (sel === '#jamCenter' ? centerStub : null) });
+  const makeActionBtnStub = (id) => {
+    const listeners = new Map();
+    const attrs = new Map();
+    const cls = makeCls();
+    const stub = Object.assign(new window.Element(), {
+      id,
+      classList: cls,
+      getAttribute: (k) => (attrs.has(k) ? attrs.get(k) : null),
+      setAttribute: (k, v) => { attrs.set(k, String(v)); },
+      addEventListener: (t, fn) => {
+        if (!listeners.has(t)) listeners.set(t, []);
+        listeners.get(t).push(fn);
+      },
+      _emit: (t, ev) => {
+        for (const fn of listeners.get(t) || []) fn(ev);
+      },
+      setPointerCapture: () => {},
+      hasPointerCapture: () => false,
+      releasePointerCapture: () => {},
+      closest: (sel) => (sel.includes(`#${id}`) ? stub : null)
+    });
+    return stub;
+  };
+  const drumsBtnStub = makeActionBtnStub('jamDrumsBtn');
+  const bassBtnStub = makeActionBtnStub('jamBassBtn');
   api.el.jamOverlay.addEventListener = (t, fn) => {
     if (!overlayListeners.has(t)) overlayListeners.set(t, []);
     overlayListeners.get(t).push(fn);
   };
-  api.el.jamOverlay.querySelector = (sel) => (sel === '#jamDrumSvg' ? drumSvgStub : null);
+  api.el.jamOverlay.querySelector = (sel) => {
+    if (sel === '#jamDrumSvg') return drumSvgStub;
+    if (sel === '#jamDrumsBtn') return drumsBtnStub;
+    if (sel === '#jamBassBtn') return bassBtnStub;
+    return null;
+  };
   api.el.jamOverlay.querySelectorAll = () => [];
   api.el.analogClock.addEventListener = (t, fn) => {
     if (!clockListeners.has(t)) clockListeners.set(t, []);
@@ -4256,9 +4288,15 @@ test('[beta/index.html] Jam Mode lifecycle: meditation click, Shift+J, Esc, 10-t
   assert.equal(ctx.jam.isOpen(), true);
   assert.equal(breathOn, false); // visually paused meditation while jamming
 
-  // Long-press (650 ms) on outer body exits Jam Mode and restores meditation
+  // Holding outer body (700 ms) no longer exits Jam Mode; explicit #jamExitBtn exits and restores meditation
+  assert.match(api.el.jamOverlay.innerHTML, /id="jamExitBtn"/);
+  assert.doesNotMatch(api.el.jamOverlay.innerHTML, /class="jam-exit-ring"/);
   drumListeners.get('pointerdown')[0]({ pointerType: 'mouse', button: 0, pointerId: 1, clientX: 20, clientY: 20, target: bodyRingStub });
-  advanceTime(660);
+  advanceTime(700);
+  assert.equal(ctx.jam.isOpen(), true);
+  assert.equal(breathOn, false);
+  const exitBtnStub = Object.assign(new window.Element(), { id: 'jamExitBtn', closest: (sel) => (sel.includes('#jamExitBtn') ? exitBtnStub : null) });
+  overlayListeners.get('click')[0]({ target: exitBtnStub });
   assert.equal(ctx.jam.isOpen(), false);
   assert.equal(breathOn, true);
 
@@ -4459,20 +4497,66 @@ test('[beta/index.html] Jam Mode lifecycle: meditation click, Shift+J, Esc, 10-t
   assert.equal(ctx.jam.getState().drumPreset, 'beat');
   keyupListeners[0]({ key: ' ', code: 'Space', shiftKey: false, ctrlKey: false, metaKey: false, altKey: false });
 
-  // 8. Right-click toggles notesHidden off (reveals notes & chords)
-  overlayListeners.get('contextmenu')[0]({ preventDefault: () => {} });
+  // 8. Right-click & double-tap toggle notesHidden ONLY on empty background (never on drum)
+  const drumCtxTarget = Object.assign(new window.Element(), { closest: (sel) => (sel.includes('#jamDrumSvg') ? drumCtxTarget : null) });
+  const bgCtxTarget = Object.assign(new window.Element(), { closest: () => null });
+  overlayListeners.get('contextmenu')[0]({ preventDefault: () => {}, target: drumCtxTarget });
+  assert.equal(ctx.jam.getState().notesHidden, true);
+  overlayListeners.get('contextmenu')[0]({ preventDefault: () => {}, target: bgCtxTarget });
   assert.equal(ctx.jam.getState().notesHidden, false);
   assert.equal(api.el.jamOverlay.classList.contains('notes-hidden'), false);
 
-  // Two-finger touch tap toggles notesHidden back on
-  const pd = overlayListeners.get('pointerdown')[0];
-  const pu = overlayListeners.get('pointerup')[0];
-  pd({ pointerType: 'touch', pointerId: 10, clientX: 100, clientY: 100 });
-  pd({ pointerType: 'touch', pointerId: 11, clientX: 160, clientY: 100 });
-  pu({ pointerType: 'touch', pointerId: 10, clientX: 100, clientY: 100 });
-  pu({ pointerType: 'touch', pointerId: 11, clientX: 160, clientY: 100 });
+  // Double-tap on drum must NOT toggle notesHidden
+  overlayListeners.get('click')[0]({ target: drumCtxTarget, clientX: 100, clientY: 100 });
+  overlayListeners.get('click')[0]({ target: drumCtxTarget, clientX: 100, clientY: 100 });
+  assert.equal(ctx.jam.getState().notesHidden, false);
+
+  // Double-tap on empty background toggles notesHidden back on (once any open panel is closed)
+  ctx.jam.openPanel(null);
+  overlayListeners.get('click')[0]({ target: bgCtxTarget, clientX: 20, clientY: 20 });
+  overlayListeners.get('click')[0]({ target: bgCtxTarget, clientX: 24, clientY: 22 });
   assert.equal(ctx.jam.getState().notesHidden, true);
   assert.equal(api.el.jamOverlay.classList.contains('notes-hidden'), true);
+
+  // 8b. Touch/mouse glissando slide across petals triggers each newly entered petal and hands off sustain cleanly
+  const makePetalStub = (idx) => {
+    const stub = Object.assign(new window.Element(), {
+      getAttribute: (k) => (k === 'data-petal' ? String(idx) : null),
+      closest: (sel) => (sel === '.jam-petal' ? stub : null)
+    });
+    return stub;
+  };
+  const petal0 = makePetalStub(0);
+  const petal2 = makePetalStub(2);
+  const petal4 = makePetalStub(4);
+  const origElemFromPoint = window.document.elementFromPoint;
+  let currentHit = petal0;
+  window.document.elementFromPoint = () => currentHit;
+  try {
+    ctx.jam.setMelodyTimbre('glucophone');
+    const tapsBeforeSlide = ctx.jam.getState().tapCount;
+    drumListeners.get('pointerdown')[0]({ pointerType: 'touch', button: 0, pointerId: 42, clientX: 10, clientY: 10, target: petal0, preventDefault: () => {} });
+    currentHit = petal2;
+    for (const fn of winMoveListeners) fn({ pointerType: 'touch', pointerId: 42, clientX: 40, clientY: 20, target: petal0 });
+    currentHit = petal4;
+    for (const fn of winMoveListeners) fn({ pointerType: 'touch', pointerId: 42, clientX: 70, clientY: 30, target: petal0 });
+    for (const fn of winUpListeners) fn({ pointerType: 'touch', pointerId: 42, clientX: 70, clientY: 30, target: petal0 });
+    assert.equal(ctx.jam.getState().tapCount, tapsBeforeSlide + 3, 'Glissando should play all 3 petals entered during slide');
+
+    ctx.jam.setMelodyTimbre('flute');
+    currentHit = petal0;
+    drumListeners.get('pointerdown')[0]({ pointerType: 'touch', button: 0, pointerId: 43, clientX: 10, clientY: 10, target: petal0, preventDefault: () => {} });
+    assert.equal(ctx.jam.getState().activeSustainedCount, 1);
+    currentHit = petal2;
+    for (const fn of winMoveListeners) fn({ pointerType: 'touch', pointerId: 43, clientX: 40, clientY: 20, target: petal0 });
+    assert.equal(ctx.jam.getState().activeSustainedCount, 1, 'Flute glissando should hand off single sustained voice');
+    currentHit = bgCtxTarget;
+    for (const fn of winMoveListeners) fn({ pointerType: 'touch', pointerId: 43, clientX: 2, clientY: 2, target: petal0 });
+    assert.equal(ctx.jam.getState().activeSustainedCount, 0, 'Sliding off petals should release sustained voice');
+    for (const fn of winUpListeners) fn({ pointerType: 'touch', pointerId: 43, clientX: 2, clientY: 2, target: petal0 });
+  } finally {
+    window.document.elementFromPoint = origElemFromPoint;
+  }
 
   // 9. Key buttons render with no visible text labels; solo & action buttons sit in curved left/right side columns with flyouts
   assert.doesNotMatch(api.el.jamOverlay.innerHTML, /<button[^>]*data-jam-key="[^"]+"[^>]*>[^<]+<\/button>/);
@@ -4584,10 +4668,78 @@ test('[beta/index.html] Jam Mode lifecycle: meditation click, Shift+J, Esc, 10-t
   // 13. Jam Mode inherits accent color directly from the main player theme (no Jam-only color swipe strip or inline overrides)
   assert.doesNotMatch(api.el.jamOverlay.innerHTML, /id="jamColorPop"/);
   const jamBgStub = Object.assign(new window.Element(), { closest: () => null });
-  overlayListeners.get('pointerdown')[0]({ pointerType: 'mouse', button: 0, pointerId: 77, clientX: 200, clientY: 300, target: jamBgStub });
+  for (const fn of overlayListeners.get('pointerdown') || []) fn({ pointerType: 'mouse', button: 0, pointerId: 77, clientX: 200, clientY: 300, target: jamBgStub });
   for (const fn of winMoveListeners) fn({ pointerType: 'mouse', pointerId: 77, clientX: 280, clientY: 302 });
   assert.equal(api.el.jamOverlay.style.getPropertyValue('--accent'), '');
   for (const fn of winUpListeners) fn({ pointerType: 'mouse', pointerId: 77, clientX: 280, clientY: 302 });
+
+  // 14. Left-arc flyouts: long-tap toggles open/closed, 10s inactivity auto-hide (reset on interaction), tap outside closes immediately
+  // 14a. Hold drums past 650ms and release -> stays open, removes .holding, suppresses synthetic click
+  ctx.jam.openPanel(null);
+  ctx.jam.setDrumPreset('beat');
+  ctx.jam.setRhythmPattern('straight');
+  drumsBtnStub._emit('pointerdown', { pointerType: 'touch', button: 0, pointerId: 91, clientX: 40, clientY: 200 });
+  advanceTime(280);
+  assert.equal(ctx.jam.getState().activePanel, 'drums');
+  assert.equal(drumsBtnStub.classList.contains('holding'), true);
+  advanceTime(650);
+  for (const fn of winUpListeners) fn({ pointerType: 'touch', pointerId: 91, clientX: 40, clientY: 200 });
+  assert.equal(ctx.jam.getState().activePanel, 'drums');
+  assert.equal(drumsBtnStub.classList.contains('holding'), false);
+  overlayListeners.get('click')[0]({ target: drumsBtnStub });
+  assert.equal(ctx.jam.getState().drumPreset, 'beat');
+  advanceTime(10);
+
+  // 14b. Repeat long-tap on #jamDrumsBtn closes the flyout and suppresses synthetic click
+  drumsBtnStub._emit('pointerdown', { pointerType: 'touch', button: 0, pointerId: 92, clientX: 40, clientY: 200 });
+  advanceTime(280);
+  assert.equal(ctx.jam.getState().activePanel, null);
+  for (const fn of winUpListeners) fn({ pointerType: 'touch', pointerId: 92, clientX: 40, clientY: 200 });
+  overlayListeners.get('click')[0]({ target: drumsBtnStub });
+  assert.equal(ctx.jam.getState().drumPreset, 'beat');
+  advanceTime(10);
+
+  // 14c. Auto-hide after 10s inactivity; clicking a bass pattern inside resets the timer
+  bassBtnStub._emit('pointerdown', { pointerType: 'touch', button: 0, pointerId: 93, clientX: 40, clientY: 240 });
+  advanceTime(280);
+  assert.equal(ctx.jam.getState().activePanel, 'bass');
+  for (const fn of winUpListeners) fn({ pointerType: 'touch', pointerId: 93, clientX: 40, clientY: 240 });
+  advanceTime(9000);
+  assert.equal(ctx.jam.getState().activePanel, 'bass');
+  const bassOctaveBtn = Object.assign(new window.Element(), {
+    getAttribute: (k) => (k === 'data-jam-bass-pattern' ? 'octave' : null),
+    closest: (sel) => (sel.includes('[data-jam-bass-pattern]') || sel.includes('.jam-flyout') ? bassOctaveBtn : null)
+  });
+  overlayListeners.get('click')[0]({ target: bassOctaveBtn });
+  assert.equal(ctx.jam.getState().bassPattern, 'octave');
+  advanceTime(5000); // 14s total since open, 5s since click -> still open
+  assert.equal(ctx.jam.getState().activePanel, 'bass');
+  advanceTime(5100); // >10s since last interaction -> auto-closed
+  assert.equal(ctx.jam.getState().activePanel, null);
+
+  // 14d. Tapping outside closes immediately (petal still plays; bg tap does not arm Clean Mode double-tap)
+  ctx.jam.openPanel('drums');
+  assert.equal(ctx.jam.getState().activePanel, 'drums');
+  const tapPetalStub = Object.assign(new window.Element(), {
+    getAttribute: (k) => (k === 'data-petal' ? '0' : null),
+    closest: (sel) => (sel === '.jam-petal' || sel.includes('#jamDrumSvg') ? tapPetalStub : null)
+  });
+  const tapsBeforeOutside = ctx.jam.getState().tapCount;
+  drumListeners.get('pointerdown')[0]({ pointerType: 'touch', button: 0, pointerId: 94, clientX: 180, clientY: 180, target: tapPetalStub, preventDefault: () => {} });
+  for (const fn of winUpListeners) fn({ pointerType: 'touch', pointerId: 94, clientX: 180, clientY: 180 });
+  assert.equal(ctx.jam.getState().activePanel, null);
+  assert.equal(ctx.jam.getState().tapCount, tapsBeforeOutside + 1);
+
+  ctx.jam.openPanel('drums');
+  const notesBeforeOutside = ctx.jam.getState().notesHidden;
+  for (const fn of overlayListeners.get('pointerdown') || []) fn({ pointerType: 'touch', pointerId: 95, clientX: 15, clientY: 15, target: jamBgStub });
+  overlayListeners.get('click')[0]({ target: jamBgStub, clientX: 15, clientY: 15 });
+  assert.equal(ctx.jam.getState().activePanel, null);
+  assert.equal(ctx.jam.getState().notesHidden, notesBeforeOutside);
+  // Single follow-up tap on empty bg must NOT trigger Clean Mode double-tap
+  for (const fn of overlayListeners.get('pointerdown') || []) fn({ pointerType: 'touch', pointerId: 96, clientX: 15, clientY: 15, target: jamBgStub });
+  overlayListeners.get('click')[0]({ target: jamBgStub, clientX: 15, clientY: 15 });
+  assert.equal(ctx.jam.getState().notesHidden, notesBeforeOutside);
 });
 
 test('[beta/index.html] Jam Mode fades main music out smoothly on enter and fades back in on exit (including Meditation return)', async () => {
@@ -4867,4 +5019,49 @@ test('[beta/index.html] clock timer voice reminder: prompt toast, 60-char word c
   assert.equal(spoken[0].text, 'Check the oven');
   assert.equal(spoken[0].lang, 'en-US');
   clockCtrl.stopClockTimerAlarm(true);
+
+  // 7. Tapping anywhere on the prompt toast opens editor even when note is empty
+  crownEl.emit('pointerdown', { pointerType: 'mouse', button: 0, pointerId: 3, clientY: 100 });
+  emitWin('pointermove', { pointerId: 3, clientY: 116 });
+  emitWin('pointerup', { pointerId: 3, clientY: 116 });
+  assert.equal(toastEl.classList.contains('toast-timer-prompt'), true);
+  toastEl.children[0].emit('click');
+  assert.equal(toastEl.classList.contains('toast-timer-prompt'), false);
+  input = toastEl.children[0].children[0];
+  assert.equal(input.focused, true);
+  input.value = 'выключить плиту';
+  input.emit('keydown', { key: 'Enter' });
+  assert.equal(clockCtrl.getState().clockTimerNote, 'выключить плиту');
+
+  // Reopen via clock click and verify clicking outer toastEl also opens editor
+  clockEl.emit('click');
+  assert.equal(toastEl.classList.contains('toast-timer-prompt'), true);
+  toastEl.onclick({ stopPropagation: () => {} });
+  input = toastEl.children[0].children[0];
+  assert.equal(input.selected, true);
+  input.emit('keydown', { key: 'Escape' });
+
+  // 8. Cancelling a timer with a note shows the note in arm & off toasts and clears it
+  crownEl.emit('pointerdown', { pointerType: 'mouse', button: 0, pointerId: 4, clientY: 100 });
+  emitWin('pointerup', { pointerId: 4, clientY: 100 });
+  assert.equal(toasts[toasts.length - 1], 'Tap crown again to cancel · выключить плиту');
+  crownEl.emit('pointerdown', { pointerType: 'mouse', button: 0, pointerId: 5, clientY: 100 });
+  emitWin('pointerup', { pointerId: 5, clientY: 100 });
+  assert.equal(toasts[toasts.length - 1], 'Timer: Off · выключить плиту');
+  assert.equal(clockCtrl.getState().clockTimerNote, '');
+  assert.equal(clockCtrl.getState().clockTimerEndMs, 0);
+
+  // Dragging crown to 0 with a note also displays the note in Timer: Off toast
+  crownEl.emit('pointerdown', { pointerType: 'mouse', button: 0, pointerId: 6, clientY: 100 });
+  emitWin('pointermove', { pointerId: 6, clientY: 116 });
+  emitWin('pointerup', { pointerId: 6, clientY: 116 });
+  toastEl.children[0].emit('click');
+  input = toastEl.children[0].children[0];
+  input.value = 'полив цветов';
+  input.emit('keydown', { key: 'Enter' });
+  crownEl.emit('pointerdown', { pointerType: 'mouse', button: 0, pointerId: 7, clientY: 100 });
+  emitWin('pointermove', { pointerId: 7, clientY: 84 });
+  emitWin('pointerup', { pointerId: 7, clientY: 84 });
+  assert.equal(toasts[toasts.length - 1], 'Timer: Off · полив цветов');
+  assert.equal(clockCtrl.getState().clockTimerNote, '');
 });
