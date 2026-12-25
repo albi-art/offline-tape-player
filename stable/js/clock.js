@@ -6,6 +6,32 @@
   const { closestEl, clamp } = ns.utils;
 
   const CLOCK_TIMER_PRESETS = [0, 1, 2, 5, 10, 15, 20, 30, 40, 60];
+  const CLOCK_TIMER_MAX_MINS = 60;
+  const CROWN_FINE_HOLD_MS = 550;
+  const CROWN_FINE_STEP_PX = 14;
+  const CROWN_FINE_MOVE_TOL_PX = 6;
+
+  /** @param {number} mins */
+  function nearestPresetIdx(mins) {
+    let bestIdx = 0;
+    let bestDiff = Infinity;
+    for (let i = 0; i < CLOCK_TIMER_PRESETS.length; i++) {
+      const diff = Math.abs(CLOCK_TIMER_PRESETS[i] - mins);
+      if (diff < bestDiff) { bestDiff = diff; bestIdx = i; }
+    }
+    return bestIdx;
+  }
+
+  /** @param {number} mins */
+  function presetBounds(mins) {
+    let loIdx = 0;
+    let hiIdx = CLOCK_TIMER_PRESETS.length - 1;
+    for (let i = 0; i < CLOCK_TIMER_PRESETS.length; i++) {
+      if (CLOCK_TIMER_PRESETS[i] <= mins) loIdx = i;
+      if (CLOCK_TIMER_PRESETS[i] >= mins) { hiIdx = i; break; }
+    }
+    return { loIdx, hiIdx };
+  }
 
   /**
    * @param {any} ctx
@@ -24,16 +50,18 @@
     const handleBgTap = (/** @type {number} */ ms) => ctx.sound.handleBgTap(ms);
 
     let analogClockOn = false;
+    let purrCatPreferred = false;
+    let purrCatResume = false;
     let calendarOn = false;
     let breathOn = false;
     let breathDucking = false;
     let breathNoiseDucking = false;
-    let breathForcedMinimal = false;
     let breathStartedMs = 0;
     /** @type {number[]} */
     let breathTimers = [];
 
     let clockTimerPresetIdx = 0;
+    let clockTimerMins = 0;
     let clockTimerEndMs = 0;
     let clockTimerRinging = false;
     let clockTimerDucking = false;
@@ -57,6 +85,23 @@
     /** @type {number | undefined} */
     let calDayTimer;
     let renderedCalKey = '';
+    const SWIPE_ACTIVATE_PX = 10;
+    let eqSwipeId = -1;
+    /** @type {HTMLElement | null} */
+    let eqSwipeTarget = null;
+    let eqSwiping = false;
+    let eqStartX = 0;
+    let eqStartY = 0;
+    let eqStartValX = 0;
+    let eqStartValY = 0;
+
+    function closeClockEqPad() {
+      eqSwipeId = -1;
+      eqSwipeTarget = null;
+      eqSwiping = false;
+      el.eqPad?.classList.remove('open');
+      el.ambientWidgets?.classList.remove('eq-open');
+    }
 
     function updateAnalogClock(date = new Date()) {
       if (clockHandPreviewing) return;
@@ -83,6 +128,7 @@
       breathTimers = [];
     }
 
+    /** @param {number | number[]} [ms] */
     function pulseHaptic(ms = 15) {
       try { if (typeof navigator.vibrate === 'function') navigator.vibrate(ms); } catch {}
     }
@@ -157,17 +203,16 @@
       guide?.classList.remove('breathing');
       el.clockFace?.classList.toggle('breathing', breathOn);
       el.analogClock?.classList.toggle('breathing', breathOn);
+      el.ambientWidgets?.classList.toggle('breathing', breathOn);
       if (breathOn) {
+        closeClockEqPad();
         try { void ring?.getBoundingClientRect(); } catch {}
         ring?.classList.add('breathing');
         guide?.classList.add('breathing');
       }
       if (breathOn) {
         hideCalDay();
-        if (!getState().minimalView) {
-          breathForcedMinimal = true;
-          ctx.player?.setMinimalView(true, false);
-        }
+        if (!getState().uiHidden) ctx.player?.setUiHidden?.(true);
         breathStartedMs = Date.now();
         const audioCap = bgNoiseOn ? 0.1 : 0.2;
         if (curVolume > audioCap) {
@@ -191,12 +236,10 @@
           breathNoiseDucking = false;
           syncBgNoiseVolume(0.45);
         }
-        if (breathForcedMinimal) {
-          breathForcedMinimal = false;
-          if (getState().minimalView) ctx.player?.setMinimalView(false, false);
-        }
         if (announce && elapsedSec > 0) showSheetPulse(formatStopwatch(elapsedSec), { visMs: 5000 });
       }
+      syncAmbientClockShell();
+      ctx.ui?.syncBgColor?.();
       if (announce) showToast(breathOn ? 'Meditation: Begin' : 'Meditation: Done');
     }
 
@@ -338,6 +381,7 @@
         }
       }
       updateClockTimerVisual();
+      syncAmbientClockShell();
       if (wasRinging) hideClockCrown();
     }
 
@@ -346,6 +390,7 @@
       clearInterval(clockTimerTickId);
       clockTimerTickId = undefined;
       clockTimerEndMs = 0;
+      clockTimerMins = 0;
       clockTimerPresetIdx = 0;
       clockTimerRinging = true;
       if (curVolume > 0.15) {
@@ -357,6 +402,7 @@
         syncBgNoiseVolume(0.22);
       }
       updateClockTimerVisual();
+      syncAmbientClockShell();
       showClockTimerNotification();
       const ringOnce = () => {
         if (!clockTimerRinging) return;
@@ -373,6 +419,7 @@
       clearInterval(clockTimerTickId);
       clockTimerTickId = undefined;
       clockTimerEndMs = 0;
+      clockTimerMins = 0;
       clockTimerPresetIdx = 0;
       stopClockTimerAlarm(true);
       updateClockTimerVisual();
@@ -389,8 +436,13 @@
         clearClockTimer(true);
         return;
       }
-      clockTimerEndMs = Date.now() + m * 60 * 1000;
-      clockTimerPresetIdx = Math.max(0, CLOCK_TIMER_PRESETS.indexOf(m));
+      clockTimerMins = clamp(Math.round(m), 0, CLOCK_TIMER_MAX_MINS);
+      if (clockTimerMins <= 0) {
+        clearClockTimer(true);
+        return;
+      }
+      clockTimerEndMs = Date.now() + clockTimerMins * 60 * 1000;
+      clockTimerPresetIdx = nearestPresetIdx(clockTimerMins);
       try {
         if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
           Notification.requestPermission().catch(() => {});
@@ -402,6 +454,7 @@
         el.clockTimerDot.style.transform = `rotate(${deg.toFixed(1)}deg)`;
       }
       updateClockTimerVisual();
+      syncAmbientClockShell();
       clockTimerTickId = window.setInterval(() => {
         if (clockTimerEndMs <= 0) return;
         if (Date.now() >= clockTimerEndMs) triggerClockTimerAlarm();
@@ -417,12 +470,40 @@
       }
     }
 
+    function isPurrCatVisible() {
+      const purrOn = Boolean(s?.ambient?.purr?.on);
+      const clockBusy = breathOn || clockTimerRinging || clockTimerEndMs > 0;
+      return purrOn && purrCatPreferred && !clockBusy;
+    }
+
     function syncAmbientClockShell() {
-      const visible = analogClockOn;
-      el.analogClock?.classList.toggle('visible', visible);
-      if (!analogClockOn) hideClockCrown();
-      if (!visible && breathOn) setClockBreath(false);
+      const showCat = isPurrCatVisible();
+      const showClock = analogClockOn && !showCat;
+      el.purrCat?.classList.toggle('visible', showCat);
+      el.analogClock?.classList.toggle('visible', showClock);
+      el.ambientWidgets?.classList.toggle('has-widget', showClock || showCat);
+      if (!showClock && !showCat) closeClockEqPad();
+      if (!showClock) {
+        hideClockCrown();
+        hideCalDay();
+        stopAnalogClockLoop();
+      } else {
+        startAnalogClockLoop();
+      }
+      if (!showClock && breathOn) setClockBreath(false);
       syncCompactClockSlot();
+    }
+
+    /** @param {boolean} isOn */
+    function onPurrChange(isOn) {
+      purrCatResume = false;
+      if (isOn) {
+        const clockBusy = breathOn || clockTimerRinging || clockTimerEndMs > 0;
+        if (!clockBusy) purrCatPreferred = true;
+      } else {
+        purrCatPreferred = false;
+      }
+      syncAmbientClockShell();
     }
 
     /**
@@ -431,14 +512,29 @@
      */
     function setAnalogClock(next, persist = true) {
       analogClockOn = Boolean(next);
+      purrCatPreferred = false;
+      purrCatResume = false;
       el.clockFace?.classList.toggle('visible', analogClockOn);
       el.clockCalArc?.classList.toggle('visible', analogClockOn && calendarOn);
       if (analogClockOn && calendarOn) renderCalendarScale();
       else if (!analogClockOn) hideCalDay();
       syncAmbientClockShell();
-      if (analogClockOn) startAnalogClockLoop();
-      else stopAnalogClockLoop();
       if (persist) savePrefs();
+    }
+
+    /** @param {boolean} [persist] */
+    function hideClockSlot(persist = true) {
+      const wasCat = isPurrCatVisible();
+      setAnalogClock(false, persist);
+      if (wasCat) purrCatResume = true;
+    }
+
+    function showPurrCat() {
+      const clockBusy = breathOn || clockTimerRinging || clockTimerEndMs > 0;
+      if (!Boolean(s?.ambient?.purr?.on) || clockBusy) return;
+      purrCatResume = false;
+      purrCatPreferred = true;
+      syncAmbientClockShell();
     }
 
     const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -528,11 +624,19 @@
      * @param {boolean} [persist]
      */
     function setCalendarScale(next, persist = true) {
+      const wasOn = calendarOn;
       calendarOn = Boolean(next);
       el.clockCalArc?.classList.toggle('visible', analogClockOn && calendarOn);
       syncAmbientClockShell();
-      if (analogClockOn && calendarOn) renderCalendarScale();
-      else hideCalDay();
+      if (analogClockOn && calendarOn) {
+        renderCalendarScale();
+        if (persist && !wasOn && !breathOn && !clockTimerRinging && !isPurrCatVisible()) {
+          const now = new Date();
+          showCalDay(now.getDate(), 2500, WEEKDAYS[now.getDay()]);
+        }
+      } else {
+        hideCalDay();
+      }
       if (persist) savePrefs();
     }
 
@@ -540,7 +644,10 @@
       bindHoldAction(el.reelL, {
         delayMs: 400,
         holdClass: false,
-        onClick: () => setAnalogClock(!analogClockOn, true),
+        onClick: () => {
+          if (isPurrCatVisible()) setAnalogClock(true, true);
+          else setAnalogClock(!analogClockOn, true);
+        },
         onHold: () => {
           if (!analogClockOn) { showToast('Turn on Clock first'); return; }
           setCalendarScale(!calendarOn, true);
@@ -549,39 +656,156 @@
 
       let analogClockDownMs = 0;
       let analogClockHeld = false;
+      let lastClockClickMs = 0;
+      let suppressNextClockClick = false;
+      let suppressNextCatClick = false;
       /** @type {number | undefined} */
       let analogClockHoldTimer;
       const cancelClockHold = () => {
         clearTimeout(analogClockHoldTimer);
         analogClockHoldTimer = undefined;
       };
+
+      /**
+       * @param {HTMLElement | null} targetEl
+       * @param {PointerEvent} e
+       */
+      const beginEqSwipeTrack = (targetEl, e) => {
+        eqSwipeId = e.pointerId;
+        eqSwipeTarget = targetEl;
+        eqSwiping = false;
+        eqStartX = e.clientX;
+        eqStartY = e.clientY;
+        eqStartValX = Number(s.eqX) || 0;
+        eqStartValY = Number(s.eqY) || 0;
+      };
+
+      /** @param {PointerEvent} e */
+      const handleEqSwipeMove = (e) => {
+        if (eqSwipeId === -1 || e.pointerId !== eqSwipeId) return;
+        if (breathOn || clockTimerRinging || (eqSwipeTarget === el.analogClock && analogClockHeld)) {
+          eqSwipeId = -1;
+          eqSwipeTarget = null;
+          return;
+        }
+        const dx = e.clientX - eqStartX;
+        const dy = e.clientY - eqStartY;
+        if (!eqSwiping) {
+          if (Math.hypot(dx, dy) < SWIPE_ACTIVATE_PX) return;
+          cancelClockHold();
+          hideClockCrown();
+          hideCalDay();
+          ctx.sound?.resetPulseTaps?.();
+          eqSwiping = true;
+          if (eqSwipeTarget === el.analogClock) suppressNextClockClick = true;
+          else if (eqSwipeTarget === el.purrCat) suppressNextCatClick = true;
+          try { eqSwipeTarget?.setPointerCapture?.(e.pointerId); } catch {}
+          el.ambientWidgets?.classList.add('eq-open');
+          el.eqPad?.classList.add('open');
+          ctx.sound?.updateEqUI?.();
+        }
+        const rect = (el.eqPad || eqSwipeTarget)?.getBoundingClientRect?.();
+        const rawW = el.eqPad?.offsetWidth || rect?.width || 188;
+        const cx = rect ? rect.left + rect.width / 2 : eqStartX;
+        const cy = rect ? rect.top + rect.height / 2 : eqStartY;
+        const scale = rawW > 0 ? rawW * 0.3 : 56.4;
+        ctx.sound?.setEq?.((e.clientX - cx) / scale, (cy - e.clientY) / scale, false);
+        showToast(ctx.sound?.formatEqLabel?.(s.eqX, s.eqY) || 'EQ', 900);
+      };
+
+      /**
+       * @param {PointerEvent} e
+       * @param {boolean} cancelled
+       */
+      const finishEqSwipe = (e, cancelled) => {
+        if (eqSwipeId === -1 || e.pointerId !== eqSwipeId) return;
+        const wasSwiping = eqSwiping;
+        const target = eqSwipeTarget;
+        eqSwipeId = -1;
+        eqSwipeTarget = null;
+        eqSwiping = false;
+        el.ambientWidgets?.classList.remove('eq-open');
+        el.eqPad?.classList.remove('open');
+        try { if (target?.hasPointerCapture?.(e.pointerId)) target.releasePointerCapture(e.pointerId); } catch {}
+        if (wasSwiping) {
+          if (cancelled) {
+            ctx.sound?.setEq?.(eqStartValX, eqStartValY, false);
+          } else {
+            ctx.sound?.setEq?.(s.eqX, s.eqY, true);
+            showToast(ctx.sound?.formatEqLabel?.(s.eqX, s.eqY) || 'EQ', 1400);
+          }
+        }
+      };
+
+      el.purrCat?.addEventListener('pointerdown', (/** @type {PointerEvent} */ e) => {
+        if ((e.pointerType === 'mouse' && e.button !== 0) || breathOn || clockTimerRinging) return;
+        suppressNextCatClick = false;
+        getSharedAudioCtx();
+        beginEqSwipeTrack(el.purrCat, e);
+      });
+      el.purrCat?.addEventListener('pointermove', handleEqSwipeMove);
+      el.purrCat?.addEventListener('pointerup', (/** @type {PointerEvent} */ e) => finishEqSwipe(e, false));
+      el.purrCat?.addEventListener('pointercancel', (/** @type {PointerEvent} */ e) => finishEqSwipe(e, true));
+
+      el.purrCat?.addEventListener('click', () => {
+        if (suppressNextCatClick) { suppressNextCatClick = false; return; }
+        purrCatPreferred = false;
+        if (!analogClockOn) setAnalogClock(true, true);
+        else syncAmbientClockShell();
+      });
+
       el.analogClock?.addEventListener('pointerdown', (e) => {
         if (e.pointerType === 'mouse' && e.button !== 0) return;
         if (closestEl(e.target, '.clock-cal-hit, .clock-crown')) return;
         getSharedAudioCtx();
         analogClockDownMs = performance.now();
         analogClockHeld = false;
+        suppressNextClockClick = false;
         cancelClockHold();
         if (clockTimerRinging) return;
+        if (!breathOn) beginEqSwipeTrack(el.analogClock, e);
         analogClockHoldTimer = window.setTimeout(() => {
           analogClockHoldTimer = undefined;
           analogClockHeld = true;
           setClockBreath(!breathOn, true);
         }, 400);
       });
-      el.analogClock?.addEventListener('pointerup', cancelClockHold);
-      el.analogClock?.addEventListener('pointercancel', cancelClockHold);
+      el.analogClock?.addEventListener('pointermove', handleEqSwipeMove);
+      el.analogClock?.addEventListener('pointerup', (e) => { cancelClockHold(); finishEqSwipe(e, false); });
+      el.analogClock?.addEventListener('pointercancel', (e) => { cancelClockHold(); finishEqSwipe(e, true); });
       el.analogClock?.addEventListener('pointerleave', cancelClockHold);
       el.analogClock?.addEventListener('click', (e) => {
         if (closestEl(e.target, '.clock-cal-hit, .clock-crown')) return;
+        if (suppressNextClockClick) {
+          suppressNextClockClick = false;
+          analogClockDownMs = 0;
+          return;
+        }
         if (clockTimerRinging) {
+          lastClockClickMs = 0;
           stopClockTimerAlarm(true);
           analogClockDownMs = 0;
           return;
         }
-        if (analogClockHeld) { analogClockHeld = false; return; }
+        if (analogClockHeld) {
+          lastClockClickMs = 0;
+          analogClockHeld = false;
+          return;
+        }
+        const nowMs = analogClockDownMs || performance.now();
+        if (Boolean(s?.ambient?.purr?.on) && !breathOn && !clockTimerRinging && clockTimerEndMs <= 0
+          && lastClockClickMs > 0 && (nowMs - lastClockClickMs) <= 380) {
+          lastClockClickMs = 0;
+          hideClockCrown();
+          ctx.sound?.resetPulseTaps?.();
+          purrCatPreferred = true;
+          syncAmbientClockShell();
+          analogClockDownMs = 0;
+          return;
+        }
+        lastClockClickMs = nowMs;
         showClockCrown(2500);
-        handleBgTap(analogClockDownMs || performance.now());
+        handleBgTap(nowMs);
         analogClockDownMs = 0;
       });
       el.clockCalArc?.addEventListener('click', (e) => {
@@ -594,24 +818,89 @@
 
       let crownPointerId = -1;
       let crownStartY = 0;
-      let crownStartIdx = 0;
+      let crownLastY = 0;
+      let crownHoldAnchorY = 0;
+      let crownPresetLoIdx = 0;
+      let crownPresetHiIdx = 0;
+      let crownPresetBaseMins = 0;
       let crownCurIdx = 0;
+      let crownCurMins = 0;
       let crownDragged = false;
+      let crownFineMode = false;
+      let crownFineAnchorY = 0;
+      let crownFineStartMins = 0;
+      /** @type {number | undefined} */
+      let crownFineTimer;
       let crownCancelArmed = false;
       /** @type {number | undefined} */
       let crownCancelArmTimer;
+      const clearCrownFineTimer = () => {
+        clearTimeout(crownFineTimer);
+        crownFineTimer = undefined;
+      };
       const disarmCrownCancel = () => {
         crownCancelArmed = false;
         clearTimeout(crownCancelArmTimer);
         crownCancelArmTimer = undefined;
       };
-      const previewCrownIdx = (/** @type {number} */ idx) => {
+      /** @param {number} mins */
+      const resetCrownPresetAnchor = (mins) => {
+        const bounds = presetBounds(mins);
+        crownPresetLoIdx = bounds.loIdx;
+        crownPresetHiIdx = bounds.hiIdx;
+        crownPresetBaseMins = mins;
+        crownCurIdx = crownPresetLoIdx === crownPresetHiIdx ? crownPresetLoIdx : -1;
+      };
+      /**
+       * @param {number} mins
+       * @param {boolean} [fine]
+       */
+      const previewCrownMins = (mins, fine = false) => {
         disarmCrownCancel();
-        crownCurIdx = clamp(idx, 0, CLOCK_TIMER_PRESETS.length - 1);
-        const mins = CLOCK_TIMER_PRESETS[crownCurIdx];
-        pulseHaptic(8);
-        previewClockMinuteOffset(mins);
-        showSheetPulse(mins > 0 ? `${mins}m` : 'Off', { visMs: 2500, counting: mins === 0 });
+        crownCurMins = clamp(Math.round(mins), 0, CLOCK_TIMER_MAX_MINS);
+        pulseHaptic(fine ? 5 : 8);
+        previewClockMinuteOffset(crownCurMins);
+        showSheetPulse(crownCurMins > 0 ? `${crownCurMins}m` : 'Off', {
+          visMs: 2500,
+          unit: fine ? '±1' : '',
+          counting: fine || crownCurMins === 0
+        });
+      };
+      /** @param {number} anchorY */
+      const armCrownModeTimer = (anchorY) => {
+        clearCrownFineTimer();
+        crownHoldAnchorY = anchorY;
+        crownFineTimer = window.setTimeout(() => {
+          crownFineTimer = undefined;
+          if (crownPointerId === -1 || clockTimerRinging) return;
+          crownHoldAnchorY = crownLastY;
+          if (!crownFineMode) {
+            crownFineMode = true;
+            crownDragged = true;
+            crownFineAnchorY = crownLastY;
+            crownFineStartMins = crownCurMins;
+            el.clockCrown?.classList.add('fine');
+            pulseHaptic([12, 30, 16]);
+            previewClockMinuteOffset(crownCurMins);
+            showSheetPulse(crownCurMins > 0 ? `${crownCurMins}m` : 'Off', {
+              visMs: 2500,
+              unit: '±1',
+              counting: true
+            });
+          } else {
+            crownFineMode = false;
+            crownStartY = crownLastY;
+            resetCrownPresetAnchor(crownCurMins);
+            el.clockCrown?.classList.remove('fine');
+            pulseHaptic(12);
+            previewClockMinuteOffset(crownCurMins);
+            showSheetPulse(crownCurMins > 0 ? `${crownCurMins}m` : 'Off', {
+              visMs: 2500,
+              unit: '',
+              counting: crownCurMins === 0
+            });
+          }
+        }, CROWN_FINE_HOLD_MS);
       };
       el.clockCrown?.addEventListener('pointerdown', (e) => {
         if (e.pointerType === 'mouse' && e.button !== 0) return;
@@ -623,20 +912,55 @@
         clockCrownHideTimer = undefined;
         crownPointerId = e.pointerId;
         crownStartY = e.clientY;
-        crownStartIdx = clockTimerEndMs > 0 ? clockTimerPresetIdx : 0;
-        crownCurIdx = crownStartIdx;
+        crownLastY = e.clientY;
+        crownCurMins = clockTimerEndMs > 0 ? clockTimerMins : 0;
+        resetCrownPresetAnchor(crownCurMins);
         crownDragged = false;
+        crownFineMode = false;
+        el.clockCrown.classList.remove('fine');
         el.clockCrown.classList.add('dragging');
         try { el.clockCrown.setPointerCapture(e.pointerId); } catch {}
+        if (!clockTimerRinging) armCrownModeTimer(e.clientY);
       });
       window.addEventListener('pointermove', (e) => {
         if (crownPointerId === -1 || e.pointerId !== crownPointerId) return;
+        crownLastY = e.clientY;
+        if (crownFineMode) {
+          if (Math.abs(e.clientY - crownHoldAnchorY) >= CROWN_FINE_MOVE_TOL_PX) {
+            armCrownModeTimer(e.clientY);
+          }
+          const step = Math.round((e.clientY - crownFineAnchorY) / CROWN_FINE_STEP_PX);
+          const nextMins = clamp(crownFineStartMins + step, 0, CLOCK_TIMER_MAX_MINS);
+          if (nextMins !== crownCurMins) {
+            previewCrownMins(nextMins, true);
+            armCrownModeTimer(e.clientY);
+          }
+          return;
+        }
+        if (Math.abs(e.clientY - crownHoldAnchorY) >= CROWN_FINE_MOVE_TOL_PX) {
+          armCrownModeTimer(e.clientY);
+        }
         const dy = e.clientY - crownStartY;
         if (!crownDragged && Math.abs(dy) < 10) return;
         crownDragged = true;
         const step = Math.round(dy / 16);
-        const nextIdx = clamp(crownStartIdx + step, 0, CLOCK_TIMER_PRESETS.length - 1);
-        if (nextIdx !== crownCurIdx) previewCrownIdx(nextIdx);
+        const lastIdx = CLOCK_TIMER_PRESETS.length - 1;
+        let nextIdx;
+        if (crownPresetLoIdx === crownPresetHiIdx) {
+          nextIdx = clamp(crownPresetLoIdx + step, 0, lastIdx);
+        } else if (step > 0) {
+          nextIdx = clamp(crownPresetLoIdx + step, 0, lastIdx);
+        } else if (step < 0) {
+          nextIdx = clamp(crownPresetHiIdx + step, 0, lastIdx);
+        } else {
+          nextIdx = -1;
+        }
+        if (nextIdx !== crownCurIdx) {
+          crownCurIdx = nextIdx;
+          const nextMins = nextIdx === -1 ? crownPresetBaseMins : CLOCK_TIMER_PRESETS[nextIdx];
+          previewCrownMins(nextMins, false);
+          armCrownModeTimer(e.clientY);
+        }
       });
       window.addEventListener('touchmove', (e) => {
         if (crownPointerId !== -1) e.preventDefault();
@@ -644,7 +968,10 @@
       const finishCrownDrag = (/** @type {PointerEvent} */ e, /** @type {boolean} */ cancelled) => {
         if (crownPointerId === -1 || e.pointerId !== crownPointerId) return;
         crownPointerId = -1;
-        el.clockCrown?.classList.remove('dragging');
+        clearCrownFineTimer();
+        const wasFine = crownFineMode;
+        crownFineMode = false;
+        el.clockCrown?.classList.remove('dragging', 'fine');
         try { if (el.clockCrown?.hasPointerCapture?.(e.pointerId)) el.clockCrown.releasePointerCapture(e.pointerId); } catch {}
         restoreClockMinuteHand();
         if (cancelled) {
@@ -675,9 +1002,11 @@
           return;
         }
         disarmCrownCancel();
-        const mins = CLOCK_TIMER_PRESETS[crownCurIdx];
-        if (mins > 0) startClockTimer(mins);
+        if (crownCurMins > 0) startClockTimer(crownCurMins);
         else clearClockTimer(true);
+        if (wasFine) {
+          showSheetPulse(crownCurMins > 0 ? `${crownCurMins}m` : 'Off', { visMs: 2000 });
+        }
         showClockCrown(2500);
       };
       window.addEventListener('pointerup', (e) => finishCrownDrag(e, false));
@@ -689,14 +1018,25 @@
         hideCalDay();
         getSharedAudioCtx();
         showClockCrown(2500);
-        const baseIdx = clockTimerEndMs > 0 ? clockTimerPresetIdx : 0;
         const dir = e.deltaY > 0 ? 1 : -1;
+        if (e.shiftKey) {
+          const baseMins = clockTimerEndMs > 0 ? clockTimerMins : 0;
+          const nextMins = clamp(baseMins + dir, 0, CLOCK_TIMER_MAX_MINS);
+          if (nextMins === baseMins) return;
+          previewCrownMins(nextMins, true);
+          clearTimeout(clockCrownWheelTimer);
+          clockCrownWheelTimer = window.setTimeout(restoreClockMinuteHand, 650);
+          if (nextMins > 0) startClockTimer(nextMins);
+          else clearClockTimer(true);
+          return;
+        }
+        const baseIdx = clockTimerEndMs > 0 ? nearestPresetIdx(clockTimerMins) : 0;
         const nextIdx = clamp(baseIdx + dir, 0, CLOCK_TIMER_PRESETS.length - 1);
         if (nextIdx === baseIdx) return;
-        previewCrownIdx(nextIdx);
+        const mins = CLOCK_TIMER_PRESETS[nextIdx];
+        previewCrownMins(mins, false);
         clearTimeout(clockCrownWheelTimer);
         clockCrownWheelTimer = window.setTimeout(restoreClockMinuteHand, 650);
-        const mins = CLOCK_TIMER_PRESETS[nextIdx];
         if (mins > 0) startClockTimer(mins);
         else clearClockTimer(true);
       }, { passive: false });
@@ -706,6 +1046,8 @@
     return {
       updateAnalogClock,
       setAnalogClock,
+      hideClockSlot,
+      showPurrCat,
       startAnalogClockLoop,
       stopAnalogClockLoop,
       renderCalendarScale,
@@ -713,9 +1055,10 @@
       setClockBreath,
       showClockCrown,
       syncCompactClockSlot,
+      onPurrChange,
       stopClockTimerAlarm,
       onTabVisible: () => {
-        if (analogClockOn) startAnalogClockLoop();
+        if (analogClockOn && !isPurrCatVisible()) startAnalogClockLoop();
         if (calendarOn) renderCalendarScale();
         if (clockTimerEndMs > 0 && Date.now() >= clockTimerEndMs) triggerClockTimerAlarm();
         else if (clockTimerEndMs > 0) updateClockTimerVisual();
@@ -726,10 +1069,11 @@
       clearAudioDuckFlags: () => { breathDucking = false; clockTimerDucking = false; },
       clearNoiseDuckFlags: () => { breathNoiseDucking = false; clockTimerNoiseDucking = false; },
       getState: () => ({
-        analogClockOn, calendarOn, breathOn,
+        analogClockOn, purrCatVisible: isPurrCatVisible(), purrCatResume: purrCatResume && Boolean(s?.ambient?.purr?.on),
+        calendarOn, breathOn,
         breathDucking, breathNoiseDucking,
         clockTimerDucking, clockTimerNoiseDucking,
-        clockTimerRinging, clockTimerEndMs
+        clockTimerRinging, clockTimerEndMs, clockTimerMins
       }),
       bindEvents
     };

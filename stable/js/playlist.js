@@ -128,9 +128,10 @@
           `<path class="${cls}" data-seg-idx="${idx}" d="${d}" stroke-dasharray="${dash}" stroke-dashoffset="${dashOff}"/>`
         );
         const trDur = knownDurs[i] > 0 ? ` (${formatCompactDuration(knownDurs[i])})` : '';
-        const segTip = `${stripExtension(tr.name)}${trDur} · ${totalTip} · Hold: Compact Playlist`;
+        const cleanTip = stripExtension(tr.name);
+        const segTip = `${cleanTip}${trDur} · ${totalTip} · Hold: Compact Playlist`;
         hitParts.push(
-          `<path class="tape-arc-hit" data-idx="${idx}" data-tip="${escapeHtml(segTip)}" d="${d}" stroke-dasharray="${dash}" stroke-dashoffset="${dashOff}"/>`
+          `<path class="tape-arc-hit" data-idx="${idx}" data-tip="${escapeHtml(segTip)}" data-clean-tip="${escapeHtml(cleanTip)}" d="${d}" stroke-dasharray="${dash}" stroke-dashoffset="${dashOff}"/>`
         );
         offset += segLen + gap;
       }

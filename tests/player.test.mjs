@@ -15,7 +15,7 @@ test('index.html, stable/index.html, sw.js, assets/vendor/qrcode.min.js, and man
   }
 
   const manifest = JSON.parse(readRepoFile('manifest.webmanifest'));
-  assert.equal(manifest.display, 'standalone');
+  assert.equal(manifest.display, 'fullscreen');
   assert.ok(Array.isArray(manifest.icons) && manifest.icons.length >= 2);
   for (const icon of manifest.icons) {
     assert.ok(fs.existsSync(path.join(ROOT, icon.src)), `Missing manifest icon: ${icon.src}`);
@@ -290,7 +290,7 @@ test('[stable/index.html] mediaSession nexttrack and previoustrack resume main t
   let disableAmbientArgs = [];
   let markLocalPauseCalls = 0;
   let prepareKeepaliveCalls = 0;
-  let pauseExternalCalls = 0;
+  let toggleAmbientCalls = 0;
   let mainPlayCalls = 0;
   let mainPauseCalls = 0;
   const stepTrackCalls = [];
@@ -322,7 +322,7 @@ test('[stable/index.html] mediaSession nexttrack and previoustrack resume main t
       stopAmbientKeepalive: () => { stopKeepaliveCalls++; keepalivePlaying = false; keepalivePaused = false; },
       markLocalMainPause: () => { markLocalPauseCalls++; },
       prepareAmbientKeepalive: () => { prepareKeepaliveCalls++; keepalivePlaying = true; },
-      pauseAmbientKeepaliveExternal: () => { pauseExternalCalls++; keepalivePlaying = false; keepalivePaused = true; }
+      toggleAmbientFromHeadset: () => { toggleAmbientCalls++; keepalivePlaying = false; keepalivePaused = true; return true; }
     },
     setSheets: noop
   });
@@ -334,20 +334,20 @@ test('[stable/index.html] mediaSession nexttrack and previoustrack resume main t
   assert.equal(mainPauseCalls, 1);
   assert.equal(api.el.audio.paused, true);
   assert.equal(prepareKeepaliveCalls, 1);
-  assert.equal(pauseExternalCalls, 0);
+  assert.equal(toggleAmbientCalls, 0);
 
-  // Desynced headset 'play' while keepalive is already playing -> pauses keepalive instead of resuming main track
+  // Desynced headset 'play' while keepalive is already playing -> routes through toggleAmbientFromHeadset instead of resuming main track
   handlers.get('play')();
-  assert.equal(pauseExternalCalls, 1);
+  assert.equal(toggleAmbientCalls, 1);
   assert.equal(mainPlayCalls, 0);
   assert.equal(keepalivePlaying, false);
   assert.equal(keepalivePaused, true);
 
-  // 2nd headset/lockscreen Pause while keepalive is playing -> pauses ambient too
+  // 2nd headset/lockscreen Pause while keepalive is playing -> routes through toggleAmbientFromHeadset
   keepalivePaused = false;
   keepalivePlaying = true;
   handlers.get('pause')();
-  assert.equal(pauseExternalCalls, 2);
+  assert.equal(toggleAmbientCalls, 2);
   assert.equal(keepalivePlaying, false);
   assert.equal(keepalivePaused, true);
 

@@ -3,13 +3,13 @@
   'use strict';
 
   const ns = /** @type {any} */ (window).TapeBeta || (/** @type {any} */ (window).TapeBeta = {});
-  const {
-    closestEl, isEditableEl, clamp, clampPlaybackPos,
-    formatTime, formatCompactDuration, copyTextToClipboard
-  } = ns.utils;
+  const { closestEl, clamp, clampPlaybackPos, copyTextToClipboard } = ns.utils;
   const { parseRawStateBase64 } = ns.session;
   const { bindHoldAction } = ns.ui;
   const { bindHotkeys } = ns.hotkeys;
+  const { bindBgGestures } = ns.bgGestures;
+  const { bindMediaEvents } = ns.mediaEvents;
+  const { bindShareAndLifecycleEvents } = ns.shareIo;
 
   /**
    * Bind all DOM, audio, drag-and-drop, visibility, background-noise, and hotkey events.
@@ -18,9 +18,7 @@
   function bindEvents(ctx) {
     const { el, ICONS, MODES, state: s, ui } = ctx;
     const { MODE_NORMAL, MODE_RANDOM_PLUS, MODE_RADIO } = MODES;
-    const { showToast, setTip, bindTooltips, renderQrPopup, closeQrPopup, getCurrentQrLink } = ui;
-    /** @type {{ blob: Blob, file: File | null, name: string, title: string } | null} */
-    let preparedZip = null;
+    const { showToast, bindTooltips } = ui;
 
     bindTooltips();
     ctx.gestures.bindVolumeControl();
@@ -132,7 +130,11 @@
       onClick: () => ctx.setSheets(false, !el.aboutSheet.classList.contains('open'), false),
       onHold: () => { window.open('https://github.com/albi-art/offline-tape-player', '_blank', 'noopener,noreferrer'); }
     });
-    el.openBtn.onclick = () => ctx.library.openFolder();
+    let suppressLauncherClickUntil = 0;
+    el.openBtn.onclick = () => {
+      if (performance.now() < suppressLauncherClickUntil) return;
+      ctx.library.openFolder();
+    };
 
     const saveFreshStateSnapshot = async () => {
       ctx.library.persistCurrentProgress();
@@ -178,60 +180,14 @@
       };
     };
 
-    const buildSessionLink = () => `${location.href.split('#')[0]}#s=${ctx.library.buildRawStateBase64(ctx.library.getSyncedNowMs())}`;
-    /** @param {number} bytes */
-    const formatCompactBytes = (bytes) => {
-      if (!(bytes > 0)) return '';
-      const mb = bytes / (1024 * 1024);
-      return mb >= 1024 ? `${(mb / 1024).toFixed(1)} GB` : `${Math.max(1, Math.round(mb))} MB`;
-    };
-    const isQrActiveOnly = () => (el.qrActiveOnlyWrap?.style.display !== 'none' ? Boolean(el.qrActiveOnlyChk?.checked) : false);
-    const updateQrZipLabel = () => {
-      if (!el.qrShareZipBtn) return;
-      const sz = formatCompactBytes(ctx.library.getShareableTotalBytes?.(isQrActiveOnly()) || 0);
-      el.qrShareZipBtn.textContent = sz ? `Prepare .zip (${sz})` : 'Prepare .zip';
-    };
-    const closeSessionQrPopup = () => {
-      preparedZip = null;
-      closeQrPopup();
-    };
-    const openSessionQrPopup = () => {
-      preparedZip = null;
-      const total = s.tracks.length;
-      const activeCount = ctx.library.getShareableTracks?.(true).length ?? total;
-      const hasInactive = total > 0 && activeCount < total;
-      if (el.qrActiveOnlyWrap) {
-        el.qrActiveOnlyWrap.style.display = hasInactive ? '' : 'none';
-        if (el.qrActiveOnlyLabel) el.qrActiveOnlyLabel.textContent = `Active tracks only (${activeCount}/${total})`;
-      }
-      if (el.qrActionsRow) el.qrActionsRow.style.display = total ? '' : 'none';
-      if (el.qrShareZipBtn) {
-        updateQrZipLabel();
-      }
-      renderQrPopup(buildSessionLink());
-    };
-
-    /** @type {number | undefined} */
-    let curCopyTimer;
-    const copyQrLink = async () => {
-      const ok = await copyTextToClipboard(getCurrentQrLink() || buildSessionLink());
-      const msg = ok ? 'Link copied' : 'Failed to copy';
-      showToast(msg);
-      if (!el.launcher.classList.contains('hidden')) el.sub.textContent = msg;
-      if (ok) {
-        closeQrPopup();
-        el.curTime.classList.add('copied');
-        clearTimeout(curCopyTimer);
-        curCopyTimer = window.setTimeout(() => el.curTime.classList.remove('copied'), 700);
-      }
-    };
+    const shareIo = bindShareAndLifecycleEvents(ctx);
 
     el.curTime.onpointerenter = () => { s.curTimeHovering = true; ctx.player.renderCurTime(); };
     el.curTime.onpointerleave = () => { s.curTimeHovering = false; ctx.player.renderCurTime(); };
     bindHoldAction(el.curTime, {
       holdClass: false,
       onClick: () => { s.curTimePinned = !s.curTimePinned; ctx.player.renderCurTime(); },
-      onHold: openSessionQrPopup
+      onHold: shareIo.openSessionQrPopup
     });
     bindKeyClick(el.curTime);
 
@@ -350,6 +306,7 @@
     };
     const toggleChimeMode = () => {
       s.chimeOn = !s.chimeOn;
+      ctx.sound.onChimeChange?.(s.chimeOn);
       ctx.library.savePrefs();
       ctx.timers.updateSleepBarUI();
       if (s.chimeOn) { showToast('Chime: ON'); ctx.sound.triggerHalfHourChime(true); }
@@ -430,327 +387,8 @@
       if (h) { e.preventDefault(); ctx.toggleAboutHeading(h); }
     };
 
-    if ('mediaSession' in navigator) {
-      const clearSleepWaitOnResume = () => {
-        if (s.sleepWaitReturn && s.sleepPreset === '0') ctx.sound?.scheduleHalfHourChime?.();
-        s.sleepWaitReturn = s.sleepPreset !== '0';
-      };
-      const resumeMainTrackFromKeepalive = () => {
-        if (!el.audio.paused || !el.audio.src) return false;
-        const ambientPaused = Boolean(ctx.sound.isAmbientPausedViaKeepalive?.());
-        if (!ctx.sound.isAmbientKeepalivePlaying?.() && !ambientPaused) return false;
-        if (ambientPaused) ctx.sound.disableAllAmbient?.({ persist: false, silent: true, fadeMs: 50 });
-        ctx.sound.stopAmbientKeepalive?.();
-        el.audio.play().then(clearSleepWaitOnResume).catch(() => {});
-        return true;
-      };
-      /** @type {[MediaSessionAction, MediaSessionActionHandler][]} */
-      const handlers = [
-        ['play', () => {
-          if (el.audio.paused && ctx.sound.isAmbientPausedViaKeepalive?.()) {
-            ctx.sound.resumeAmbientKeepalive();
-            return;
-          }
-          if (el.audio.paused && ctx.sound.isAmbientKeepalivePlaying?.()) {
-            ctx.sound.pauseAmbientKeepaliveExternal();
-            return;
-          }
-          el.audio.play().then(clearSleepWaitOnResume).catch(() => {});
-        }],
-        ['pause', () => {
-          if (!el.audio.paused) {
-            ctx.sound.markLocalMainPause?.();
-            el.audio.pause();
-            ctx.sound.prepareAmbientKeepalive?.();
-          } else if (ctx.sound.isAmbientKeepalivePlaying?.()) {
-            ctx.sound.pauseAmbientKeepaliveExternal();
-          }
-        }],
-        ['previoustrack', () => {
-          if (resumeMainTrackFromKeepalive()) return;
-          ctx.player.stepTrack(-1, true);
-        }],
-        ['nexttrack', () => {
-          if (resumeMainTrackFromKeepalive()) return;
-          ctx.player.stepTrack(1, true);
-        }],
-        ['seekbackward', (d) => ctx.player.applySeekSec((el.audio.currentTime || 0) - (d?.seekOffset || 15), true)],
-        ['seekforward', (d) => ctx.player.applySeekSec((el.audio.currentTime || 0) + (d?.seekOffset || 15), true)],
-        ['seekto', (d) => { if (d?.seekTime !== undefined && Number.isFinite(d.seekTime)) ctx.player.applySeekSec(d.seekTime, true); }]
-      ];
-      for (const [k, fn] of handlers) {
-        try { navigator.mediaSession.setActionHandler(k, fn); } catch {}
-      }
-    }
+    bindMediaEvents(ctx);
 
-    el.audio.onplay = () => {
-      if (s.radioOn && s.radioPausedAtMs > 0) {
-        s.radioPausedAtMs = 0;
-        ctx.modes.syncRadioLivePos();
-      }
-      ctx.sound.onMainAudioPlay?.();
-      ctx.sound.resumeSpatialIfActive();
-      ctx.modes.scheduleRadioDriftReport();
-      ctx.player.updatePlayUI();
-      ctx.library.persistCurrentProgress();
-      if ('mediaSession' in navigator) { navigator.mediaSession.playbackState = 'playing'; ctx.player.syncMediaPosition(); }
-    };
-    el.audio.onplaying = () => {
-      ctx.sound.onMainAudioPlaying?.();
-    };
-    el.audio.onpause = () => {
-      ctx.modes.cancelRadioDriftReport();
-      if (s.radioOn && !s.applyingFolder && !el.audio.ended) s.radioPausedAtMs = Date.now();
-      ctx.player.updatePlayUI();
-      ctx.library.persistCurrentProgress();
-      if (s.curIdx >= 0) ctx.playlist.updatePlaylistItem(s.curIdx);
-      if ('mediaSession' in navigator) {
-        if (!ctx.sound.isAmbientKeepalivePlaying?.()) navigator.mediaSession.playbackState = 'paused';
-        ctx.player.syncMediaPosition();
-      }
-      ctx.sound.onMainAudioPause?.();
-    };
-    el.audio.ontimeupdate = () => {
-      if (!s.seeking && el.audio.duration > 0) {
-        const ct = el.audio.currentTime || 0;
-        ctx.player.updateSeekUI((ct / el.audio.duration) * 1000);
-        ctx.player.renderCurTime(ct, el.audio.duration);
-      }
-    };
-    el.audio.onended = () => {
-      if (s.sleepEndOfTrack) {
-        const ended = s.curIdx;
-        if (ended >= 0) { ctx.library.saveLastTrack(s.tracks[ended].id, 0); ctx.playlist.updatePlaylistItem(ended); }
-        ctx.timers.finishSleepTimer({ immediate: true });
-        return;
-      }
-      if (s.radioOn || s.loopOn) return;
-      const ended = s.curIdx;
-      if (ended >= 0) { ctx.library.saveLastTrack(s.tracks[ended].id, 0); ctx.playlist.updatePlaylistItem(ended); }
-      const next = ctx.player.getNextTrackIndex(1);
-      if (next >= 0 && (s.shuffleOn || next > ended || ended + 1 < s.tracks.length)) {
-        ctx.player.selectTrack(next, true, s.mode === MODE_RANDOM_PLUS);
-      }
-    };
-
-    /** @type {number | undefined} */
-    let seekHoverTimer;
-    let seekHoverShown = false;
-    const clearSeekHover = () => {
-      clearTimeout(seekHoverTimer);
-      seekHoverTimer = undefined;
-      seekHoverShown = false;
-      el.seekWrap?.classList.remove('hovering');
-    };
-    el.seekWrap?.addEventListener('pointermove', (/** @type {PointerEvent} */ e) => {
-      if (e.pointerType === 'touch' || s.seeking) return;
-      const dur = el.audio.duration;
-      if (!Number.isFinite(dur) || dur <= 0 || !el.seekHoverMark || !el.seekHoverTime) {
-        clearSeekHover();
-        return;
-      }
-      const r = el.seekWrap.getBoundingClientRect();
-      if (r.width <= 0) return;
-      const ratio = clamp((e.clientX - r.left) / r.width, 0, 1);
-      el.seekHoverMark.style.left = `${(ratio * 100).toFixed(2)}%`;
-      el.seekHoverTime.textContent = formatTime(ratio * dur);
-      const halfW = (el.seekHoverTime.offsetWidth || 36) / 2;
-      const clampedX = clamp(ratio * r.width, halfW, Math.max(halfW, r.width - halfW));
-      el.seekHoverTime.style.left = `${clampedX.toFixed(1)}px`;
-      if (!seekHoverShown) {
-        clearTimeout(seekHoverTimer);
-        seekHoverTimer = window.setTimeout(() => {
-          seekHoverTimer = undefined;
-          if (!s.seeking) {
-            seekHoverShown = true;
-            el.seekWrap?.classList.add('hovering');
-            if (s.radioOn) ctx.modes.showRadioHoverToast();
-          }
-        }, 380);
-      }
-    });
-    el.seekWrap?.addEventListener('pointerleave', clearSeekHover);
-    el.seekWrap?.addEventListener('pointercancel', clearSeekHover);
-
-    el.seekBar.oninput = () => {
-      clearSeekHover();
-      ctx.modes.exitRadioIfActive();
-      s.seeking = true;
-      el.seekWrap.classList.add('dragging');
-      el.cassetteWindow?.classList.add('dragging');
-      ctx.player.updateSeekUI(el.seekBar.value);
-      if (Number.isFinite(el.audio.duration)) ctx.player.renderCurTime((Number(el.seekBar.value) / 1000) * el.audio.duration, el.audio.duration);
-    };
-    el.seekBar.onchange = () => {
-      if (Number.isFinite(el.audio.duration)) ctx.player.applySeekSec((Number(el.seekBar.value) / 1000) * el.audio.duration, true);
-      s.seeking = false;
-      el.seekWrap.classList.remove('dragging');
-      el.cassetteWindow?.classList.remove('dragging');
-    };
-
-    /** @param {DragEvent} e */
-    const hasDraggedFiles = (e) => Array.from(e.dataTransfer?.types || []).includes('Files');
-    let dragDepth = 0;
-    window.addEventListener('dragenter', (e) => {
-      if (!hasDraggedFiles(e)) return;
-      e.preventDefault();
-      dragDepth++;
-      document.body.classList.add('drop-active');
-    });
-    window.addEventListener('dragover', (e) => {
-      if (!hasDraggedFiles(e)) return;
-      e.preventDefault();
-      if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
-    });
-    window.addEventListener('dragleave', () => {
-      if (dragDepth > 0 && --dragDepth === 0) document.body.classList.remove('drop-active');
-    });
-    window.addEventListener('drop', (e) => {
-      e.preventDefault();
-      dragDepth = 0;
-      document.body.classList.remove('drop-active');
-      if (!hasDraggedFiles(e)) return;
-      // Single dropped image → background (same flag as clipboard paste)
-      const dropped = Array.from(e.dataTransfer?.files || []);
-      if (dropped.length === 1 && dropped[0].type.startsWith('image/') && ctx.library.setPastedBackground(dropped[0])) return;
-      ctx.library.handleFileDrop(e.dataTransfer);
-    });
-
-    // Away-duration reminder toast on return (active only when chime mode is ON, >= 15m)
-    let awaySinceMs = 0;
-    const markAway = () => {
-      if (!awaySinceMs) awaySinceMs = Date.now();
-    };
-    const notifyReturnIfAway = () => {
-      if (document.hidden) return;
-      ctx.timers?.updateSleepBarUI?.();
-      ctx.sound?.scheduleHalfHourChime?.();
-      s.sleepWaitReturn = s.sleepPreset !== '0';
-      ctx.clock.onReturnFocus();
-      if (!awaySinceMs) return;
-      const sec = Math.round((Date.now() - awaySinceMs) / 1000);
-      awaySinceMs = 0;
-      if (s.chimeOn && sec >= 900 && el.launcher.classList.contains('hidden')) {
-        showToast(`Away · ${formatCompactDuration(sec)}`, 10000);
-      }
-    };
-    window.addEventListener('blur', markAway);
-    window.addEventListener('focus', notifyReturnIfAway);
-
-    ['visibilitychange', 'pagehide', 'beforeunload'].forEach((ev) => {
-      window.addEventListener(ev, () => {
-        if (ev === 'visibilitychange') {
-          if (document.hidden) {
-            markAway();
-            ctx.player.stopReelLoop();
-            ctx.clock.stopAnalogClockLoop();
-          } else {
-            notifyReturnIfAway();
-            ctx.clock.onTabVisible();
-            if (!el.audio.paused) ctx.player.startReelLoop();
-          }
-        }
-        if (!s.pickingFolder && (ev !== 'visibilitychange' || document.hidden)) ctx.library.persistCurrentProgress();
-      });
-    });
-    el.pasteApplyBtn.onclick = () => ctx.library.applyPendingPastePrompt();
-    el.pasteCancelBtn.onclick = () => ctx.library.closePastePrompt();
-    /** @type {number | undefined} */
-    let pasteFallbackTimer;
-
-    function schedulePasteFallback() {
-      clearTimeout(pasteFallbackTimer);
-      pasteFallbackTimer = window.setTimeout(runPasteFallback, 200);
-    }
-
-    async function runPasteFallback() {
-      pasteFallbackTimer = undefined;
-      const clip = /** @type {any} */ (navigator.clipboard);
-      try {
-        if (clip?.read) {
-          const items = await clip.read();
-          for (const item of items) {
-            const type = item.types.find((/** @type {string} */ t) => t.startsWith('image/'));
-            if (!type) continue;
-            const blob = await item.getType(type);
-            const file = new File([blob], `clipboard.${type.slice(6)}`, { type });
-            if (ctx.library.setPastedBackground(file)) return;
-          }
-          for (const item of items) {
-            if (!item.types.includes('text/plain')) continue;
-            const txt = await (await item.getType('text/plain')).text();
-            if (txt.trim()) { ctx.library.openPastePrompt(txt); return; }
-          }
-          showToast('Clipboard empty');
-          return;
-        }
-        if (clip?.readText) {
-          const txt = await clip.readText();
-          if (txt && txt.trim()) ctx.library.openPastePrompt(txt);
-          else showToast('Clipboard empty');
-        }
-      } catch {
-        showToast('Clipboard access denied');
-      }
-    }
-
-    window.addEventListener('paste', (e) => {
-      clearTimeout(pasteFallbackTimer);
-      pasteFallbackTimer = undefined;
-      if (isEditableEl(document.activeElement)) return;
-      const files = Array.from(e.clipboardData?.files || []);
-      const imgFile = files.find((f) => f.type.startsWith('image/'));
-      if (imgFile && ctx.library.setPastedBackground(imgFile)) {
-        e.preventDefault();
-        return;
-      }
-      // Copied file(s) from a file manager: text/plain is just the filename, not a session hash.
-      if (files.length) {
-        e.preventDefault();
-        if (!imgFile) showToast('Not an image');
-        return;
-      }
-      const text = e.clipboardData?.getData('text/plain') || '';
-      if (text.trim()) {
-        e.preventDefault();
-        ctx.library.openPastePrompt(text);
-      }
-    });
-    el.qrActiveOnlyChk?.addEventListener('change', () => {
-      preparedZip = null;
-      updateQrZipLabel();
-    });
-    el.qrCopyBtn?.addEventListener('click', copyQrLink);
-    el.qrShareZipBtn?.addEventListener('click', async () => {
-      if (!el.qrShareZipBtn) return;
-      if (preparedZip) {
-        if (ctx.library.downloadPreparedZip(preparedZip)) closeSessionQrPopup();
-        return;
-      }
-      if (el.qrShareZipBtn.disabled) return;
-      el.qrShareZipBtn.disabled = true;
-      if (el.qrActiveOnlyChk) el.qrActiveOnlyChk.disabled = true;
-      el.qrShareZipBtn.textContent = 'Preparing 0%...';
-      try {
-        const prepared = await ctx.library.prepareFolderZip({
-          activeOnly: isQrActiveOnly(),
-          onProgress: (pct) => { if (el.qrShareZipBtn) el.qrShareZipBtn.textContent = `Preparing ${pct}%...`; }
-        });
-        if (!prepared) return;
-        preparedZip = prepared;
-        el.qrShareZipBtn.textContent = 'Download ZIP';
-      } catch {
-        showToast('Failed to prepare .zip');
-      } finally {
-        el.qrShareZipBtn.disabled = false;
-        if (el.qrActiveOnlyChk) el.qrActiveOnlyChk.disabled = false;
-        if (!preparedZip) updateQrZipLabel();
-      }
-    });
-    el.qrCloseBtn?.addEventListener('click', closeSessionQrPopup);
-    el.qrPopup?.addEventListener('click', (/** @type {MouseEvent} */ e) => {
-      if (e.target === el.qrPopup) closeSessionQrPopup();
-    });
     el.tapeArcSvg?.addEventListener('pointerover', (/** @type {PointerEvent} */ e) => {
       const hit = closestEl(e.target, '.tape-arc-hit');
       if (!hit) return;
@@ -766,12 +404,6 @@
         el.tapeArcSvg.querySelectorAll('.tape-arc-seg.hovered').forEach((/** @type {Element} */ n) => n.classList.remove('hovered'));
       }
     });
-    const isBgTarget = (/** @type {Event} */ e) =>
-      el.launcher.classList.contains('hidden') && !el.qrPopup?.classList.contains('open')
-      && !el.obsPopup?.classList.contains('open')
-      && !el.pastePrompt?.classList.contains('open')
-      && (e.target === document.body || e.target === document.documentElement);
-
     bindHoldAction(el.tapeArcSvg, {
       holdClass: false,
       match: (/** @type {Event} */ e) => Boolean(closestEl(e.target, '.tape-arc-hit')),
@@ -792,117 +424,27 @@
       }
     });
 
-    let bgDragId = -1;
-    /** @type {number | undefined} */
-    let bgHoldTimer;
-    let bgStartY = 0;
-    let bgStartVol = s.bgNoiseVol;
-    let bgDownMs = 0;
-    let bgWasOn = false;
-    let bgHeld = false;
-    let bgDragged = false;
-
-    /** @param {boolean} cancelled */
-    const finishBgGesture = (cancelled) => {
-      if (bgDragId === -1) return;
-      clearTimeout(bgHoldTimer);
-      bgHoldTimer = undefined;
-      const wasHeld = bgHeld;
-      const wasDragged = bgDragged;
-      const wasAlreadyOn = bgWasOn;
-      const downMs = bgDownMs;
-      const pointerId = bgDragId;
-      bgDragId = -1;
-      bgHeld = false;
-      bgDragged = false;
-      document.body.classList.remove('noise-dragging');
-      try { if (document.body.hasPointerCapture(pointerId)) document.body.releasePointerCapture(pointerId); } catch {}
-      if (cancelled) { ctx.sound.resetPulseTaps(); return; }
-      if (wasDragged) {
-        ctx.sound.resetPulseTaps();
-        ctx.library.savePrefs();
-      } else if (wasHeld) {
-        ctx.sound.resetPulseTaps();
-        if (wasAlreadyOn) ctx.sound.setBgNoise(false);
-      } else if (el.plSheet.classList.contains('open')) {
-        ctx.sound.resetPulseTaps();
-        ctx.setSheets(false, false, false);
-      } else {
-        ctx.sound.handleBgTap(downMs || performance.now());
-      }
-    };
-
-    document.addEventListener('pointerdown', (e) => {
-      if ((e.pointerType === 'mouse' && e.button !== 0) || !isBgTarget(e)) return;
-      bgDragId = e.pointerId;
-      bgStartY = e.clientY;
-      bgStartVol = s.bgNoiseVol;
-      bgDownMs = performance.now();
-      bgWasOn = s.bgNoiseOn;
-      bgHeld = false;
-      bgDragged = false;
-      try { document.body.setPointerCapture(e.pointerId); } catch {}
-      clearTimeout(bgHoldTimer);
-      bgHoldTimer = window.setTimeout(() => {
-        if (bgDragId !== e.pointerId) return;
-        bgHeld = true;
-        document.body.classList.add('noise-dragging');
-        if (!s.bgNoiseOn) {
-          ctx.sound.setBgNoise(true);
-        } else {
-          showToast(`Noise: ${Math.round(s.bgNoiseVol * 100)}%`);
-        }
-      }, 280);
-    });
-    document.addEventListener('contextmenu', (e) => { if (isBgTarget(e)) e.preventDefault(); });
-    document.addEventListener('webkitmouseforcewillbegin', (e) => {
-      if (!isEditableEl(e.target instanceof Element ? e.target : null)) e.preventDefault();
+    bindBgGestures(ctx, {
+      onSuppressLauncherClick: (untilMs) => { suppressLauncherClickUntil = untilMs; }
     });
 
-    window.addEventListener('pointermove', (e) => {
-      if (bgDragId === -1 || e.pointerId !== bgDragId) return;
-      const dy = bgStartY - e.clientY;
-      if (!bgDragged) {
-        if (Math.abs(dy) < 8) return;
-        if (!bgHeld && !bgWasOn) return;
-        bgDragged = true;
-        bgHeld = true;
-        clearTimeout(bgHoldTimer);
-        bgHoldTimer = undefined;
-        document.body.classList.add('noise-dragging');
-        bgStartY = e.clientY;
-        bgStartVol = s.bgNoiseVol;
-      }
-      const rangePx = Math.max(180, Math.min(300, window.innerHeight * 0.35));
-      ctx.sound.setBgNoiseVolume(bgStartVol + (bgStartY - e.clientY) / rangePx, false);
-    });
-
-    window.addEventListener('pointerup', (e) => {
-      if (e.pointerId === bgDragId) finishBgGesture(false);
-    });
-    window.addEventListener('pointercancel', (e) => {
-      if (e.pointerId === bgDragId) finishBgGesture(true);
-    });
-    document.addEventListener('touchmove', (e) => {
-      if (bgDragId !== -1) e.preventDefault();
-    }, { passive: false });
     window.addEventListener('resize', () => { ctx.player.syncLayout(); ctx.clock.syncCompactClockSlot(); });
 
     bindHotkeys({
       el,
-      getState: () => ({ curVolume: s.curVolume, shuffleOn: s.shuffleOn, loopOn: s.loopOn, bgNoiseOn: s.bgNoiseOn, clock: ctx.clock.getState() }),
+      getState: () => ({ curVolume: s.curVolume, shuffleOn: s.shuffleOn, loopOn: s.loopOn, bgNoiseOn: s.bgNoiseOn, uiHidden: s.uiHidden, minimalView: s.minimalView, clock: ctx.clock.getState() }),
       actions: {
         closeObsidianModal: () => ctx.obsidian.closeObsidianModal(),
-        closeQrPopup: closeSessionQrPopup,
+        closeQrPopup: shareIo.closeSessionQrPopup,
         closePastePrompt: () => ctx.library.closePastePrompt(),
         setSheets: ctx.setSheets,
-        openSessionQrPopup,
-        copyQrLink,
+        openSessionQrPopup: shareIo.openSessionQrPopup,
+        copyQrLink: shareIo.copyQrLink,
         triggerSessionReset: (viaKey) => ctx.library.triggerSessionReset(viaKey),
         openPastePrompt: (txt) => {
           ctx.library.openPastePrompt(txt);
         },
-        schedulePasteFallback,
+        schedulePasteFallback: shareIo.schedulePasteFallback,
         showToast,
         setVolume: (v, p) => ctx.player.setVolume(v, p),
         toggleRandomPlusMode,
@@ -920,7 +462,12 @@
         setLoop: (v) => ctx.modes.setLoop(v),
         toggleFullPlaylist,
         setBgNoise: (v) => ctx.sound.setBgNoise(v),
+        toggleAllAmbient: () => ctx.sound.toggleAllAmbient(),
         cycleSpatialMode: () => ctx.sound.cycleSpatialMode(),
+        toggleVocalCut: () => ctx.sound.toggleVocalCut(),
+        toggleEqBypass: () => ctx.sound.toggleEqBypass(),
+        setUiHidden: (v) => ctx.player.setUiHidden(v),
+        setMinimalView: (v, p) => ctx.player.setMinimalView(v, p),
         togglePlay: () => ctx.player.togglePlay(),
         applySeekSec: (sec, p) => ctx.player.applySeekSec(sec, p),
         stepTrack: (dir, p) => ctx.player.stepTrack(dir, p)

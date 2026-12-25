@@ -79,7 +79,10 @@
       el.sheetBtn.classList.toggle('sleep-active', active);
       if (!active) {
         el.sheetSleepFill.style.width = '0%';
-        setTip(el.sheetBtn, `Click: Cassette / Minimal · Hold: Chime ${s.chimeOn ? 'OFF' : 'ON'} · Drag: Sleep Timer`);
+        const chimeTxt = `Hold: Chime ${s.chimeOn ? 'OFF' : 'ON'} · Drag ↔: Sleep Timer · Swipe ↕: Clock`;
+        setTip(el.sheetBtn, s.uiHidden
+          ? `Click: Show Player · ${chimeTxt}`
+          : `Click: Cassette / Minimal · Double-Click: Hide Player · ${chimeTxt}`);
         return;
       }
       if (s.sleepEndOfTrack) {
@@ -134,7 +137,11 @@
       const shouldFade = !immediate && Boolean(el.audio.src && !el.audio.paused && s.curVolume > 0.01);
       const fadeMs = shouldFade ? SLEEP_FADE_MS : 0;
       if (shouldFade) ctx.sound.rampAudioVolume(el.audio.volume, 0, fadeMs);
+      ctx.sound.suppressKeepaliveForSleep?.();
       if (s.bgNoiseOn) ctx.sound.setBgNoise(false, { persist: false, silent: true, fadeMs: fadeMs || 450 });
+      for (const kind of ['purr', 'fire']) {
+        if (s.ambient[kind].on) ctx.sound.setAmbient(kind, false, { persist: false, silent: true, fadeMs: fadeMs || 450 });
+      }
 
       const finalizePause = () => {
         sleepFadeTimer = undefined;

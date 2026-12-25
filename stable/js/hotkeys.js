@@ -18,6 +18,7 @@
         if (el.qrPopup?.classList.contains('open')) { e.preventDefault(); actions.closeQrPopup(); return; }
         if (el.pastePrompt?.classList.contains('open')) { e.preventDefault(); actions.closePastePrompt(); return; }
         if (el.plSheet.classList.contains('open') || el.aboutSheet.classList.contains('open') || (el.hotkeysSheet && el.hotkeysSheet.classList.contains('open'))) { e.preventDefault(); actions.setSheets(false, false, false); return; }
+        if (getState().uiHidden) { e.preventDefault(); actions.setUiHidden?.(false); return; }
       }
       const isMod = (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey;
       if (isMod && !isEditableEl(document.activeElement)) {
@@ -61,7 +62,8 @@
             if (!cs.analogClockOn) actions.showToast('Turn on Clock first');
             else actions.setCalendarScale(!cs.calendarOn, true);
           } else {
-            actions.setAnalogClock(!cs.analogClockOn, true);
+            if (cs.purrCatVisible) actions.setAnalogClock(true, true);
+            else actions.setAnalogClock(!cs.analogClockOn, true);
           }
           return;
         }
@@ -86,8 +88,16 @@
         }
         if (e.code === 'KeyL' && !sh) { e.preventDefault(); actions.setLoop(!st.loopOn); return; }
         if (e.code === 'KeyP' && !sh) { e.preventDefault(); actions.toggleFullPlaylist(); return; }
-        if (e.code === 'KeyN' && !sh) { e.preventDefault(); actions.setBgNoise(!st.bgNoiseOn); return; }
-        if (e.code === 'KeyA' && !sh) { e.preventDefault(); actions.cycleSpatialMode(); return; }
+        if (e.code === 'KeyN') { e.preventDefault(); if (sh) actions.toggleAllAmbient?.(); else actions.setBgNoise(!st.bgNoiseOn); return; }
+        if (e.code === 'KeyA') { e.preventDefault(); if (sh) actions.toggleVocalCut?.(); else actions.cycleSpatialMode(); return; }
+        if (e.code === 'KeyE' && !sh) { e.preventDefault(); actions.toggleEqBypass?.(); return; }
+        if (e.code === 'KeyH' && !sh) { e.preventDefault(); actions.setUiHidden?.(!st.uiHidden); return; }
+        if (e.code === 'KeyV' && !sh) {
+          e.preventDefault();
+          if (st.uiHidden) actions.setUiHidden?.(false);
+          actions.setMinimalView?.(!st.minimalView, true);
+          return;
+        }
         if (e.code === 'Period' || e.code === 'Slash') {
            e.preventDefault();
            actions.setSheets(false, false, !el.hotkeysSheet.classList.contains('open'));

@@ -488,6 +488,221 @@
     return assembleStoreZip(prepared);
   }
 
+  /**
+   * @param {number} h Hue in [0, 360)
+   * @param {number} s Saturation in [0, 100]
+   * @param {number} l Lightness in [0, 100]
+   * @returns {[number, number, number]}
+   */
+  function hslToRgbUnit(h, s, l) {
+    const sn = s / 100;
+    const ln = l / 100;
+    const a = sn * Math.min(ln, 1 - ln);
+    /** @param {number} n */
+    const f = (n) => {
+      const k = (n + h / 30) % 12;
+      return ln - a * Math.max(-1, Math.min(k - 3, Math.min(9 - k, 1)));
+    };
+    return [f(0), f(8), f(4)];
+  }
+
+  /**
+   * WCAG relative luminance for linear-converted sRGB channels in [0, 1].
+   * @param {number} r
+   * @param {number} g
+   * @param {number} b
+   * @returns {number}
+   */
+  function relativeLuminance(r, g, b) {
+    /** @param {number} c */
+    const lin = (c) => (c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
+    return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+  }
+
+  /**
+   * Solve lightness so (h, s, L) matches target WCAG relative luminance.
+   * @param {number} h
+   * @param {number} s
+   * @param {number} targetY
+   * @returns {[number, number, number]}
+   */
+  function solveRgb(h, s, targetY) {
+    let lo = 0;
+    let hi = 100;
+    for (let i = 0; i < 18; i++) {
+      const mid = (lo + hi) / 2;
+      const [r, g, b] = hslToRgbUnit(h, s, mid);
+      if (relativeLuminance(r, g, b) < targetY) lo = mid;
+      else hi = mid;
+    }
+    const [r, g, b] = hslToRgbUnit(h, s, (lo + hi) / 2);
+    return [Math.round(r * 255), Math.round(g * 255), Math.round(b * 255)];
+  }
+
+  /**
+   * Parse a monochrome theme token ('gray' or 'gray:<0..100>') into a dimming level in [0, 100].
+   * @param {unknown} val
+   * @returns {number | null}
+   */
+  function parseGrayLevel(val) {
+    if (val === 'gray') return 0;
+    if (typeof val === 'string' && val.startsWith('gray:')) {
+      const raw = val.slice(5);
+      if (raw.trim() !== '' && Number.isFinite(Number(raw))) {
+        return clamp(Math.round(Number(raw)), 0, 100);
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Build luminance-matched full theme CSS custom properties for a hue or neutral gray scale.
+   * Returns null when using the default :root palette.
+   * @param {number | string | null | undefined} hue
+   * @returns {Record<string, string> | null}
+   */
+  function buildThemePalette(hue) {
+    const grayLevel = parseGrayLevel(hue);
+    const isGray = grayLevel !== null;
+    let h = 0;
+    if (!isGray) {
+      if (typeof hue === 'number' && Number.isFinite(hue)) {
+        h = ((Math.round(hue) % 360) + 360) % 360;
+      } else {
+        return null;
+      }
+    }
+    const dim = isGray ? Math.pow(0.24, grayLevel / 100) : 1;
+    const bg = solveRgb(h, isGray ? 0 : 43, 0.00249 * dim);
+
+    const bgDeep = solveRgb(h, isGray ? 0 : 24, 0.0051 * dim);
+    const surface = solveRgb(h, isGray ? 0 : 20, 0.0065 * dim);
+    const surface2 = solveRgb(h, isGray ? 0 : 18, 0.0123 * dim);
+    const surface2Hover = solveRgb(h, isGray ? 0 : 18, 0.0189 * dim);
+    const surface3 = solveRgb(h, isGray ? 0 : 20, 0.0273 * dim);
+    const borderSub = solveRgb(h, isGray ? 0 : 18, 0.0190 * dim);
+    const border = solveRgb(h, isGray ? 0 : 20, 0.0333 * dim);
+    const borderHi = solveRgb(h, isGray ? 0 : 18, 0.0554 * dim);
+
+    const textHi = solveRgb(h, isGray ? 0 : 28, 0.8476 * dim);
+    const text = solveRgb(h, isGray ? 0 : 22, 0.7837 * dim);
+    const text2 = solveRgb(h, isGray ? 0 : 16, 0.5683 * dim);
+    const textDim = solveRgb(h, isGray ? 0 : 13, 0.4230 * dim);
+    const mutedHi = solveRgb(h, isGray ? 0 : 10, 0.2593 * dim);
+    const muted = solveRgb(h, isGray ? 0 : 10, 0.2206 * dim);
+    const mutedDim = solveRgb(h, isGray ? 0 : 10, 0.1687 * dim);
+
+    const accent = solveRgb(h, isGray ? 0 : 21, 0.0952 * dim);
+    const accentHi = solveRgb(h, isGray ? 0 : 35, 0.5070 * dim);
+    const accentMid = solveRgb(h, isGray ? 0 : 20, 0.1753 * dim);
+    const accentSoft = solveRgb(h, isGray ? 0 : 25, 0.0593 * dim);
+    const accentHover = solveRgb(h, isGray ? 0 : 33, 0.0823 * dim);
+
+    /** @param {number[]} c */
+    const rgb = (c) => `rgb(${c[0]}, ${c[1]}, ${c[2]})`;
+    /** @param {number[]} c */
+    const tri = (c) => `${c[0]}, ${c[1]}, ${c[2]}`;
+
+    return {
+      '--bg': rgb(bg),
+      '--bg-rgb': tri(bg),
+      '--bg-deep': rgb(bgDeep),
+      '--surface': rgb(surface),
+      '--surface-rgb': tri(surface),
+      '--surface-2': rgb(surface2),
+      '--surface-2-hover': rgb(surface2Hover),
+      '--surface-3': rgb(surface3),
+      '--border-sub': rgb(borderSub),
+      '--border': rgb(border),
+      '--border-hi': rgb(borderHi),
+      '--text-hi': rgb(textHi),
+      '--text': rgb(text),
+      '--text-rgb': tri(text),
+      '--text-2': rgb(text2),
+      '--text-dim': rgb(textDim),
+      '--muted-hi': rgb(mutedHi),
+      '--muted': rgb(muted),
+      '--muted-dim': rgb(mutedDim),
+      '--accent': rgb(accent),
+      '--accent-rgb': tri(accent),
+      '--accent-hi': rgb(accentHi),
+      '--accent-hi-rgb': tri(accentHi),
+      '--accent-mid': rgb(accentMid),
+      '--accent-soft': rgb(accentSoft),
+      '--accent-hover': rgb(accentHover)
+    };
+  }
+
+  const BG_DB_NAME = 'tape_bg_db';
+  const BG_DB_STORE = 'kv';
+  const BG_DB_KEY = 'custom_bg';
+
+  /** @returns {Promise<IDBDatabase | null>} */
+  function openBgDb() {
+    return new Promise((resolve) => {
+      try {
+        if (typeof indexedDB === 'undefined') { resolve(null); return; }
+        const req = indexedDB.open(BG_DB_NAME, 1);
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains(BG_DB_STORE)) db.createObjectStore(BG_DB_STORE);
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => resolve(null);
+      } catch {
+        resolve(null);
+      }
+    });
+  }
+
+  const bgImageStore = {
+    /** @returns {Promise<Blob | null>} */
+    async get() {
+      const db = await openBgDb();
+      if (!db) return null;
+      return new Promise((resolve) => {
+        try {
+          const tx = db.transaction(BG_DB_STORE, 'readonly');
+          const req = tx.objectStore(BG_DB_STORE).get(BG_DB_KEY);
+          req.onsuccess = () => resolve(req.result instanceof Blob ? req.result : null);
+          req.onerror = () => resolve(null);
+        } catch {
+          resolve(null);
+        }
+      });
+    },
+    /** @param {Blob} blob @returns {Promise<boolean>} */
+    async set(blob) {
+      const db = await openBgDb();
+      if (!db) return false;
+      return new Promise((resolve) => {
+        try {
+          const tx = db.transaction(BG_DB_STORE, 'readwrite');
+          tx.objectStore(BG_DB_STORE).put(blob, BG_DB_KEY);
+          tx.oncomplete = () => resolve(true);
+          tx.onerror = () => resolve(false);
+        } catch {
+          resolve(false);
+        }
+      });
+    },
+    /** @returns {Promise<boolean>} */
+    async del() {
+      const db = await openBgDb();
+      if (!db) return false;
+      return new Promise((resolve) => {
+        try {
+          const tx = db.transaction(BG_DB_STORE, 'readwrite');
+          tx.objectStore(BG_DB_STORE).delete(BG_DB_KEY);
+          tx.oncomplete = () => resolve(true);
+          tx.onerror = () => resolve(false);
+        } catch {
+          resolve(false);
+        }
+      });
+    }
+  };
+
   const ns = /** @type {any} */ (window).TapeBeta = /** @type {any} */ (window).TapeBeta || {};
   ns.utils = {
     closestEl,
@@ -511,6 +726,9 @@
     computeTapBpm,
     registerOfflineServiceWorker,
     buildStoreZip,
-    buildStoreZipAsync
+    buildStoreZipAsync,
+    buildThemePalette,
+    parseGrayLevel,
+    bgImageStore
   };
 })();

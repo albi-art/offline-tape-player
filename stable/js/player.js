@@ -362,6 +362,25 @@
       }
     }
 
+    /** @param {boolean} next */
+    function setUiHidden(next) {
+      const hidden = Boolean(next);
+      s.uiHidden = hidden;
+      el.app?.classList.toggle('ui-hidden', hidden);
+      if (hidden) {
+        if (el.plSheet?.classList.contains('open') || el.aboutSheet?.classList.contains('open') || el.hotkeysSheet?.classList.contains('open')) {
+          ctx.setSheets?.(false, false, false);
+        }
+        el.obsPopup?.classList.remove('open');
+        ui.hideTooltip?.();
+        stopReelLoop();
+      } else if (!s.minimalView && !el.audio.paused) {
+        startReelLoop();
+      }
+      el.sheetBtn?.setAttribute('aria-label', hidden ? 'Show Player' : 'Toggle Minimal View');
+      ctx.timers?.updateSleepBarUI?.();
+    }
+
     /** @param {number | string} permille */
     function updateSeekUI(permille) {
       const c = clamp(Number(permille) || 0, 0, 1000);
@@ -486,6 +505,7 @@
       selectTrack,
       syncLayout,
       setMinimalView,
+      setUiHidden,
       toggleMinimalPin,
       toggleDeckInfo,
       updateSeekUI,

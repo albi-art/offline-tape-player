@@ -4,6 +4,10 @@
 
   const ns = /** @type {any} */ (window).TapeBeta = /** @type {any} */ (window).TapeBeta || {};
   const { clamp, computeTapBpm } = ns.utils;
+  const { createNoiseBuffer, createPurrBuffer, createFireBuffer } = ns.ambientSynth;
+  const { createKeepaliveController } = ns.keepalive;
+  const { createEqController } = ns.eq;
+  const { createSpatialController } = ns.spatial;
 
   /** @param {Date} date */
   function formatLocalClockParts(date) {
@@ -18,53 +22,6 @@
         mm: String(date.getMinutes()).padStart(2, '0')
       };
     }
-  }
-
-  function isMobileDevice() {
-    try {
-      if (window.matchMedia?.('(pointer: coarse)')?.matches) return true;
-    } catch {}
-    try {
-      return /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '');
-    } catch {
-      return false;
-    }
-  }
-
-  function createSilentWavUrl() {
-    const sampleRate = 8000;
-    const durationSec = 10;
-    const numSamples = sampleRate * durationSec;
-    const dataSize = numSamples * 2;
-    const buffer = new ArrayBuffer(44 + dataSize);
-    const view = new DataView(buffer);
-    const writeAscii = (/** @type {number} */ offset, /** @type {string} */ str) => {
-      for (let i = 0; i < str.length; i++) view.setUint8(offset + i, str.charCodeAt(i));
-    };
-    writeAscii(0, 'RIFF');
-    view.setUint32(4, 36 + dataSize, true);
-    writeAscii(8, 'WAVE');
-    writeAscii(12, 'fmt ');
-    view.setUint32(16, 16, true);
-    view.setUint16(20, 1, true);
-    view.setUint16(22, 1, true);
-    view.setUint32(24, sampleRate, true);
-    view.setUint32(28, sampleRate * 2, true);
-    view.setUint16(32, 2, true);
-    view.setUint16(34, 16, true);
-    writeAscii(36, 'data');
-    view.setUint32(40, dataSize, true);
-    try {
-      if (typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function' && typeof Blob !== 'undefined') {
-        return URL.createObjectURL(new Blob([buffer], { type: 'audio/wav' }));
-      }
-    } catch {}
-    const bytes = new Uint8Array(buffer);
-    let bin = '';
-    for (let i = 0; i < bytes.length; i += 8192) {
-      bin += String.fromCharCode(...bytes.subarray(i, i + 8192));
-    }
-    return `data:audio/wav;base64,${btoa(bin)}`;
   }
 
   /**
@@ -88,48 +45,44 @@
     let chimeSoundTimer;
     /** @type {AudioContext | null} */
     let chimeAudioCtx = null;
+    /** @type {MediaElementAudioSourceNode | null} */
+    let mediaSource = null;
     /** @type {AudioBufferSourceNode | null} */
     let bgNoiseSrc = null;
     /** @type {GainNode | null} */
     let bgNoiseGain = null;
     /** @type {number | undefined} */
     let bgNoiseStopTimer;
-    /** @type {HTMLAudioElement | null} */
-    let keepaliveAudio = null;
-    /** @type {string | null} */
-    let keepaliveSrc = null;
-    let keepaliveWantPlay = false;
-    let keepaliveGen = 0;
-    let keepalivePrimed = false;
-    let ambientExternallyMuted = false;
-    let ambientTrackSwitchDucked = false;
-    /** @type {number | undefined} */
-    let trackSwitchRestoreTimer;
-    /** @type {'keepalive' | 'main' | null} */
-    let ambientPausedSource = null;
-    /** @type {number | undefined} */
-    let ambientSuspendTimer;
-    let localMainPausePending = false;
-    /** @type {number | undefined} */
-    let localMainPauseResetTimer;
+
+    /** @type {Record<'purr' | 'fire', { label: string, build: (ctx: AudioContext) => AudioBuffer, buffer: AudioBuffer | null, src: AudioBufferSourceNode | null, gain: GainNode | null, stopTimer: number | undefined, generation: number }>} */
+    const ambientNodes = {
+      purr: { label: 'Purr', build: createPurrBuffer, buffer: null, src: null, gain: null, stopTimer: undefined, generation: 0 },
+      fire: { label: 'Fire', build: createFireBuffer, buffer: null, src: null, gain: null, stopTimer: undefined, generation: 0 }
+    };
+
+    const PULSE_TARGET = 10;
+    const PULSE_RESET_MS = 2200;
+    const PULSE_COOLDOWN_MS = 4000;
+    /** @type {number[]} */
+    let pulseTaps = [];
+    let pulseCooldownUntil = 0;
 
     function hasAnyAmbientOn() {
-      return Boolean(s.bgNoiseOn);
+      return Boolean(s.bgNoiseOn || s.ambient?.purr?.on || s.ambient?.fire?.on);
     }
 
-    function isMainAudioPaused() {
-      return !el.audio || Boolean(el.audio.paused);
-    }
-
-    /** @param {'playing' | 'paused'} state */
-    function setMediaSessionPlaybackState(state) {
-      if ('mediaSession' in navigator) {
-        try { navigator.mediaSession.playbackState = state; } catch {}
-      }
-    }
-
-    function isAmbientGainSuppressed() {
-      return ambientExternallyMuted || ambientTrackSwitchDucked;
+    /**
+     * @param {GainNode} gainNode
+     * @param {number} target
+     * @param {number} duration
+     */
+    function rampGainNode(gainNode, target, duration) {
+      if (!chimeAudioCtx) return;
+      const now = chimeAudioCtx.currentTime;
+      const gain = gainNode.gain;
+      gain.cancelScheduledValues(now);
+      gain.setValueAtTime(gain.value, now);
+      gain.linearRampToValueAtTime(target, now + duration / 1000);
     }
 
     /**
@@ -140,254 +93,164 @@
       if (s.bgNoiseOn && bgNoiseGain && chimeAudioCtx) {
         syncBgNoiseVolume(noiseTau);
       }
+      for (const kind of /** @type {const} */ (['purr', 'fire'])) {
+        if (s.ambient?.[kind]?.on && ambientNodes[kind].gain && chimeAudioCtx) {
+          rampGainNode(ambientNodes[kind].gain, keepalive.isGainSuppressed() ? 0 : s.ambient[kind].vol, fadeMs);
+        }
+      }
+    }
+
+    const keepalive = createKeepaliveController({
+      el,
+      state: s,
+      getAudioCtx: () => chimeAudioCtx,
+      hasAnyAmbientOn,
+      syncAmbientLayerGains,
+      setBgNoise,
+      setAmbient
+    });
+
+    const audioGraphDeps = {
+      ensureMainAudioGraph,
+      getAudioCtx: () => chimeAudioCtx,
+      hasMediaSource: () => Boolean(mediaSource)
+    };
+
+    const eq = createEqController(ctx, audioGraphDeps);
+    const spatial = createSpatialController(ctx, audioGraphDeps);
+
+    function ensureMainAudioGraph() {
+      if (mediaSource) {
+        getSharedAudioCtx();
+        return true;
+      }
+      const ac = getSharedAudioCtx();
+      if (!ac || typeof ac.createMediaElementSource !== 'function' || !el.audio) return false;
+      try {
+        mediaSource = ac.createMediaElementSource(el.audio);
+        const eqOut = eq.attach(ac, mediaSource);
+        spatial.attach(ac, eqOut);
+        eq.applyEqParams(true);
+        spatial.applyCurrent();
+        return true;
+      } catch {
+        mediaSource = null;
+        return false;
+      }
+    }
+
+    function resumeSpatialIfActive() {
+      if (!(s.spatialMode > 0) && !s.audioBalance && !eq.isEqActive()) {
+        if (mediaSource && chimeAudioCtx && chimeAudioCtx.state === 'suspended') {
+          chimeAudioCtx.resume().catch(() => {});
+        }
+        return;
+      }
+      if (ensureMainAudioGraph()) {
+        eq.applyEqParams(true);
+        spatial.applyCurrent();
+      }
     }
 
     /**
-     * @param {boolean} muted
-     * @param {number} [fadeMs]
+     * @param {'purr' | 'fire'} kind
+     * @param {boolean} enable
+     * @param {{persist?: boolean, silent?: boolean, fadeMs?: number}} [opts]
      */
-    function applyAmbientMuteState(muted, fadeMs = 80) {
-      ambientExternallyMuted = Boolean(muted);
-      clearTimeout(ambientSuspendTimer);
-      ambientSuspendTimer = undefined;
-      if (!ambientExternallyMuted && chimeAudioCtx && chimeAudioCtx.state === 'suspended') {
-        chimeAudioCtx.resume().catch(() => {});
-      }
-      syncAmbientLayerGains(fadeMs, ambientExternallyMuted ? 0.02 : 0.08);
-      if (ambientExternallyMuted) {
-        ambientSuspendTimer = window.setTimeout(() => {
-          ambientSuspendTimer = undefined;
-          if (ambientExternallyMuted && isMainAudioPaused() && chimeAudioCtx && typeof chimeAudioCtx.suspend === 'function') {
-            chimeAudioCtx.suspend().catch(() => {});
+    function setAmbient(kind, enable, { persist = true, silent = false, fadeMs = 1400 } = {}) {
+      const node = ambientNodes[kind];
+      const state = s.ambient[kind];
+      if (!enable && !keepalive.isDisablingAll() && state.on) keepalive.captureAmbientSet();
+      state.on = Boolean(enable);
+      if (state.on) keepalive.clearSleepSuppression();
+      const generation = ++node.generation;
+      clearTimeout(node.stopTimer);
+      node.stopTimer = undefined;
+
+      if (state.on) {
+        const fail = (/** @type {unknown} */ error) => {
+          if (generation !== node.generation) return;
+          state.on = false;
+          try { node.src?.stop(); } catch {}
+          node.src = null;
+          node.gain = null;
+          if (kind === 'purr') ctx.clock?.onPurrChange?.(false);
+          keepalive.sync();
+          ctx.library.savePrefs();
+          console.error(`Unable to play ${node.label.toLowerCase()} audio`, error);
+          showToast(`${node.label}: playback failed`);
+        };
+        try {
+          const audioCtx = getSharedAudioCtx();
+          if (!audioCtx) throw new Error('Web Audio is not available');
+          if (!node.src || !node.gain) {
+            if (!node.buffer || node.buffer.sampleRate !== audioCtx.sampleRate) {
+              node.buffer = node.build(audioCtx);
+            }
+            const src = audioCtx.createBufferSource();
+            src.buffer = node.buffer;
+            src.loop = true;
+
+            const gain = audioCtx.createGain();
+            gain.gain.value = 0;
+            gain.gain.setValueAtTime(0, audioCtx.currentTime);
+
+            src.connect(gain);
+            gain.connect(audioCtx.destination);
+            src.start();
+
+            node.src = src;
+            node.gain = gain;
           }
-        }, Math.max(80, fadeMs + 40));
-      }
-    }
-
-    function ensureKeepaliveAudio() {
-      if (keepaliveAudio) return keepaliveAudio;
-      const audio = document.createElement('audio');
-      keepaliveSrc = keepaliveSrc || createSilentWavUrl();
-      audio.src = keepaliveSrc;
-      audio.loop = true;
-      audio.preload = 'auto';
-      audio.volume = 1;
-      audio.muted = false;
-      audio.setAttribute('playsinline', '');
-      audio.addEventListener('pause', () => {
-        if (!keepaliveWantPlay || !keepaliveAudio || !keepaliveAudio.paused) return;
-        if (!hasAnyAmbientOn() || (!isMainAudioPaused() && !s.fadingToPause)) {
-          keepaliveWantPlay = false;
+          if (keepalive.isExternallyMuted() && persist) {
+            keepalive.clearExternalMute(200);
+          }
+          const scheduleRampIn = () => {
+            if (generation !== node.generation || !state.on || !node.gain || !chimeAudioCtx) return;
+            rampGainNode(node.gain, keepalive.isGainSuppressed() ? 0 : state.vol, 550);
+          };
+          if (audioCtx.state === 'suspended') {
+            audioCtx.resume().then(scheduleRampIn).catch(fail);
+          } else {
+            scheduleRampIn();
+          }
+        } catch (error) {
+          fail(error);
           return;
         }
-        ambientPausedSource = 'keepalive';
-        applyAmbientMuteState(true, 60);
-        setMediaSessionPlaybackState('paused');
-      });
-      audio.addEventListener('play', () => {
-        if (!keepaliveWantPlay || !hasAnyAmbientOn() || (!isMainAudioPaused() && !s.fadingToPause)) {
-          stopAmbientKeepalive();
-          return;
-        }
-        if (ambientExternallyMuted) {
-          ambientPausedSource = null;
-          applyAmbientMuteState(false, 220);
-        }
-        if (isMainAudioPaused()) {
-          setMediaSessionPlaybackState('playing');
-        }
-      });
-      keepaliveAudio = audio;
-      return audio;
-    }
-
-    function primeAmbientKeepalive() {
-      if (!isMobileDevice() || keepalivePrimed || !hasAnyAmbientOn()) return;
-      const audio = ensureKeepaliveAudio();
-      keepalivePrimed = true;
-      if (!audio.paused) return;
-      keepaliveWantPlay = false;
-      try {
-        const p = audio.play();
-        if (p && typeof p.then === 'function') {
-          p.then(() => {
-            if (!keepaliveWantPlay && !audio.paused) {
-              try { audio.pause(); } catch {}
-            }
-          }).catch(() => { keepalivePrimed = false; });
-        } else if (!keepaliveWantPlay && !audio.paused) {
-          try { audio.pause(); } catch {}
-        }
-      } catch {
-        keepalivePrimed = false;
-      }
-    }
-
-    function startAmbientKeepalive() {
-      if (!isMobileDevice() || !hasAnyAmbientOn() || s.applyingFolder) return;
-      if (!isMainAudioPaused() && !s.fadingToPause) return;
-      const audio = ensureKeepaliveAudio();
-      keepaliveWantPlay = true;
-      if (!audio.paused) {
-        if (isMainAudioPaused()) setMediaSessionPlaybackState('playing');
-        return;
-      }
-      const gen = ++keepaliveGen;
-      try {
-        const p = audio.play();
-        if (p && typeof p.then === 'function') {
-          p.then(() => {
-            keepalivePrimed = true;
-            if (gen === keepaliveGen && keepaliveWantPlay && isMainAudioPaused()) {
-              setMediaSessionPlaybackState('playing');
-            }
-          }).catch(() => {
-            if (gen === keepaliveGen) keepaliveWantPlay = false;
-          });
-        } else {
-          keepalivePrimed = true;
-          if (isMainAudioPaused()) setMediaSessionPlaybackState('playing');
-        }
-      } catch {
-        if (gen === keepaliveGen) keepaliveWantPlay = false;
-      }
-    }
-
-    function stopAmbientKeepalive() {
-      keepaliveWantPlay = false;
-      keepaliveGen++;
-      if (keepaliveAudio && !keepaliveAudio.paused) {
-        try { keepaliveAudio.pause(); } catch {}
-      }
-    }
-
-    function syncAmbientKeepalive({ userAction = false } = {}) {
-      if (hasAnyAmbientOn()) {
-        if (userAction && ambientExternallyMuted) {
-          ambientPausedSource = null;
-          applyAmbientMuteState(false, 200);
-        }
-        if (!ambientExternallyMuted && (isMainAudioPaused() || s.fadingToPause)) {
-          startAmbientKeepalive();
-        } else if (userAction && !isMainAudioPaused() && !s.fadingToPause) {
-          primeAmbientKeepalive();
-        }
+        if (kind === 'purr') ctx.clock?.onPurrChange?.(true);
+        keepalive.captureAmbientSet();
+        keepalive.sync({ userAction: persist });
       } else {
-        stopAmbientKeepalive();
-        ambientPausedSource = null;
-        if (ambientExternallyMuted) applyAmbientMuteState(false, 50);
+        if (kind === 'purr') ctx.clock?.onPurrChange?.(false);
+        keepalive.sync();
+        const offMs = Math.max(50, Number(fadeMs) || 1400);
+        if (node.gain && chimeAudioCtx) rampGainNode(node.gain, 0, offMs);
+        node.stopTimer = window.setTimeout(() => {
+          node.stopTimer = undefined;
+          if (state.on) return;
+          try { node.src?.stop(); } catch {}
+          node.src = null;
+          node.gain = null;
+        }, offMs + 50);
       }
+      if (persist) ctx.library.savePrefs();
+      if (!silent) showToast(`${node.label}: ${state.on ? `ON (${Math.round(state.vol * 100)}%)` : 'OFF'}`);
     }
 
-    function markLocalMainPause() {
-      localMainPausePending = true;
-      clearTimeout(localMainPauseResetTimer);
-      localMainPauseResetTimer = window.setTimeout(() => {
-        localMainPauseResetTimer = undefined;
-        localMainPausePending = false;
-      }, 500);
-    }
-
-    function prepareAmbientKeepalive() {
-      if (!hasAnyAmbientOn()) return;
-      if (ambientExternallyMuted) {
-        ambientPausedSource = null;
-        applyAmbientMuteState(false, 200);
+    /** @param {'purr' | 'fire'} kind @param {number} volume @param {boolean} [persist] */
+    function setAmbientVolume(kind, volume, persist = true) {
+      const node = ambientNodes[kind];
+      const state = s.ambient[kind];
+      state.vol = Math.round(clamp(volume, 0.05, 1) * 100) / 100;
+      if (state.on && keepalive.isExternallyMuted()) {
+        keepalive.clearExternalMute(200);
       }
-      startAmbientKeepalive();
+      if (state.on && node.gain && chimeAudioCtx) rampGainNode(node.gain, keepalive.isGainSuppressed() ? 0 : state.vol, 80);
+      if (state.on) keepalive.sync({ userAction: true });
+      if (persist) ctx.library.savePrefs();
+      showToast(`${node.label}: ${Math.round(state.vol * 100)}%`);
     }
-
-    function beginTrackSwitchAmbientFade() {
-      if (!hasAnyAmbientOn()) return;
-      ambientTrackSwitchDucked = true;
-      clearTimeout(trackSwitchRestoreTimer);
-      syncAmbientLayerGains(120, 0.03);
-      trackSwitchRestoreTimer = window.setTimeout(() => {
-        trackSwitchRestoreTimer = undefined;
-        endTrackSwitchAmbientFade();
-      }, 5000);
-    }
-
-    function endTrackSwitchAmbientFade() {
-      clearTimeout(trackSwitchRestoreTimer);
-      trackSwitchRestoreTimer = undefined;
-      if (!ambientTrackSwitchDucked) return;
-      ambientTrackSwitchDucked = false;
-      if (!ambientExternallyMuted) {
-        syncAmbientLayerGains(600, 0.22);
-        if (isMainAudioPaused() && hasAnyAmbientOn()) startAmbientKeepalive();
-      }
-    }
-
-    function onMainAudioPlay() {
-      localMainPausePending = false;
-      clearTimeout(localMainPauseResetTimer);
-      localMainPauseResetTimer = undefined;
-      stopAmbientKeepalive();
-      ambientPausedSource = null;
-      if (ambientExternallyMuted) applyAmbientMuteState(false, 220);
-    }
-
-    function onMainAudioPlaying() {
-      if (!ambientTrackSwitchDucked) return;
-      clearTimeout(trackSwitchRestoreTimer);
-      trackSwitchRestoreTimer = window.setTimeout(() => {
-        trackSwitchRestoreTimer = undefined;
-        endTrackSwitchAmbientFade();
-      }, 1200);
-    }
-
-    function onMainAudioPause() {
-      const wasLocal = localMainPausePending;
-      localMainPausePending = false;
-      clearTimeout(localMainPauseResetTimer);
-      localMainPauseResetTimer = undefined;
-      if (ambientTrackSwitchDucked) return;
-      if (s.applyingFolder || !hasAnyAmbientOn() || !isMobileDevice()) return;
-      if (el.audio?.ended && s.sleepEndOfTrack) return;
-      if (wasLocal || el.audio?.ended) {
-        startAmbientKeepalive();
-      } else {
-        stopAmbientKeepalive();
-        ambientPausedSource = 'main';
-        applyAmbientMuteState(true, 60);
-      }
-    }
-
-    function isAmbientKeepalivePlaying() {
-      return Boolean(keepaliveWantPlay && keepaliveAudio && !keepaliveAudio.paused);
-    }
-
-    function isAmbientPausedViaKeepalive() {
-      return ambientExternallyMuted && ambientPausedSource === 'keepalive';
-    }
-
-    function pauseAmbientKeepaliveExternal() {
-      if (!isAmbientKeepalivePlaying() || !keepaliveAudio) return;
-      ambientPausedSource = 'keepalive';
-      applyAmbientMuteState(true, 60);
-      setMediaSessionPlaybackState('paused');
-      try { keepaliveAudio.pause(); } catch {}
-    }
-
-    function resumeAmbientKeepalive() {
-      if (!hasAnyAmbientOn() || !isMainAudioPaused()) return;
-      ambientPausedSource = null;
-      applyAmbientMuteState(false, 220);
-      startAmbientKeepalive();
-    }
-
-    /** @param {{ persist?: boolean, silent?: boolean, fadeMs?: number }} [opts] */
-    function disableAllAmbient({ persist = false, silent = true, fadeMs = 50 } = {}) {
-      if (s.bgNoiseOn) setBgNoise(false, { persist, silent, fadeMs });
-    }
-
-    const PULSE_TARGET = 10;
-    const PULSE_RESET_MS = 2200;
-    const PULSE_COOLDOWN_MS = 4000;
-    /** @type {number[]} */
-    let pulseTaps = [];
-    let pulseCooldownUntil = 0;
 
     function cancelAudioDuck() {
       clearInterval(duckTimer);
@@ -440,7 +303,7 @@
     }
 
     function getBgNoiseTargetGain() {
-      if (isAmbientGainSuppressed()) return 0;
+      if (keepalive.isGainSuppressed()) return 0;
       let effVol = s.bgNoiseVol;
       const cs = ctx.clock.getState();
       if (cs.breathNoiseDucking) effVol = Math.min(effVol, 0.5);
@@ -465,7 +328,7 @@
     function setBgNoiseVolume(nextVol, persist = true) {
       ctx.clock.clearNoiseDuckFlags();
       s.bgNoiseVol = Math.round(clamp(nextVol, 0.05, 1) * 100) / 100;
-      if (s.bgNoiseOn) syncAmbientKeepalive({ userAction: true });
+      if (s.bgNoiseOn) keepalive.sync({ userAction: true });
       syncBgNoiseVolume();
       if (persist) ctx.library.savePrefs();
       showToast(`Noise: ${Math.round(s.bgNoiseVol * 100)}%`);
@@ -476,7 +339,9 @@
      * @param {{ persist?: boolean, silent?: boolean, fadeMs?: number }} [opts]
      */
     function setBgNoise(enable, { persist = true, silent = false, fadeMs = 1400 } = {}) {
+      if (!enable && !keepalive.isDisablingAll() && s.bgNoiseOn) keepalive.captureAmbientSet();
       s.bgNoiseOn = Boolean(enable);
+      if (s.bgNoiseOn) keepalive.clearSleepSuppression();
       document.body.classList.toggle('noise-on', s.bgNoiseOn);
       if (persist) ctx.library.savePrefs();
       clearTimeout(bgNoiseStopTimer);
@@ -489,20 +354,7 @@
           let isNew = false;
           if (!bgNoiseSrc || !bgNoiseGain) {
             isNew = true;
-            const sampleRate = audioCtx.sampleRate;
-            const length = sampleRate * 4;
-            const buf = audioCtx.createBuffer(2, length, sampleRate);
-            for (let ch = 0; ch < 2; ch++) {
-              const data = buf.getChannelData(ch);
-              let b0 = 0, b1 = 0, b2 = 0;
-              for (let i = 0; i < length; i++) {
-                const white = Math.random() * 2 - 1;
-                b0 = 0.997 * b0 + white * 0.029;
-                b1 = 0.985 * b1 + white * 0.032;
-                b2 = 0.950 * b2 + white * 0.048;
-                data[i] = clamp((b0 + b1 + b2 + white * 0.05) * 0.28, -1, 1);
-              }
-            }
+            const buf = createNoiseBuffer(audioCtx);
             const src = audioCtx.createBufferSource();
             src.buffer = buf;
             src.loop = true;
@@ -523,15 +375,14 @@
             bgNoiseSrc = src;
             bgNoiseGain = gain;
           }
-          if (ambientExternallyMuted && persist) {
-            ambientPausedSource = null;
-            applyAmbientMuteState(false, 200);
+          if (keepalive.isExternallyMuted() && persist) {
+            keepalive.clearExternalMute(200);
           }
           const scheduleRampIn = () => {
             if (!s.bgNoiseOn || !bgNoiseGain || !chimeAudioCtx) return;
             const now = chimeAudioCtx.currentTime;
             const startGain = isNew ? 0.0001 : Math.max(0.0001, bgNoiseGain.gain.value);
-            const targetGain = isAmbientGainSuppressed() ? 0 : Math.max(0.0002, getBgNoiseTargetGain());
+            const targetGain = keepalive.isGainSuppressed() ? 0 : Math.max(0.0002, getBgNoiseTargetGain());
             bgNoiseGain.gain.cancelScheduledValues(now);
             bgNoiseGain.gain.setValueAtTime(startGain, now);
             bgNoiseGain.gain.setTargetAtTime(targetGain, now, 0.55);
@@ -541,17 +392,18 @@
           } else {
             scheduleRampIn();
           }
-          syncAmbientKeepalive({ userAction: persist });
+          keepalive.captureAmbientSet();
+          keepalive.sync({ userAction: persist });
           if (!silent) showToast(`Noise: ON (${Math.round(s.bgNoiseVol * 100)}%)`);
         } catch {
           s.bgNoiseOn = false;
           document.body.classList.remove('noise-on');
-          syncAmbientKeepalive();
+          keepalive.sync();
         }
         return;
       }
 
-      syncAmbientKeepalive();
+      keepalive.sync();
       const offMs = Math.max(50, Number(fadeMs) || 1400);
       if (bgNoiseGain && chimeAudioCtx) {
         try {
@@ -752,6 +604,22 @@
       showSheetClock(new Date(), 4500);
     }
 
+    /** @param {{ fadeMs?: number }} [opts] */
+    function toggleAllAmbient({ fadeMs = 600 } = {}) {
+      if (hasAnyAmbientOn()) {
+        keepalive.disableAllAmbient({ persist: true, silent: true, fadeMs });
+        showToast('Ambient: OFF');
+        return false;
+      }
+      const restored = keepalive.restoreAmbientSet({ persist: true, silent: true });
+      const names = [];
+      if (restored.purr) names.push('Purr');
+      if (restored.noise) names.push('Noise');
+      if (restored.fire) names.push('Fire');
+      showToast(names.length ? `Ambient: ${names.join(' + ')}` : 'Ambient: ON');
+      return true;
+    }
+
     /**
      * @param {boolean} [force]
      * @param {boolean | null} [forceFullHour]
@@ -799,209 +667,6 @@
       }, Math.max(1000, delayMs));
     }
 
-    /** @type {MediaElementAudioSourceNode | null} */
-    let spatialSource = null;
-    /** @type {StereoPannerNode | null} */
-    let spatialDryPanner = null;
-    /** @type {GainNode | null} */
-    let spatialDryGain = null;
-    /** @type {GainNode | null} */
-    let spatialSpeakersGain = null;
-    /** @type {GainNode | null} */
-    let spatialHrtfGain = null;
-
-    function ensureSpatialGraph() {
-      if (spatialSource) return true;
-      const ac = getSharedAudioCtx();
-      if (!ac || typeof ac.createMediaElementSource !== 'function') return false;
-      try {
-        spatialSource = ac.createMediaElementSource(el.audio);
-        spatialDryGain = ac.createGain();
-        spatialDryGain.gain.value = 1;
-        if (typeof ac.createStereoPanner === 'function') {
-          spatialDryPanner = ac.createStereoPanner();
-          spatialDryPanner.pan.value = Number(s.audioBalance) || 0;
-          spatialSource.connect(spatialDryPanner);
-          spatialDryPanner.connect(spatialDryGain);
-        } else {
-          spatialSource.connect(spatialDryGain);
-        }
-        spatialDryGain.connect(ac.destination);
-
-        if (typeof ac.createStereoPanner === 'function') {
-          const t0 = ac.currentTime + 0.02;
-
-          // Speakers mode: clean, gentle stereo pan (±0.72, ~18s cycle)
-          const spkPanner = ac.createStereoPanner();
-          const spkLfo = ac.createOscillator();
-          const spkLfoGain = ac.createGain();
-          spkLfo.type = 'sine';
-          spkLfo.frequency.value = 0.055;
-          spkLfoGain.gain.value = 0.6;
-          spkLfo.connect(spkLfoGain);
-          spkLfoGain.connect(spkPanner.pan);
-          spkLfo.start(t0);
-          spatialSpeakersGain = ac.createGain();
-          spatialSpeakersGain.gain.value = 0;
-          spatialSource.connect(spkPanner);
-          spkPanner.connect(spatialSpeakersGain);
-          spatialSpeakersGain.connect(ac.destination);
-
-          // Headphones mode: crackle-free 360° orbit (wide stereo pan + cosine behind-head lowpass & subtle depth)
-          const hpFilter = ac.createBiquadFilter();
-          hpFilter.type = 'lowpass';
-          hpFilter.frequency.value = 11500;
-          hpFilter.Q.value = 0.5;
-
-          const hpDepthGain = ac.createGain();
-          hpDepthGain.gain.value = 0.9;
-
-          const hpPanner = ac.createStereoPanner();
-
-          // Sine LFO -> smooth left/right pan (20/80 <-> 80/20)
-          const hpPanLfo = ac.createOscillator();
-          const hpPanDepth = ac.createGain();
-          hpPanLfo.type = 'sine';
-          hpPanLfo.frequency.value = 0.055;
-          hpPanDepth.gain.value = 0.6;
-          hpPanLfo.connect(hpPanDepth);
-          hpPanDepth.connect(hpPanner.pan);
-
-          // Cosine LFO (90° phase shift) -> brighter & closer in front (+1), warmer & slightly softer behind (-1)
-          const hpCosLfo = ac.createOscillator();
-          hpCosLfo.frequency.value = 0.055;
-          if (typeof ac.createPeriodicWave === 'function') {
-            hpCosLfo.setPeriodicWave(ac.createPeriodicWave(new Float32Array([0, 1]), new Float32Array([0, 0])));
-          } else {
-            hpCosLfo.type = 'sine';
-          }
-          const hpFreqDepth = ac.createGain();
-          hpFreqDepth.gain.value = 6500; // 11500 ± 6500 => 18kHz front, 5kHz behind
-          hpCosLfo.connect(hpFreqDepth);
-          hpFreqDepth.connect(hpFilter.frequency);
-
-          const hpVolDepth = ac.createGain();
-          hpVolDepth.gain.value = 0.08; // 0.90 ± 0.08 => 0.98 front, 0.82 behind
-          hpCosLfo.connect(hpVolDepth);
-          hpVolDepth.connect(hpDepthGain.gain);
-
-          hpPanLfo.start(t0);
-          hpCosLfo.start(t0);
-
-          spatialHrtfGain = ac.createGain();
-          spatialHrtfGain.gain.value = 0;
-          spatialSource.connect(hpFilter);
-          hpFilter.connect(hpDepthGain);
-          hpDepthGain.connect(hpPanner);
-          hpPanner.connect(spatialHrtfGain);
-          spatialHrtfGain.connect(ac.destination);
-        }
-        return true;
-      } catch {
-        return false;
-      }
-    }
-
-    function applySpatialGains() {
-      if (!chimeAudioCtx || !spatialDryGain) return;
-      const now = chimeAudioCtx.currentTime;
-      const ramp = (/** @type {GainNode | null} */ g, /** @type {number} */ v) => {
-        if (!g) return;
-        g.gain.cancelScheduledValues(now);
-        g.gain.setValueAtTime(g.gain.value, now);
-        g.gain.linearRampToValueAtTime(v, now + 0.18);
-      };
-      const m = s.spatialMode || 0;
-      const hasSpk = Boolean(spatialSpeakersGain);
-      const hasHrtf = Boolean(spatialHrtfGain);
-      ramp(spatialDryGain, (m === 0 || (m === 1 && !hasSpk) || (m === 2 && !hasHrtf)) ? 1 : 0);
-      ramp(spatialSpeakersGain, m === 1 && hasSpk ? 1 : 0);
-      ramp(spatialHrtfGain, m === 2 && hasHrtf ? 1 : 0);
-    }
-
-    /** @param {number} v */
-    function formatBalanceLabel(v) {
-      if (!v) return 'Balance: Center';
-      const rPct = Math.round(((v + 1) / 2) * 100);
-      return `Balance: L ${100 - rPct} / R ${rPct}`;
-    }
-
-    function updateSpatialUI() {
-      const m = s.spatialMode || 0;
-      const b = Number(s.audioBalance) || 0;
-      el.volStrip?.classList.toggle('spatial-on', m > 0);
-      el.volStrip?.classList.toggle('spatial-hrtf', m === 2);
-      if (el.balanceThumb) {
-        const pctMag = Math.abs(b) * 50;
-        if (pctMag < 1) {
-          el.balanceThumb.style.left = 'calc(50% - 2px)';
-          el.balanceThumb.style.width = '4px';
-        } else if (b < 0) {
-          el.balanceThumb.style.left = `${(50 - pctMag).toFixed(1)}%`;
-          el.balanceThumb.style.width = `${pctMag.toFixed(1)}%`;
-        } else {
-          el.balanceThumb.style.left = '50%';
-          el.balanceThumb.style.width = `${pctMag.toFixed(1)}%`;
-        }
-      }
-      const pct = Math.round(s.curVolume * 100);
-      const modeTip = m === 1 ? 'Spatial: Speakers' : m === 2 ? 'Spatial: Headphones' : (b ? formatBalanceLabel(b) : 'Hold: Spatial / Balance');
-      ctx.ui?.setTip?.(el.volStrip, `Volume: ${pct}% · ${modeTip}`);
-    }
-
-    /**
-     * @param {number} val
-     * @param {boolean} [persist]
-     */
-    function setAudioBalance(val, persist = true) {
-      let next = clamp(Number(val) || 0, -1, 1);
-      if (Math.abs(next) < 0.06) next = 0;
-      next = Math.round(next * 100) / 100;
-      s.audioBalance = next;
-      if (next !== 0 && persist) ensureSpatialGraph();
-      else if (next !== 0 && !spatialSource && !el.audio.paused) ensureSpatialGraph();
-      if (spatialDryPanner && chimeAudioCtx) {
-        spatialDryPanner.pan.setTargetAtTime(next, chimeAudioCtx.currentTime, 0.02);
-      }
-      updateSpatialUI();
-      if (persist) ctx.library.savePrefs();
-    }
-
-    /**
-     * @param {number} mode
-     * @param {boolean} [persist]
-     * @param {boolean} [announce]
-     */
-    function setSpatialMode(mode, persist = true, announce = true) {
-      const next = [0, 1, 2].includes(Number(mode)) ? Number(mode) : 0;
-      s.spatialMode = next;
-      if (next > 0 && announce) {
-        if (ensureSpatialGraph()) applySpatialGains();
-      } else if (spatialSource) {
-        applySpatialGains();
-      }
-      updateSpatialUI();
-      if (persist) ctx.library.savePrefs();
-      if (announce) {
-        const msg = next === 1 ? 'Spatial: Speakers' : next === 2 ? 'Spatial: Headphones' : 'Spatial: Off';
-        ctx.ui?.showToast?.(msg, 1600);
-      }
-    }
-
-    function resumeSpatialIfActive() {
-      if (!(s.spatialMode > 0) && !s.audioBalance) return;
-      if (ensureSpatialGraph()) {
-        applySpatialGains();
-        if (spatialDryPanner && chimeAudioCtx) {
-          spatialDryPanner.pan.setTargetAtTime(Number(s.audioBalance) || 0, chimeAudioCtx.currentTime, 0.02);
-        }
-      }
-    }
-
-    function cycleSpatialMode() {
-      setSpatialMode(((s.spatialMode || 0) + 1) % 3, true, true);
-    }
-
     return {
       formatLocalClockParts,
       cancelAudioDuck,
@@ -1010,20 +675,26 @@
       syncBgNoiseVolume,
       setBgNoiseVolume,
       setBgNoise,
-      markLocalMainPause,
-      primeAmbientKeepalive,
-      prepareAmbientKeepalive,
-      beginTrackSwitchAmbientFade,
-      endTrackSwitchAmbientFade,
-      stopAmbientKeepalive,
-      onMainAudioPlay,
-      onMainAudioPlaying,
-      onMainAudioPause,
-      isAmbientKeepalivePlaying,
-      isAmbientPausedViaKeepalive,
-      pauseAmbientKeepaliveExternal,
-      resumeAmbientKeepalive,
-      disableAllAmbient,
+      setAmbient,
+      setAmbientVolume,
+      markLocalMainPause: keepalive.markLocalMainPause,
+      primeAmbientKeepalive: keepalive.prime,
+      prepareAmbientKeepalive: keepalive.prepare,
+      beginTrackSwitchAmbientFade: keepalive.beginTrackSwitchFade,
+      endTrackSwitchAmbientFade: keepalive.endTrackSwitchFade,
+      stopAmbientKeepalive: keepalive.stop,
+      onMainAudioPlay: keepalive.onMainAudioPlay,
+      onMainAudioPlaying: keepalive.onMainAudioPlaying,
+      onMainAudioPause: keepalive.onMainAudioPause,
+      isAmbientKeepalivePlaying: keepalive.isPlaying,
+      isAmbientPausedViaKeepalive: keepalive.isPausedViaKeepalive,
+      pauseAmbientKeepaliveExternal: keepalive.pauseExternal,
+      resumeAmbientKeepalive: keepalive.resume,
+      disableAllAmbient: keepalive.disableAllAmbient,
+      toggleAllAmbient,
+      onChimeChange: keepalive.onChimeChange,
+      suppressKeepaliveForSleep: keepalive.suppressForSleep,
+      toggleAmbientFromHeadset: keepalive.toggleAmbientFromHeadset,
       runChimeAudioSequence,
       clearSheetChime,
       clearSheetChimeTimer,
@@ -1034,12 +705,19 @@
       resetPulseTaps: () => { pulseTaps = []; },
       triggerHalfHourChime,
       scheduleHalfHourChime,
-      setSpatialMode,
-      cycleSpatialMode,
-      setAudioBalance,
-      formatBalanceLabel,
+      setEq: eq.setEq,
+      resetEq: eq.resetEq,
+      toggleEqBypass: eq.toggleEqBypass,
+      formatEqLabel: eq.formatEqLabel,
+      updateEqUI: eq.updateEqUI,
+      isEqActive: eq.isEqActive,
+      setSpatialMode: spatial.setSpatialMode,
+      cycleSpatialMode: spatial.cycleSpatialMode,
+      toggleVocalCut: spatial.toggleVocalCut,
+      setAudioBalance: spatial.setAudioBalance,
+      formatBalanceLabel: spatial.formatBalanceLabel,
       resumeSpatialIfActive,
-      updateSpatialUI
+      updateSpatialUI: spatial.updateSpatialUI
     };
   }
 

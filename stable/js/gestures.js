@@ -74,7 +74,8 @@
         holdTimer = window.setTimeout(() => {
           holdTimer = undefined;
           if (!drag || moved) return;
-          if ((s.spatialMode || 0) === 0) {
+          const sm = s.spatialMode || 0;
+          if (sm === 0 || sm === 3) {
             balOpen = true;
             ctx.sound.updateSpatialUI();
             if (el.balancePop) {
@@ -201,14 +202,28 @@
 
     function bindSheetSleepBar() {
       if (!el.sheetBtn || !el.sheetSleepFill) return;
+      const DBL_TAP_MS = 280;
+      const CLOCK_SWIPE_PX = 24;
       let dragId = -1;
       /** @type {number | undefined} */
       let holdTimer;
+      /** @type {number | undefined} */
+      let singleTapTimer;
+      let lastTapMs = 0;
+      let ignoreTapUntil = 0;
       let startX = 0;
+      let startY = 0;
+      /** @type {'' | 'x' | 'y'} */
+      let dragAxis = '';
+      let clockSwiped = false;
       let startEdge = false;
       let held = false;
       let dragged = false;
       let previewPreset = '0';
+      const clearSingleTap = () => {
+        clearTimeout(singleTapTimer);
+        singleTapTimer = undefined;
+      };
 
       const presetMeta = (/** @type {number} */ ratio) => {
         if (ratio < 0.1) return { key: '0', pct: 0, label: 'Off' };
@@ -235,40 +250,72 @@
         const wasHeld = held;
         const wasEdge = startEdge;
         const wasDragged = dragged;
+        const wasVertical = dragAxis === 'y';
         const chosen = previewPreset;
         dragId = -1;
         held = false;
         startEdge = false;
         dragged = false;
+        dragAxis = '';
+        clockSwiped = false;
         el.sheetBtn.classList.remove('holding', 'sleep-dragging');
         try { if (el.sheetBtn.hasPointerCapture(pid)) el.sheetBtn.releasePointerCapture(pid); } catch {}
         restoreChevron();
-        if (cancelled) { ctx.timers.updateSleepBarUI(); return; }
+        if (cancelled || wasVertical) { lastTapMs = 0; ctx.timers.updateSleepBarUI(); return; }
         if (wasDragged) {
+          lastTapMs = 0;
           ctx.timers.setSleepTimer(chosen);
         } else if (wasHeld) {
+          lastTapMs = 0;
           if (wasEdge) {
             ctx.timers.toggleStopwatch();
           } else {
             s.chimeOn = !s.chimeOn;
+            ctx.sound.onChimeChange?.(s.chimeOn);
             ctx.library.savePrefs();
             ctx.timers.updateSleepBarUI();
             if (s.chimeOn) { showToast('Chime: ON'); ctx.sound.triggerHalfHourChime(true); }
             else { ctx.sound.clearSheetChime(); ctx.sound.cancelAudioDuck(); showToast('Chime: OFF'); }
           }
         } else {
-          if (el.plSheet.classList.contains('open') || el.aboutSheet.classList.contains('open')) {
-            ctx.setSheets(false, false);
+          if (el.plSheet.classList.contains('open') || el.aboutSheet.classList.contains('open') || el.hotkeysSheet?.classList.contains('open')) {
+            lastTapMs = 0;
+            ctx.setSheets(false, false, false);
           } else {
-            ctx.player.setMinimalView(!s.minimalView, true);
+            const now = performance.now();
+            if (s.uiHidden) {
+              lastTapMs = 0;
+              clearSingleTap();
+              ignoreTapUntil = now + DBL_TAP_MS;
+              ctx.player.setUiHidden?.(false);
+            } else if (now < ignoreTapUntil) {
+              lastTapMs = 0;
+              clearSingleTap();
+            } else if (lastTapMs > 0 && (now - lastTapMs) <= DBL_TAP_MS) {
+              lastTapMs = 0;
+              clearSingleTap();
+              ctx.player.setUiHidden?.(true);
+            } else {
+              lastTapMs = now;
+              clearSingleTap();
+              singleTapTimer = window.setTimeout(() => {
+                singleTapTimer = undefined;
+                lastTapMs = 0;
+                ctx.player.setMinimalView(!s.minimalView, true);
+              }, DBL_TAP_MS);
+            }
           }
         }
       };
 
       el.sheetBtn.addEventListener('pointerdown', (/** @type {PointerEvent} */ e) => {
         if (e.pointerType === 'mouse' && e.button !== 0) return;
+        clearSingleTap();
         dragId = e.pointerId;
         startX = e.clientX;
+        startY = e.clientY;
+        dragAxis = '';
+        clockSwiped = false;
         const r = el.sheetBtn.getBoundingClientRect();
         const startRatio = r.width > 0 ? (e.clientX - r.left) / r.width : 0.5;
         startEdge = startRatio < 0.25 || startRatio > 0.75;
@@ -279,7 +326,7 @@
         try { el.sheetBtn.setPointerCapture(e.pointerId); } catch {}
         clearTimeout(holdTimer);
         holdTimer = window.setTimeout(() => {
-          if (dragId !== e.pointerId || dragged) return;
+          if (dragId !== e.pointerId || dragAxis) return;
           held = true;
           el.sheetBtn.classList.remove('holding');
         }, 280);
@@ -311,14 +358,40 @@
       el.sheetBtn.addEventListener('pointermove', (/** @type {PointerEvent} */ e) => {
         if (dragId === -1) { updateEdgeHover(e); return; }
         if (e.pointerId !== dragId) return;
-        if (!dragged) {
-          if (Math.abs(e.clientX - startX) < 10) return;
-          dragged = true;
+        const dx = e.clientX - startX;
+        const dy = e.clientY - startY;
+        if (!dragAxis) {
+          if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
           held = false;
           clearTimeout(holdTimer);
           holdTimer = undefined;
           el.sheetBtn.classList.remove('holding');
-          el.sheetBtn.classList.add('sleep-dragging');
+          dragAxis = Math.abs(dy) > Math.abs(dx) ? 'y' : 'x';
+          if (dragAxis === 'x') {
+            dragged = true;
+            el.sheetBtn.classList.add('sleep-dragging');
+          }
+        }
+        if (dragAxis === 'y') {
+          if (!clockSwiped && dy <= -CLOCK_SWIPE_PX) {
+            clockSwiped = true;
+            const cs = ctx.clock?.getState?.();
+            if (cs && !cs.analogClockOn && !cs.purrCatVisible && cs.purrCatResume) {
+              ctx.clock?.showPurrCat?.();
+            } else if (!cs || !cs.analogClockOn || cs.purrCatVisible) {
+              ctx.clock?.setAnalogClock?.(true, true);
+            } else {
+              ctx.clock?.setCalendarScale?.(!cs.calendarOn, true);
+            }
+          } else if (!clockSwiped && dy >= CLOCK_SWIPE_PX) {
+            clockSwiped = true;
+            const cs = ctx.clock?.getState?.();
+            if (!cs || cs.analogClockOn || cs.purrCatVisible) {
+              if (ctx.clock?.hideClockSlot) ctx.clock.hideClockSlot(true);
+              else ctx.clock?.setAnalogClock?.(false, true);
+            }
+          }
+          return;
         }
         const r = el.sheetBtn.getBoundingClientRect();
         const ratio = r.width > 0 ? clamp((e.clientX - r.left) / r.width, 0, 1) : 0;
@@ -334,8 +407,10 @@
       el.sheetBtn.addEventListener('keydown', (/** @type {KeyboardEvent} */ e) => {
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
-          if (el.plSheet.classList.contains('open') || el.aboutSheet.classList.contains('open')) {
-            ctx.setSheets(false, false);
+          if (el.plSheet.classList.contains('open') || el.aboutSheet.classList.contains('open') || el.hotkeysSheet?.classList.contains('open')) {
+            ctx.setSheets(false, false, false);
+          } else if (s.uiHidden) {
+            ctx.player.setUiHidden?.(false);
           } else {
             ctx.player.setMinimalView(!s.minimalView, true);
           }
