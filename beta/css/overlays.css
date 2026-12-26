@@ -174,6 +174,58 @@
   color: var(--text-hi);
 }
 
+.toast.interactive.toast-tts {
+  display: flex; align-items: center;
+  width: fit-content;
+  max-width: min(360px, calc(100vw - 24px));
+  padding: 5px 7px 5px 10px;
+  border-radius: 999px;
+  background-color: rgba(var(--surface-rgb), 0.72);
+  -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+  border-color: rgba(var(--accent-hi-rgb), 0.12);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.38);
+  transition: opacity 0.28s ease, transform 0.28s ease, max-width 0.38s cubic-bezier(0.22, 1, 0.36, 1), padding 0.34s ease;
+}
+.toast.interactive.toast-tts:not(.show) { pointer-events: none; }
+.toast.interactive.toast-tts.tts-clean.show {
+  padding: 5px 7px 5px 9px;
+}
+.toast-tts-row {
+  display: flex; align-items: center; gap: 6px;
+  width: 100%; min-width: 0;
+}
+.toast-tts-meta {
+  flex-shrink: 0; height: 22px; padding: 0 6px; border-radius: 999px;
+  background: transparent; color: var(--muted-hi);
+  font-family: var(--mono); font-size: 10.5px; font-weight: 500;
+  white-space: nowrap; touch-action: manipulation;
+  transition: color 0.14s ease, background-color 0.14s ease;
+}
+.toast-tts-meta:hover, .toast-tts-meta:active { color: var(--accent-hi); background-color: var(--surface-2); }
+.toast-tts-text {
+  flex: 1 1 auto; min-width: 0; max-width: 230px; margin: 0 2px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  text-align: left; font-size: 11.5px; color: var(--muted-hi); opacity: 0.78;
+  text-transform: none !important;
+  transition: max-width 0.38s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.28s ease, margin 0.34s ease;
+}
+.toast.interactive.toast-tts.tts-clean .toast-tts-text {
+  max-width: 0; opacity: 0; margin: 0; pointer-events: none;
+}
+.toast-tts-controls {
+  display: inline-flex; align-items: center; gap: 3px; flex-shrink: 0;
+}
+.toast-tts-btn {
+  width: 24px; height: 24px; padding: 0; border-radius: 999px;
+  background-color: var(--surface-2); border: 1px solid var(--border);
+  color: var(--text-2); font-size: 12px; line-height: 1;
+  display: inline-flex; align-items: center; justify-content: center;
+  touch-action: manipulation;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease, opacity 0.14s ease;
+}
+.toast-tts-btn:hover:not(:disabled) { background-color: var(--surface-2-hover); border-color: var(--border-hi); color: var(--text-hi); }
+.toast-tts-btn:disabled { opacity: 0.35; cursor: default; }
+
 .ui-tooltip {
   position: fixed; left: 0; top: 0; z-index: 260;
   max-width: calc(100vw - 20px);

@@ -5135,3 +5135,373 @@ test('[beta/index.html] ALLOWED_EXTS accepts audio-only video containers (.mp4, 
     ['01 lecture.mp4', '02 clip.m4v', '03 talk.mov', '04 podcast.webm']
   );
 });
+
+test('[beta/index.html] TTS paste & Android share target: preserves session paste, cleans Markdown, chunks sentences, ducks audio, and handles controls/Esc', () => {
+  const { api, window, advanceTime } = loadPlayerModule('beta/index.html');
+  window.Element = class Element {};
+
+  // 1. Manifest declares Android share_target & focus-existing launch_handler
+  const manifest = JSON.parse(readRepoFile('manifest.webmanifest'));
+  assert.deepEqual(manifest.launch_handler?.client_mode, ['focus-existing', 'auto']);
+  assert.equal(manifest.share_target?.method, 'GET');
+  assert.equal(manifest.share_target?.params?.text, 'share_text');
+
+  // 2. Markdown cleaning, sentence chunking (<= 220), and language detection
+  const { cleanTextForSpeech, splitIntoChunks, detectLang, looksLikeSessionHash } = window.TapeBeta.tts;
+  const mdSample = [
+    '# Заголовок **теста**',
+    'Смотри [документацию](https://example.com) и https://bare.example.org/path.',
+    '```js',
+    'const longBlock = "' + 'x'.repeat(100) + '";',
+    '```',
+    '- Первый пункт с React и TypeScript.',
+    'Второй пункт без разметки!'
+  ].join('\n');
+  const cleaned = cleanTextForSpeech(mdSample);
+  assert.doesNotMatch(cleaned, /[#*`]|https?:\/\//);
+  assert.match(cleaned, /Заголовок теста/);
+  assert.match(cleaned, /документацию/);
+  assert.equal(detectLang(cleaned), 'ru-RU');
+  assert.equal(detectLang('Hello world, testing audio ducking.'), 'en-US');
+
+  const longRu = 'Это довольно длинное предложение на русском языке, которое нужно аккуратно разбить по знакам препинания или пробелам, чтобы движок синтеза речи в браузере Android Chrome не обрывал озвучку на середине абзаца и спокойно переходил к следующему фрагменту.';
+  const longChunks = splitIntoChunks(longRu, 120);
+  assert.ok(longChunks.length >= 2);
+  for (const ch of longChunks) assert.ok(ch.length <= 120, `Chunk too long: ${ch.length}`);
+
+  const validB64 = window.TapeBeta.session.encodeInitSnapshotB64({ ts: 1700000000000, active_track: 't1', tracks: { t1: 42 } });
+  assert.equal(looksLikeSessionHash(`https://example.com/#s=${validB64}`), true);
+  assert.equal(looksLikeSessionHash('https://example.com/#s=broken'), true);
+  assert.equal(looksLikeSessionHash('A'.repeat(28)), true);
+  assert.equal(looksLikeSessionHash('Привет, это обычный текст ответа.'), false);
+
+  // 3. Minimal DOM + speechSynthesis + launchQueue harness
+  const makeEl = (tag) => {
+    const classes = new Set();
+    const attrs = new Map();
+    const listeners = new Map();
+    const node = {
+      tagName: String(tag).toUpperCase(),
+      className: '',
+      textContent: '',
+      disabled: false,
+      type: '',
+      children: [],
+      style: { setProperty: () => {}, transform: '' },
+      classList: {
+        add: (...cs) => cs.forEach((c) => classes.add(c)),
+        remove: (...cs) => cs.forEach((c) => classes.delete(c)),
+        toggle: (c, f) => (f === undefined ? (classes.has(c) ? classes.delete(c) : classes.add(c)) : (f ? classes.add(c) : classes.delete(c))),
+        contains: (c) => classes.has(c)
+      },
+      setAttribute: (k, v) => attrs.set(k, String(v)),
+      getAttribute: (k) => attrs.get(k) ?? null,
+      addEventListener: (t, fn) => {
+        if (!listeners.has(t)) listeners.set(t, []);
+        listeners.get(t).push(fn);
+      },
+      emit: (t, ev = {}) => {
+        const e = { stopPropagation: () => {}, preventDefault: () => {}, ...ev };
+        for (const fn of listeners.get(t) || []) fn(e);
+      },
+      append: (...cs) => node.children.push(...cs),
+      replaceChildren: (...cs) => { node.children = cs; }
+    };
+    return node;
+  };
+  window.document.createElement = makeEl;
+  const winListeners = new Map();
+  const origAddWin = window.addEventListener.bind(window);
+  window.addEventListener = (t, fn, opts) => {
+    if (!winListeners.has(t)) winListeners.set(t, []);
+    winListeners.get(t).push(fn);
+    return origAddWin(t, fn, opts);
+  };
+  const emitWin = (t, ev = {}) => {
+    const e = { stopPropagation: () => {}, preventDefault: () => {}, ...ev };
+    for (const fn of winListeners.get(t) || []) fn(e);
+  };
+
+  let launchConsumer = null;
+  window.launchQueue = { setConsumer: (fn) => { launchConsumer = fn; } };
+  window.navigator.userActivation = { hasBeenActive: false };
+
+  let replacedUrl = '';
+  window.history.replaceState = (_s, _t, u) => { replacedUrl = String(u); };
+  window.location.href = 'https://example.com/beta/?share_text=' + encodeURIComponent('Cold shared note. Second sentence.');
+
+  const spoken = [];
+  let cancelCalls = 0;
+  window.SpeechSynthesisUtterance = function SpeechSynthesisUtterance(text) {
+    this.text = text;
+    this.lang = '';
+    this.rate = 1;
+    this.volume = 1;
+    this.onend = null;
+    this.onerror = null;
+  };
+  window.speechSynthesis = {
+    speak: (u) => spoken.push(u),
+    cancel: () => { cancelCalls++; }
+  };
+
+  const toastEl = makeEl('div');
+  const toastApi = window.TapeBeta.ui.createToast(toastEl);
+  const pastedSessions = [];
+  const ramps = [];
+  const keepaliveCalls = [];
+  const state = { curVolume: 0.8, bgNoiseOn: false, bgNoiseVol: 0.5, fadingToPause: false, tracks: [] };
+  const audio = { src: 'blob:song', paused: false, volume: 0.8 };
+  const ctx = {
+    el: {
+      ...api.el,
+      audio,
+      launcher: makeEl('div'),
+      plSheet: makeEl('div'),
+      aboutSheet: makeEl('div'),
+      hotkeysSheet: makeEl('div'),
+      obsPopup: makeEl('div'),
+      qrPopup: makeEl('div'),
+      pastePrompt: makeEl('div'),
+      pasteApplyBtn: makeEl('button'),
+      pasteCancelBtn: makeEl('button')
+    },
+    state,
+    ui: {
+      ...toastApi,
+      renderQrPopup: () => {},
+      closeQrPopup: () => {},
+      getCurrentQrLink: () => ''
+    },
+    sound: {
+      rampAudioVolume: (a, b, ms) => ramps.push([a, b, ms]),
+      syncBgNoiseVolume: () => {},
+      syncTtsKeepalive: (on, ua) => keepaliveCalls.push([on, Boolean(ua)])
+    },
+    player: {
+      getTargetAudioVolume: () => (ctx.tts.getState().ducking ? 0.18 : state.curVolume)
+    },
+    library: {
+      openPastePrompt: (txt) => { pastedSessions.push(txt); return true; },
+      closePastePrompt: () => {},
+      applyPendingPastePrompt: () => {},
+      persistCurrentProgress: () => {}
+    }
+  };
+  ctx.el.launcher.classList.add('hidden');
+  ctx.tts = window.TapeBeta.tts.createTtsController(ctx);
+  audio.paused = true; // cold share launch with no playing audio and no userActivation
+  const shareIo = window.TapeBeta.shareIo.bindShareAndLifecycleEvents(ctx);
+
+  // 4. Cold ?share_text= opens TTS in ready/paused state and strips only share_* params
+  assert.equal(ctx.tts.getState().active, true);
+  assert.equal(ctx.tts.getState().paused, true);
+  assert.equal(ctx.tts.getState().total, 2);
+  assert.equal(spoken.length, 0);
+  assert.equal(replacedUrl, '/beta/');
+  ctx.tts.stop();
+
+  // 5. Paste priority: valid #s=, bare base64url, malformed #s=broken, and long token NEVER enter TTS
+  for (const s of [
+    `https://example.com/#s=${validB64}`,
+    validB64,
+    'https://example.com/#s=broken',
+    'Z'.repeat(28)
+  ]) {
+    assert.equal(shareIo.handlePastedText(s), true);
+    assert.equal(ctx.tts.getState().active, false, `Session-like text must not start TTS: ${s}`);
+  }
+  assert.equal(pastedSessions.length, 4);
+
+  // 6. Plain/Markdown prose starts TTS inside the music, delays slow 1350ms ducking by 180ms, and crossfades back out on pause/stop
+  audio.paused = false;
+  audio.volume = 0.8;
+  assert.equal(shareIo.handlePastedText('Первое предложение. Второе предложение. Третье предложение.'), true);
+  assert.equal(ctx.tts.getState().active, true);
+  assert.equal(ctx.tts.getState().ducking, false, 'Music stays up briefly so TTS emerges out of it');
+  assert.equal(ctx.tts.getState().index, 0);
+  assert.equal(ctx.tts.getState().total, 3);
+  assert.equal(spoken.length, 1, 'TTS starts immediately inside music');
+  assert.equal(spoken[0].text, 'Первое предложение.');
+  assert.equal(spoken[0].lang, 'ru-RU');
+  assert.equal(toastEl.classList.contains('toast-tts'), true);
+  assert.equal(toastEl.classList.contains('tts-clean'), false);
+  assert.equal(toastEl.children[0].children.some((c) => c.className === 'toast-tts-text'), true);
+  assert.deepEqual(keepaliveCalls[keepaliveCalls.length - 1], [true, true]);
+
+  advanceTime(190);
+  assert.equal(ctx.tts.getState().ducking, true);
+  assert.equal(ctx.player.getTargetAudioVolume(), 0.18);
+  assert.deepEqual(ramps[ramps.length - 1], [0.8, 0.18, 1350]);
+
+  // Clean Mode hides the phrase text inside the TTS toast in-place (same row DOM node for smooth CSS transition)
+  const ttsRowRef = toastEl.children[0];
+  const ttsPreviewRef = ttsRowRef.children.find((c) => c.className === 'toast-tts-text');
+  assert.ok(ttsPreviewRef);
+  assert.equal(ttsPreviewRef.getAttribute('aria-hidden'), 'false');
+  state.appClean = true;
+  ctx.tts.refreshToast();
+  assert.equal(toastEl.classList.contains('tts-clean'), true);
+  assert.equal(toastEl.children[0], ttsRowRef, 'TTS toast row must be reused in-place for smooth animation');
+  assert.equal(ttsPreviewRef.getAttribute('aria-hidden'), 'true');
+  state.appClean = false;
+  ctx.tts.refreshToast();
+  assert.equal(toastEl.classList.contains('tts-clean'), false);
+  assert.equal(toastEl.children[0], ttsRowRef);
+  assert.equal(ttsPreviewRef.getAttribute('aria-hidden'), 'false');
+
+  // Auto-advance via onend waits 240ms inter-sentence breath
+  spoken[0].onend();
+  assert.equal(ctx.tts.getState().index, 1);
+  assert.equal(spoken.length, 1);
+  advanceTime(250);
+  assert.equal(spoken.length, 2);
+  assert.equal(spoken[1].text, 'Второе предложение.');
+
+  // Cycle rate 1 -> 1.2 -> 1.4 -> 0.85 (snappy, no lead-in delay)
+  ctx.tts.cycleRate();
+  assert.equal(ctx.tts.getState().rate, 1.2);
+  assert.equal(spoken[spoken.length - 1].rate, 1.2);
+  ctx.tts.cycleRate();
+  assert.equal(ctx.tts.getState().rate, 1.4);
+  ctx.tts.cycleRate();
+  assert.equal(ctx.tts.getState().rate, 0.85);
+
+  // Soft pause swells music IMMEDIATELY (1350ms), keeps TTS speaking for 280ms lead, then cuts at word boundary
+  const cancelsBeforePause = cancelCalls;
+  const activeUtt = spoken[spoken.length - 1];
+  ctx.tts.pause();
+  assert.equal(ctx.tts.getState().paused, true);
+  assert.equal(ctx.tts.getState().ducking, false);
+  assert.equal(ctx.player.getTargetAudioVolume(), 0.8);
+  assert.deepEqual(ramps[ramps.length - 1], [0.8, 0.8, 1350]);
+  assert.equal(cancelCalls, cancelsBeforePause, 'Keep TTS speaking while music starts swelling back up');
+  advanceTime(290);
+  assert.equal(cancelCalls, cancelsBeforePause, 'After lead, wait for word boundary or fallback');
+  activeUtt.onboundary({ name: 'word' });
+  assert.ok(cancelCalls > cancelsBeforePause);
+  assert.equal(keepaliveCalls[keepaliveCalls.length - 1][0], false);
+
+  ctx.tts.resume();
+  assert.equal(ctx.tts.getState().paused, false);
+  assert.equal(ctx.tts.getState().index, 1);
+  advanceTime(190);
+
+  // Prev / Next step (immediate when speaking)
+  ctx.tts.step(-1);
+  assert.equal(ctx.tts.getState().index, 0);
+  ctx.tts.step(2);
+  assert.equal(ctx.tts.getState().index, 2);
+
+  // Esc hotkey soft-stops active TTS: immediately removes .show (fading pill out) and cleans up after fallback/transition
+  window.TapeBeta.hotkeys.bindHotkeys({
+    el: ctx.el,
+    getState: () => ({ uiHidden: false }),
+    actions: {
+      isTtsActive: () => Boolean(ctx.tts.getState().active),
+      stopTts: () => ctx.tts.stop()
+    }
+  });
+  emitWin('keydown', { key: 'Escape', code: 'Escape', metaKey: false, ctrlKey: false, altKey: false, shiftKey: false });
+  assert.equal(ctx.tts.getState().active, false);
+  assert.equal(toastEl.classList.contains('show'), false);
+  assert.equal(toastEl.classList.contains('toast-tts'), true, 'Keep pill class while fading out');
+  advanceTime(310);
+  assert.equal(toastEl.classList.contains('toast-tts'), false);
+
+  // 7. launchQueue routes shared #s= link to session prompt and shared text to TTS
+  assert.equal(typeof launchConsumer, 'function');
+  pastedSessions.length = 0;
+  launchConsumer({ targetURL: `https://example.com/beta/?share_url=${encodeURIComponent(`https://example.com/#s=${validB64}`)}` });
+  assert.equal(pastedSessions.length, 1);
+  assert.equal(ctx.tts.getState().active, false);
+
+  launchConsumer({ targetURL: 'https://example.com/beta/?share_text=' + encodeURIComponent('Ответ из чата.') });
+  assert.equal(ctx.tts.getState().active, true);
+  assert.equal(ctx.tts.getState().paused, false); // audio is playing
+  ctx.tts.stop({ immediate: true });
+  advanceTime(310);
+
+  // 8. Half-hour chime suspends TTS and auto-resumes on the exact same sentence, restoring music to ducked target
+  const soundCtrl = window.TapeBeta.sound.createSoundController({
+    el: ctx.el,
+    ICONS: { up: '', down: '' },
+    state: { ...state, curVolume: 0.8, chimeOn: true, bgNoiseOn: false, bgNoiseVol: 0, sleepWaitReturn: false, ambient: { purr: { on: false }, fire: { on: false } } },
+    ui: { showToast: () => {} },
+    library: { savePrefs: () => {} },
+    clock: { getState: () => ({ breathNoiseDucking: false, clockTimerNoiseDucking: false }), clearNoiseDuckFlags: () => {} },
+    player: ctx.player,
+    tts: ctx.tts
+  });
+  audio.paused = false;
+  audio.volume = 0.8;
+  assert.equal(ctx.tts.speakText('Первая. Вторая. Третья.'), true);
+  advanceTime(370);
+  ctx.tts.step(1);
+  assert.equal(ctx.tts.getState().index, 1);
+  const spokenBeforeChime = spoken.length;
+  const cancelsBeforeChime = cancelCalls;
+  soundCtrl.runChimeAudioSequence(false); // half-hour chime: fadeOutMs=1400, chimeTailMs=2500
+  assert.equal(ctx.tts.getState().paused, true);
+  assert.equal(ctx.tts.getState().resumeAfterChime, true);
+  assert.equal(ctx.tts.getState().index, 1);
+  assert.ok(cancelCalls > cancelsBeforeChime);
+  advanceTime(1400 + 2500 + 50 + 370);
+  assert.equal(ctx.tts.getState().paused, false);
+  assert.equal(ctx.tts.getState().resumeAfterChime, false);
+  assert.equal(ctx.tts.getState().index, 1);
+  assert.equal(spoken.length, spokenBeforeChime + 1);
+  assert.equal(spoken[spoken.length - 1].text, 'Вторая.');
+  assert.equal(ctx.player.getTargetAudioVolume(), 0.18, 'Music should stay ducked while TTS resumes');
+
+  // If user manually stops TTS during chime, it must NOT auto-resume
+  soundCtrl.runChimeAudioSequence(false);
+  assert.equal(ctx.tts.getState().resumeAfterChime, true);
+  ctx.tts.stop({ immediate: true });
+  const spokenAfterManualStop = spoken.length;
+  advanceTime(1400 + 2500 + 50 + 370);
+  assert.equal(ctx.tts.getState().active, false);
+  assert.equal(spoken.length, spokenAfterManualStop);
+
+  // 9. Clock timer alarm pauses TTS without losing text/index and restores paused toast when alarm ends
+  const alarmCrownEl = Object.assign(makeEl('g'), {
+    setPointerCapture: () => {},
+    hasPointerCapture: () => false,
+    releasePointerCapture: () => {}
+  });
+  const alarmClockEl = makeEl('button');
+  const clockCtrl = window.TapeBeta.clock.createClockController({
+    el: { ...ctx.el, analogClock: alarmClockEl, clockCrown: alarmCrownEl, clockTimerDot: makeEl('circle'), clockHandHOffset: makeEl('g'), clockHandMOffset: makeEl('g'), clockFace: makeEl('g') },
+    state: { curVolume: 0.8, bgNoiseOn: false, bgNoiseVol: 0, fadingToPause: false, uiHidden: false, ambient: { purr: { on: false } } },
+    ui: { ...toastApi, syncBgColor: () => {} },
+    sound: { getSharedAudioCtx: () => null, rampAudioVolume: () => {}, syncBgNoiseVolume: () => {}, showSheetPulse: () => {}, handleBgTap: () => {} },
+    player: ctx.player,
+    library: { savePrefs: () => {} },
+    timers: { formatStopwatch: (sec) => `${sec}s` },
+    tts: ctx.tts
+  });
+  clockCtrl.setAnalogClock(true, false);
+  clockCtrl.bindEvents();
+  assert.equal(ctx.tts.speakText('Один. Два. Три.'), true);
+  advanceTime(370);
+  ctx.tts.step(2);
+  assert.equal(ctx.tts.getState().index, 2);
+  alarmCrownEl.emit('pointerdown', { pointerType: 'mouse', button: 0, pointerId: 11, clientY: 100 });
+  emitWin('pointermove', { pointerId: 11, clientY: 116 });
+  emitWin('pointerup', { pointerId: 11, clientY: 116 });
+  advanceTime(Math.max(0, clockCtrl.getState().clockTimerEndMs - window.Date.now()) + 100); // chime-only timer expires
+  assert.equal(clockCtrl.getState().clockTimerRinging, true);
+  assert.equal(ctx.tts.getState().active, true);
+  assert.equal(ctx.tts.getState().paused, true);
+  assert.equal(ctx.tts.getState().suspendedByAlarm, true);
+  assert.equal(ctx.tts.getState().index, 2);
+  const spokenOnAlarmEnd = spoken.length;
+  clockCtrl.stopClockTimerAlarm(true);
+  assert.equal(ctx.tts.getState().active, true);
+  assert.equal(ctx.tts.getState().paused, true);
+  assert.equal(ctx.tts.getState().suspendedByAlarm, false);
+  assert.equal(ctx.tts.getState().index, 2);
+  assert.equal(spoken.length, spokenOnAlarmEnd, 'TTS must wait for user tap to resume after alarm');
+  assert.equal(toastEl.classList.contains('toast-tts'), true);
+  ctx.tts.stop({ immediate: true });
+});

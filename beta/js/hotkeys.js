@@ -32,6 +32,7 @@
         if (el.obsPopup?.classList.contains('open')) { e.preventDefault(); actions.closeObsidianModal(); return; }
         if (el.qrPopup?.classList.contains('open')) { e.preventDefault(); actions.closeQrPopup(); return; }
         if (el.pastePrompt?.classList.contains('open')) { e.preventDefault(); actions.closePastePrompt(); return; }
+        if (actions.isTtsActive?.()) { e.preventDefault(); actions.stopTts?.(); return; }
         if (el.plSheet.classList.contains('open') || el.aboutSheet.classList.contains('open') || (el.hotkeysSheet && el.hotkeysSheet.classList.contains('open'))) { e.preventDefault(); actions.setSheets(false, false, false); return; }
         if (getState().uiHidden) { e.preventDefault(); actions.setUiHidden?.(false); return; }
       }

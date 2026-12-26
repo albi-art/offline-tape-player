@@ -461,6 +461,8 @@
         releaseJamSpace: () => ctx.jam?.releaseSpaceTempo?.(),
         closeQrPopup: shareIo.closeSessionQrPopup,
         closePastePrompt: () => ctx.library.closePastePrompt(),
+        isTtsActive: () => Boolean(ctx.tts?.getState?.().active),
+        stopTts: () => ctx.tts?.stop?.(),
         setSheets: ctx.setSheets,
         openSessionQrPopup: shareIo.openSessionQrPopup,
         copyQrLink: shareIo.copyQrLink,

@@ -479,7 +479,10 @@
       }
       updateClockTimerVisual();
       syncAmbientClockShell();
-      if (wasRinging) hideClockCrown();
+      if (wasRinging) {
+        hideClockCrown();
+        ctx.tts?.onAlarmEnded?.();
+      }
     }
 
     function triggerClockTimerAlarm() {
@@ -495,6 +498,7 @@
       clockTimerMins = 0;
       clockTimerPresetIdx = 0;
       clockTimerRinging = true;
+      ctx.tts?.pauseForAlarm?.();
       if (curVolume > 0.15) {
         clockTimerDucking = true;
         rampAudioVolume(el.audio.volume, getTargetAudioVolume(), 450);

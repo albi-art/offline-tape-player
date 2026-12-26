@@ -40,6 +40,8 @@ Zero-build offline PWA audio player for long mixes, podcasts, and local folders.
 
 **Mobile Bluetooth ambient:** on mobile with ambient sound active, pausing from UI or headset/lockscreen keeps ambient running smoothly via a silent keepalive stream (2nd **Pause** pauses ambient too); **Next/Previous track** stops keepalive and resumes the current music track without skipping (if ambient was also paused, keeps ambient off). Enabling **Chime** also keeps this silent stream active on pause even with ambient off (so half-hour chimes don't sleep in background), and headset **Play/Pause** toggles your last ambient mix (or white noise by default) on/off.
 
+**TTS reader *(Beta)*:** paste plain/Markdown text (`Cmd/Ctrl+V`) or share text to **Offline Tape Player** on Android (`share_target` + `focus-existing` reuses the open tab and keeps your folder loaded). Markdown formatting, bare URLs, and long code blocks are stripped; sentences play sequentially with music/noise ducking and a compact toast (`‹ / ▶⏸ / › / ×` and speed cycle `1× → 1.2× → 1.4× → 0.85×`, `Esc` stops). Session links/hashes (`#s=...` or base64url) always keep priority and still open the session prompt.
+
 ## Jam Mode *(Beta)*
 
 Procedural Web Audio play-along mode built around a 10-petal pentatonic glucophone (`2` octaves) with built-in **Space** reverb (`3.8s`).
@@ -77,7 +79,7 @@ Procedural Web Audio play-along mode built around a 10-petal pentatonic glucopho
 | `O` / `Shift+I` | Open **Obsidian** note / GitHub repo |
 | `Enter` / `Shift+O` | Pick folder |
 | `Shift+S` | Save `_state.b64` |
-| `Cmd/Ctrl+C` / `V` / `X` *(×2)* | Share QR & `#s=` link / Apply session / Clear session |
+| `Cmd/Ctrl+C` / `V` / `X` *(×2)* | Share QR & `#s=` link / Apply session *(or read pasted plain/Markdown text aloud via TTS — Beta)* / Clear session |
 | `.` / `/` | Show keyboard shortcuts help |
 | `Esc` | Close popups & sheets / Show hidden player |
 

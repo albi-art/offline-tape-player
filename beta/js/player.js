@@ -83,7 +83,8 @@
       el.playerCard?.classList.toggle('app-clean-just-on', s.appClean);
       if (s.appClean) ui.hideTooltip?.();
       ctx.library.savePrefs();
-      showToast(s.appClean ? 'Clean mode: ON' : 'Clean mode: OFF', 1400);
+      if (ctx.tts?.getState?.().active) ctx.tts.refreshToast?.();
+      else showToast(s.appClean ? 'Clean mode: ON' : 'Clean mode: OFF', 1400);
     }
 
     const { renderCassetteTape, startReelLoop, stopReelLoop } = createCassetteDeck(
@@ -96,6 +97,7 @@
       const cs = ctx.clock.getState();
       if (cs.breathDucking) target = Math.min(target, s.bgNoiseOn ? 0.1 : 0.2);
       if (cs.clockTimerDucking) target = Math.min(target, 0.15);
+      if (ctx.tts?.getState?.().ducking) target = Math.min(target, s.bgNoiseOn ? 0.12 : 0.18);
       return target;
     }
 

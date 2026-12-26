@@ -18,6 +18,7 @@
   const { createSoundController } = ns.sound;
   const { createTimersController } = ns.timers;
   const { createClockController } = ns.clock;
+  const createTtsController = ns.tts?.createTtsController;
   const createJamController = ns.jam?.createJamController;
   const { createPlaylistController } = ns.playlist;
   const { MODE_NORMAL, MODE_RANDOM_PLUS, MODE_RADIO, createModesController } = ns.modes;
@@ -165,7 +166,7 @@
   // Startup
   // =========================================================================
 
-  const { showToast, showSliderToast, showTimerNoteToast } = createToast(el.toast);
+  const { showToast, showSliderToast, showTimerNoteToast, showTtsToast, hideTtsToast } = createToast(el.toast);
   const { setTip, hideTooltip, bindTooltips } = createTooltips(el.tooltip, () => appClean);
   const { renderQrPopup, closeQrPopup, getCurrentQrLink } = createQrPopup(el);
 
@@ -393,7 +394,7 @@
     ALLOWED_EXTS,
     MODES: { MODE_NORMAL, MODE_RANDOM_PLUS, MODE_RADIO },
     state: appState,
-    ui: { showToast, showSliderToast, showTimerNoteToast, setTip, hideTooltip, bindTooltips, renderQrPopup, closeQrPopup, getCurrentQrLink, syncBgColor, setBgColor, setBgMode, syncBgImageUI, loadBgColor },
+    ui: { showToast, showSliderToast, showTimerNoteToast, showTtsToast, hideTtsToast, setTip, hideTooltip, bindTooltips, renderQrPopup, closeQrPopup, getCurrentQrLink, syncBgColor, setBgColor, setBgMode, syncBgImageUI, loadBgColor },
     setSheets: (/** @type {boolean} */ plOpen, /** @type {boolean} */ abOpen, /** @type {boolean} */ hkOpen) => setSheets(plOpen, abOpen, hkOpen),
     toggleAboutHeading: (/** @type {Element | null} */ hEl, /** @type {boolean | undefined} */ forceOpen) => toggleAboutHeading(hEl, forceOpen)
   };
@@ -402,6 +403,7 @@
   const soundCtrl = ctx.sound = createSoundController(ctx);
   const timersCtrl = ctx.timers = createTimersController(ctx);
   const clockCtrl = ctx.clock = createClockController(ctx);
+  ctx.tts = createTtsController ? createTtsController(ctx) : null;
   const jamCtrl = ctx.jam = createJamController ? createJamController(ctx) : null;
   const playlistCtrl = ctx.playlist = createPlaylistController(ctx);
   const modesCtrl = ctx.modes = createModesController(ctx);

@@ -75,15 +75,24 @@
     let toastTimer;
     /** @type {number | undefined} */
     let pendingSliderTimer;
+    /** @type {number | undefined} */
+    let ttsHideTimer;
     let noticeUntil = 0;
+    /** @type {{ row: HTMLElement, meta: HTMLButtonElement, preview: HTMLSpanElement, prevBtn: HTMLButtonElement, toggleBtn: HTMLButtonElement, nextBtn: HTMLButtonElement, stopBtn: HTMLButtonElement } | null} */
+    let ttsDom = null;
+    /** @type {{ onPrev?: () => void, onToggle?: () => void, onNext?: () => void, onRate?: () => void, onStop?: () => void }} */
+    let ttsHandlers = {};
     /**
      * @param {string} msg
      * @param {number} [durationMs]
      */
     function showToast(msg, durationMs = 1500) {
       if (!toastEl) return;
+      clearTimeout(ttsHideTimer);
+      ttsHideTimer = undefined;
+      ttsDom = null;
       toastEl.onclick = null;
-      toastEl.classList.remove('interactive', 'toast-timer-note', 'toast-timer-prompt');
+      toastEl.classList.remove('interactive', 'toast-timer-note', 'toast-timer-prompt', 'toast-tts', 'tts-clean');
       toastEl.textContent = msg;
       toastEl.classList.add('show');
       clearTimeout(toastTimer);
@@ -161,8 +170,11 @@
       rangeWrap.append(plusLabel, range, centerMark, minusLabel);
       control.append(labelBtn, rangeWrap);
       toastEl.replaceChildren(control);
+      clearTimeout(ttsHideTimer);
+      ttsHideTimer = undefined;
+      ttsDom = null;
       toastEl.onclick = null;
-      toastEl.classList.remove('toast-timer-note', 'toast-timer-prompt');
+      toastEl.classList.remove('toast-timer-note', 'toast-timer-prompt', 'toast-tts', 'tts-clean');
       toastEl.classList.add('interactive', 'show');
       refreshTimer();
     }
@@ -175,6 +187,8 @@
       if (!toastEl) return;
       clearTimeout(pendingSliderTimer);
       clearTimeout(toastTimer);
+      clearTimeout(ttsHideTimer);
+      ttsHideTimer = undefined;
       noticeUntil = 0;
 
       const {
@@ -206,14 +220,16 @@
       const hideInteractiveToast = () => {
         clearTimeout(toastTimer);
         toastTimer = undefined;
+        ttsDom = null;
         toastEl.onclick = null;
-        toastEl.classList.remove('show', 'interactive', 'toast-timer-note', 'toast-timer-prompt');
+        toastEl.classList.remove('show', 'interactive', 'toast-timer-note', 'toast-timer-prompt', 'toast-tts', 'tts-clean');
       };
 
       const renderEditor = () => {
         clearTimeout(toastTimer);
+        ttsDom = null;
         toastEl.onclick = null;
-        toastEl.classList.remove('toast-timer-prompt');
+        toastEl.classList.remove('toast-timer-prompt', 'toast-tts', 'tts-clean');
         const row = document.createElement('div');
         row.className = 'toast-note-row editing';
 
@@ -302,6 +318,7 @@
       };
 
       const renderPrompt = () => {
+        ttsDom = null;
         const row = document.createElement('div');
         row.className = 'toast-note-row';
 
@@ -341,7 +358,101 @@
       renderPrompt();
     }
 
-    return { showToast, showSliderToast, showTimerNoteToast };
+    /**
+     * Interactive TTS reader toast with sentence progress, speed cycle, and playback controls.
+     * Reuses DOM nodes in-place so toggling Clean Mode animates smoothly.
+     * @param {{ index: number, total: number, text: string, paused: boolean, rate: number, clean?: boolean, onPrev: () => void, onToggle: () => void, onNext: () => void, onRate: () => void, onStop: () => void }} opts
+     */
+    function showTtsToast(opts) {
+      if (!toastEl) return;
+      clearTimeout(pendingSliderTimer);
+      clearTimeout(toastTimer);
+      clearTimeout(ttsHideTimer);
+      ttsHideTimer = undefined;
+      toastTimer = undefined;
+      noticeUntil = 0;
+      toastEl.onclick = null;
+
+      const { index, total, text, paused, rate, clean = false, onPrev, onToggle, onNext, onRate, onStop } = opts;
+      ttsHandlers = { onPrev, onToggle, onNext, onRate, onStop };
+
+      const reuse = Boolean(ttsDom && toastEl.classList.contains('toast-tts') && toastEl.children?.[0] === ttsDom.row);
+      if (!reuse) {
+        const row = document.createElement('div');
+        row.className = 'toast-tts-row';
+
+        const meta = document.createElement('button');
+        meta.type = 'button';
+        meta.className = 'toast-tts-meta';
+        meta.setAttribute('aria-label', 'Cycle speech rate');
+        meta.addEventListener('click', (e) => { e.stopPropagation(); ttsHandlers.onRate?.(); });
+
+        const preview = document.createElement('span');
+        preview.className = 'toast-tts-text';
+
+        const controls = document.createElement('div');
+        controls.className = 'toast-tts-controls';
+
+        /**
+         * @param {string} glyph
+         * @param {string} ariaLabel
+         * @param {() => void} handler
+         */
+        const makeBtn = (glyph, ariaLabel, handler) => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'toast-tts-btn';
+          b.textContent = glyph;
+          b.setAttribute('aria-label', ariaLabel);
+          b.addEventListener('click', (e) => { e.stopPropagation(); if (!b.disabled) handler(); });
+          return b;
+        };
+
+        const prevBtn = makeBtn('‹', 'Previous sentence', () => ttsHandlers.onPrev?.());
+        const toggleBtn = makeBtn('⏸', 'Pause reading', () => ttsHandlers.onToggle?.());
+        const nextBtn = makeBtn('›', 'Next sentence', () => ttsHandlers.onNext?.());
+        const stopBtn = makeBtn('×', 'Stop reading', () => ttsHandlers.onStop?.());
+
+        controls.append(prevBtn, toggleBtn, nextBtn, stopBtn);
+        row.append(meta, preview, controls);
+        row.addEventListener('pointerdown', (e) => e.stopPropagation());
+        row.addEventListener('click', (e) => e.stopPropagation());
+
+        ttsDom = { row, meta, preview, prevBtn, toggleBtn, nextBtn, stopBtn };
+        toastEl.replaceChildren(row);
+      }
+
+      if (ttsDom) {
+        ttsDom.meta.textContent = rate !== 1 ? `${index + 1}/${total} ${rate}x` : `${index + 1}/${total}`;
+        ttsDom.preview.textContent = text;
+        ttsDom.preview.setAttribute('aria-hidden', String(Boolean(clean)));
+        ttsDom.prevBtn.disabled = index <= 0;
+        ttsDom.toggleBtn.textContent = paused ? '▶' : '⏸';
+        ttsDom.toggleBtn.setAttribute('aria-label', paused ? 'Resume reading' : 'Pause reading');
+        ttsDom.nextBtn.disabled = index >= total - 1;
+      }
+
+      toastEl.classList.remove('toast-timer-note', 'toast-timer-prompt');
+      toastEl.classList.toggle('tts-clean', Boolean(clean));
+      toastEl.classList.add('interactive', 'toast-tts', 'show');
+    }
+
+    function hideTtsToast() {
+      if (!toastEl?.classList?.contains('toast-tts')) return;
+      clearTimeout(toastTimer);
+      toastTimer = undefined;
+      clearTimeout(ttsHideTimer);
+      toastEl.onclick = null;
+      toastEl.classList.remove('show');
+      ttsHideTimer = window.setTimeout(() => {
+        ttsHideTimer = undefined;
+        if (toastEl.classList.contains('show')) return;
+        ttsDom = null;
+        toastEl.classList.remove('interactive', 'toast-tts', 'tts-clean');
+      }, 300);
+    }
+
+    return { showToast, showSliderToast, showTimerNoteToast, showTtsToast, hideTtsToast };
   }
 
   /**

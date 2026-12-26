@@ -129,6 +129,7 @@
           }
         }
         if (!s.pickingFolder && (ev !== 'visibilitychange' || document.hidden)) ctx.library.persistCurrentProgress();
+        if (ev === 'pagehide' || ev === 'beforeunload') ctx.tts?.stop?.({ immediate: true });
       });
     });
 
@@ -136,6 +137,73 @@
     el.pasteCancelBtn.onclick = () => ctx.library.closePastePrompt();
     /** @type {number | undefined} */
     let pasteFallbackTimer;
+
+    /**
+     * Route pasted/shared plain text: session links/hashes ALWAYS go to openPastePrompt;
+     * prose/Markdown goes to the TTS reader without touching session state.
+     * @param {string} rawText
+     * @param {{ fromShare?: boolean }} [opts]
+     */
+    function handlePastedText(rawText, { fromShare = false } = {}) {
+      const txt = String(rawText || '').trim();
+      if (!txt) return false;
+      if (ns.session?.parseRawStateBase64?.(txt) || ns.tts?.looksLikeSessionHash?.(txt)) {
+        return Boolean(ctx.library.openPastePrompt(txt));
+      }
+      const canAutoStart = !fromShare
+        || Boolean(/** @type {any} */ (navigator).userActivation?.hasBeenActive)
+        || Boolean(el.audio && !el.audio.paused);
+      if (ctx.tts?.speakText) {
+        return Boolean(ctx.tts.speakText(txt, { autoStart: canAutoStart }));
+      }
+      return Boolean(ctx.library.openPastePrompt(txt));
+    }
+
+    /**
+     * @param {string} rawUrl
+     * @returns {string}
+     */
+    function extractSharedPayloadFromUrl(rawUrl) {
+      try {
+        const parsed = new URL(rawUrl, location.href);
+        const title = (parsed.searchParams.get('share_title') || '').trim();
+        const text = (parsed.searchParams.get('share_text') || '').trim();
+        const url = (parsed.searchParams.get('share_url') || '').trim();
+        if (!title && !text && !url) return '';
+        if (url && (ns.session?.parseRawStateBase64?.(url) || ns.tts?.looksLikeSessionHash?.(url))) return url;
+        if (text && (ns.session?.parseRawStateBase64?.(text) || ns.tts?.looksLikeSessionHash?.(text))) return text;
+        const parts = [];
+        if (title) parts.push(title);
+        if (text && text !== title) parts.push(text);
+        if (!parts.length && url) parts.push(url);
+        return parts.join('\n').trim();
+      } catch {
+        return '';
+      }
+    }
+
+    function consumeInitialShareTarget() {
+      const shared = extractSharedPayloadFromUrl(location.href);
+      if (!shared) return;
+      try {
+        const parsed = new URL(location.href);
+        parsed.searchParams.delete('share_title');
+        parsed.searchParams.delete('share_text');
+        parsed.searchParams.delete('share_url');
+        const nextUrl = parsed.pathname + parsed.search + parsed.hash;
+        if (history?.replaceState) history.replaceState(null, '', nextUrl);
+      } catch {}
+      handlePastedText(shared, { fromShare: true });
+    }
+
+    consumeInitialShareTarget();
+    try {
+      /** @type {any} */ (window).launchQueue?.setConsumer?.((/** @type {any} */ params) => {
+        if (!params?.targetURL) return;
+        const shared = extractSharedPayloadFromUrl(params.targetURL);
+        if (shared) handlePastedText(shared, { fromShare: true });
+      });
+    } catch {}
 
     function schedulePasteFallback() {
       clearTimeout(pasteFallbackTimer);
@@ -158,14 +226,14 @@
           for (const item of items) {
             if (!item.types.includes('text/plain')) continue;
             const txt = await (await item.getType('text/plain')).text();
-            if (txt.trim()) { ctx.library.openPastePrompt(txt); return; }
+            if (txt.trim()) { handlePastedText(txt); return; }
           }
           showToast('Clipboard empty');
           return;
         }
         if (clip?.readText) {
           const txt = await clip.readText();
-          if (txt && txt.trim()) ctx.library.openPastePrompt(txt);
+          if (txt && txt.trim()) handlePastedText(txt);
           else showToast('Clipboard empty');
         }
       } catch {
@@ -192,7 +260,7 @@
       const text = e.clipboardData?.getData('text/plain') || '';
       if (text.trim()) {
         e.preventDefault();
-        ctx.library.openPastePrompt(text);
+        handlePastedText(text);
       }
     });
 
@@ -236,7 +304,8 @@
       openSessionQrPopup,
       closeSessionQrPopup,
       copyQrLink,
-      schedulePasteFallback
+      schedulePasteFallback,
+      handlePastedText
     };
   }
 

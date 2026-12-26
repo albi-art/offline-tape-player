@@ -105,6 +105,7 @@
       state: s,
       getAudioCtx: () => chimeAudioCtx,
       hasAnyAmbientOn,
+      isTtsActive: () => Boolean(ctx.tts?.getState?.().active && !ctx.tts?.getState?.().paused),
       syncAmbientLayerGains,
       setBgNoise,
       setAmbient
@@ -308,6 +309,7 @@
       const cs = ctx.clock.getState();
       if (cs.breathNoiseDucking) effVol = Math.min(effVol, 0.5);
       if (cs.clockTimerNoiseDucking) effVol = Math.min(effVol, 0.3);
+      if (ctx.tts?.getState?.().noiseDucking) effVol = Math.min(effVol, 0.35);
       return Math.pow(effVol, 1.6) * 0.9;
     }
 
@@ -485,6 +487,7 @@
       clearTimeout(duckRestoreTimer);
       clearTimeout(chimeSoundTimer);
       const isPlayingMusic = Boolean(el.audio.src && !el.audio.paused && s.curVolume > 0.01);
+      const suspendedTts = Boolean(ctx.tts?.suspendForChime?.());
       const fadeOutMs = isPlayingMusic ? 1400 : 0;
       const chimeTailMs = isFullHour ? 3800 : 2500;
 
@@ -502,10 +505,16 @@
         playChimeSound(isFullHour);
       }, fadeOutMs + 80);
 
-      if (isPlayingMusic) {
+      if (isPlayingMusic || suspendedTts) {
         duckRestoreTimer = window.setTimeout(() => {
           duckRestoreTimer = undefined;
-          rampAudioVolume(el.audio.volume, s.curVolume, 1500);
+          if (suspendedTts) ctx.tts?.resumeFromChime?.();
+          if (isPlayingMusic) {
+            const targetVol = typeof ctx.player?.getTargetAudioVolume === 'function'
+              ? ctx.player.getTargetAudioVolume()
+              : s.curVolume;
+            rampAudioVolume(el.audio.volume, targetVol, 1500);
+          }
         }, fadeOutMs + chimeTailMs);
       }
     }
@@ -693,6 +702,7 @@
       disableAllAmbient: keepalive.disableAllAmbient,
       toggleAllAmbient,
       onChimeChange: keepalive.onChimeChange,
+      syncTtsKeepalive: keepalive.onTtsChange,
       suppressKeepaliveForSleep: keepalive.suppressForSleep,
       toggleAmbientFromHeadset: keepalive.toggleAmbientFromHeadset,
       runChimeAudioSequence,

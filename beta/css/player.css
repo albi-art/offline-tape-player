@@ -37,7 +37,7 @@
 .player-card.minimal.minimal-time-flash .time-row,
 .player-card.minimal:has(.cassette-window.dragging) .time-row { opacity: 1; }
 .player-card.app-clean:not(.minimal) .track-title,
-.player-card.app-clean:not(.minimal) .time-row { opacity: 0; transition: opacity 0.28s ease; }
+.player-card.app-clean:not(.minimal) .time-row { opacity: 0; transition: opacity 0.4s ease; }
 .player-card.app-clean:not(.minimal).deck-info-flash .track-title { opacity: 0.78; }
 .player-card.app-clean:not(.minimal).deck-info-flash .time-row,
 .player-card.app-clean:not(.minimal):has(.cassette-window.dragging) .time-row { opacity: 1; }
@@ -68,7 +68,7 @@
   font-size: 12.5px; font-weight: 600; letter-spacing: -0.01em; line-height: 1.25; color: var(--text-2);
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word;
   user-select: none; -webkit-user-select: none; cursor: pointer;
-  opacity: 0.24; transition: opacity 0.18s ease, color 0.15s ease;
+  opacity: 0.24; transition: opacity 0.36s ease, color 0.15s ease;
 }
 .track-title:hover { opacity: 0.9; }
 .track-title.copied { color: var(--accent-hi); opacity: 0.95; }
@@ -116,7 +116,7 @@
 .seek-wrap.hovering:not(.dragging) .seek-hover-time { opacity: 0.96; }
 .seek-input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: ew-resize; z-index: 2; }
 
-.time-row { display: flex; justify-content: space-between; font-size: 11px; line-height: 1.1; font-family: var(--mono); color: var(--muted); margin-top: -2px; }
+.time-row { display: flex; justify-content: space-between; font-size: 11px; line-height: 1.1; font-family: var(--mono); color: var(--muted); margin-top: -2px; transition: opacity 0.4s ease; }
 .cur-toggle, .dur-toggle { cursor: pointer; user-select: none; opacity: 0.5; transition: opacity 0.18s ease, color 0.15s ease; }
 .cassette-window:hover + .time-row .cur-toggle,
 .cassette-window:hover + .time-row .dur-toggle,
