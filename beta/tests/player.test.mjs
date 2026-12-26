@@ -5065,3 +5065,73 @@ test('[beta/index.html] clock timer voice reminder: prompt toast, 60-char word c
   assert.equal(toasts[toasts.length - 1], 'Timer: Off · полив цветов');
   assert.equal(clockCtrl.getState().clockTimerNote, '');
 });
+
+test('[beta/index.html] ALLOWED_EXTS accepts audio-only video containers (.mp4, .m4v, .mov, .webm) and ignores .avi', async () => {
+  const { api, window } = loadPlayerModule('beta/index.html');
+  window.Audio = class {
+    constructor() { this.src = ''; this.preload = ''; }
+  };
+  const allowed = window.TapeBeta.ALLOWED_EXTS;
+  assert.ok(allowed && typeof allowed.has === 'function');
+  for (const ext of ['mp4', 'm4v', 'mov', 'webm']) {
+    assert.equal(allowed.has(ext), true, `Expected ALLOWED_EXTS to include .${ext}`);
+  }
+  assert.equal(allowed.has('avi'), false, 'Expected ALLOWED_EXTS to exclude .avi');
+  assert.equal(window.TapeBeta.utils.stripExtension('01 lecture.mp4'), '01 lecture');
+
+  const state = {
+    tracks: [],
+    trackIndexById: {},
+    curIdx: -1,
+    aboutMdText: null,
+    progressCache: {},
+    activeTrackId: null,
+    activeTrackOffset: 0,
+    initSnapshot: null,
+    initRaw: '',
+    mode: 0,
+    shuffleOn: false,
+    radioOn: false,
+    bgNoiseOn: false,
+    ambient: { purr: { on: false, vol: 0.35 }, fire: { on: false, vol: 0.35 } },
+    applyingFolder: false
+  };
+  const noop = () => {};
+  const library = window.TapeBeta.library.createLibraryController({
+    el: api.el,
+    KEYS: { last: 'tape_last', prefs: 'tape_prefs', init: 'tape_init', clockOffset: 'tape_clock_offset' },
+    ALLOWED_EXTS: allowed,
+    MODES: { MODE_NORMAL: 0, MODE_RANDOM_PLUS: 1, MODE_RADIO: 2 },
+    state,
+    ui: { setTip: noop, showToast: noop },
+    playlist: {
+      isTrackActive: (track) => state.progressCache[track.id]?.a !== false,
+      renderPlaylist: noop
+    },
+    player: {
+      setAudioFile: noop,
+      syncLayout: noop,
+      getNextTrackIndex: () => 0,
+      selectTrack: (index) => { state.curIdx = index; }
+    },
+    setSheets: noop
+  });
+
+  const makeMockFile = (name) => Object.defineProperties(new Blob(['media']), {
+    name: { value: name },
+    webkitRelativePath: { value: `mix/${name}` }
+  });
+  await library.applyFiles([
+    makeMockFile('01 lecture.mp4'),
+    makeMockFile('02 clip.m4v'),
+    makeMockFile('03 talk.mov'),
+    makeMockFile('04 podcast.webm'),
+    makeMockFile('05 legacy.avi'),
+    makeMockFile('notes.txt')
+  ]);
+
+  assert.deepEqual(
+    Array.from(state.tracks.map((t) => t.name)),
+    ['01 lecture.mp4', '02 clip.m4v', '03 talk.mov', '04 podcast.webm']
+  );
+});

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Pack multiple audio files into a single streamable 128k Opus file + _about.md
+# Pack multiple audio/video files into a single streamable 128k Opus file + _about.md
 # Usage: ./tools/pack.sh [input_dir] [mix_name] [output_dir]
 # Env:   BITRATE=128k (default), FADE=1.5 (seconds per track edge, 0 to disable)
 
@@ -32,20 +32,25 @@ OUTPUT_ABS="$(cd "$OUTPUT_DIR" && pwd)"
 OUT_OPUS="$OUTPUT_ABS/${MIX_NAME}.opus"
 ABOUT_MD="$OUTPUT_ABS/_about.md"
 
-# Collect supported audio files (non-recursive, sorted)
+# Collect supported audio/video files (non-recursive, sorted)
 FILES=()
 while IFS= read -r -d '' f; do
   [[ "$f" == "$OUT_OPUS" ]] && continue
+  if [[ -z "$(ffprobe -v error -select_streams a:0 -show_entries stream=index -of default=nw=1:nk=1 "$f" 2>/dev/null || true)" ]]; then
+    echo "  Skipping (no audio): $(basename "$f")" >&2
+    continue
+  fi
   FILES+=("$f")
 done < <(
   find "$INPUT_ABS" -maxdepth 1 -type f \( \
     -iname '*.mp3' -o -iname '*.m4a' -o -iname '*.opus' -o \
-    -iname '*.ogg' -o -iname '*.wav' -o -iname '*.flac' -o -iname '*.aac' \
+    -iname '*.ogg' -o -iname '*.wav' -o -iname '*.flac' -o -iname '*.aac' -o \
+    -iname '*.mp4' -o -iname '*.m4v' -o -iname '*.mov' -o -iname '*.webm' \
   \) -print0 | sort -z
 )
 
 if (( ${#FILES[@]} == 0 )); then
-  echo "Error: no audio files found in $INPUT_ABS" >&2
+  echo "Error: no playable audio streams found in $INPUT_ABS" >&2
   exit 1
 fi
 

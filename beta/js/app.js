@@ -51,7 +51,8 @@
     bgColor: PREFIX + 'bg_color',
     obsidian: PREFIX + 'obsidian'
   };
-  const ALLOWED_EXTS = new Set(['opus', 'ogg', 'mp3', 'm4a', 'wav', 'flac', 'aac']);
+  const ALLOWED_EXTS = new Set(['opus', 'ogg', 'mp3', 'm4a', 'wav', 'flac', 'aac', 'mp4', 'm4v', 'mov', 'webm']);
+  ns.ALLOWED_EXTS = ALLOWED_EXTS;
 
   const ICONS = {
     play: '<svg viewBox="0 0 20 20" fill="currentColor"><path d="M4.5 3.2c0-.8.88-1.3 1.56-.9l10.6 6.25c.67.4.67 1.38 0 1.78L6.06 16.58c-.68.4-1.56-.1-1.56-.9V3.2z"/></svg>',

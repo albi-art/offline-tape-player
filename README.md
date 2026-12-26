@@ -2,7 +2,7 @@
 
 > English | [Русский](README.RU.md)
 
-Zero-build offline PWA audio player for long mixes, podcasts, and local folders. Open [`index.html`](index.html) *(routes to the last selected version)*, [`stable/index.html`](stable/index.html) *(Stable)*, or [`beta/index.html`](beta/index.html) *(Beta)*, pick a mode, and drop a folder (`.opus`, `.ogg`, `.mp3`, `.m4a`, `.wav`, `.flac`, `.aac`). Switch versions on the folder screen.
+Zero-build offline PWA audio player for long mixes, podcasts, and local folders. Open [`index.html`](index.html) *(routes to the last selected version)*, [`stable/index.html`](stable/index.html) *(Stable)*, or [`beta/index.html`](beta/index.html) *(Beta)*, pick a mode, and drop a folder (`.opus`, `.ogg`, `.mp3`, `.m4a`, `.wav`, `.flac`, `.aac`; audio-only `.mp4`, `.m4v`, `.mov`, `.webm`). Switch versions on the folder screen.
 
 <p align="center">
   <img src="assets/demo.gif" alt="Offline Tape Player demo" width="360"><br>
@@ -101,7 +101,7 @@ Procedural Web Audio play-along mode built around a 10-petal pentatonic glucopho
 
 ## Pack Tool (`tools/pack_tape.sh`)
 
-Merges a folder of audio files into a single streamable `128k` Ogg Opus file with smooth `afade` transitions (`FADE=1.5`s by default, `FADE=0` to disable) and writes/updates its timestamp section in `_about.md` *(requires `ffmpeg` & `ffprobe`)*:
+Merges a folder of audio/video files into a single streamable `128k` Ogg Opus file with smooth `afade` transitions (`FADE=1.5`s by default, `FADE=0` to disable) and writes/updates its timestamp section in `_about.md` *(requires `ffmpeg` & `ffprobe`)*:
 
 ```bash
 ./tools/pack_tape.sh <input_dir> [mix_name] [output_dir]
