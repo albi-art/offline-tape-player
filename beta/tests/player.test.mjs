@@ -5724,6 +5724,7 @@ test('[beta/index.html] Player Info modal opens on hold of i / Shift+I and branc
   assert.ok(idxClip < idxFooterLeft && idxFooterLeft < idxJam && idxJam < idxMed && idxMed < idxGh, 'Expected footer: Jam & Meditation on left, GitHub on right');
   assert.match(infoHtml, /id="infoGuideKeysIco"><svg/);
   assert.match(infoHtml, /id="infoGuideTouchIco" hidden><svg/);
+  assert.match(infoHtml, />TTS</);
   const sheetsCss = readRepoFile('beta/css/sheets.css');
   assert.match(sheetsCss, /grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)/);
 
