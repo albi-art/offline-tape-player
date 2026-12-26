@@ -3,11 +3,12 @@
   'use strict';
 
   const ns = /** @type {any} */ (window).TapeBeta = /** @type {any} */ (window).TapeBeta || {};
-  const { closestEl, clamp } = ns.utils;
+  const { closestEl, clamp, storage } = ns.utils;
 
   const CLOCK_TIMER_PRESETS = [0, 1, 2, 5, 10, 15, 20, 30, 40, 60];
   const CLOCK_TIMER_MAX_MINS = 60;
   const CLOCK_TIMER_NOTE_MAX_LEN = 60;
+  const CLOCK_TIMER_SAVED_MAX = 5;
   const CLOCK_TIMER_SPEECH_DELAY_MS = 950;
   const CROWN_FINE_HOLD_MS = 550;
   const CROWN_FINE_STEP_PX = 14;
@@ -41,6 +42,7 @@
   function createClockController(ctx) {
     const { el, state: s, ui: { showToast, showTimerNoteToast } } = ctx;
     const { bindHoldAction } = ns.ui;
+    const TIMER_NOTES_KEY = ctx.KEYS?.timerNotes || 'tape_timer_notes';
     const getState = () => s;
     const getTargetAudioVolume = () => ctx.player.getTargetAudioVolume();
     const getSharedAudioCtx = () => ctx.sound.getSharedAudioCtx();
@@ -414,6 +416,65 @@
       syncClockCrownTip();
     }
 
+    /** @returns {string[]} */
+    function loadSavedTimerNotes() {
+      const raw = storage.getJson(TIMER_NOTES_KEY);
+      if (!Array.isArray(raw)) return [];
+      /** @type {string[]} */
+      const out = [];
+      const seen = new Set();
+      for (const item of raw) {
+        const clean = normalizeTimerNote(item);
+        if (!clean) continue;
+        const key = clean.toLowerCase();
+        if (seen.has(key)) continue;
+        seen.add(key);
+        out.push(clean);
+        if (out.length >= CLOCK_TIMER_SAVED_MAX) break;
+      }
+      return out;
+    }
+
+    /** @param {string[]} list */
+    function persistSavedTimerNotes(list) {
+      if (list.length) storage.setJson(TIMER_NOTES_KEY, list);
+      else storage.del(TIMER_NOTES_KEY);
+    }
+
+    /** @param {string} raw */
+    function isTimerNoteSaved(raw) {
+      const clean = normalizeTimerNote(raw);
+      if (!clean) return false;
+      const key = clean.toLowerCase();
+      return loadSavedTimerNotes().some((item) => item.toLowerCase() === key);
+    }
+
+    /** @param {string} raw */
+    function toggleSavedTimerNote(raw) {
+      const clean = normalizeTimerNote(raw);
+      if (!clean) return false;
+      const key = clean.toLowerCase();
+      const list = loadSavedTimerNotes();
+      const idx = list.findIndex((item) => item.toLowerCase() === key);
+      if (idx >= 0) {
+        list.splice(idx, 1);
+        persistSavedTimerNotes(list);
+        return false;
+      }
+      const next = [clean, ...list].slice(0, CLOCK_TIMER_SAVED_MAX);
+      persistSavedTimerNotes(next);
+      return true;
+    }
+
+    /** @param {string} raw */
+    function deleteSavedTimerNote(raw) {
+      const clean = normalizeTimerNote(raw);
+      const key = clean.toLowerCase();
+      const next = loadSavedTimerNotes().filter((item) => item.toLowerCase() !== key);
+      persistSavedTimerNotes(next);
+      return next;
+    }
+
     function showTimerNotePrompt() {
       if (clockTimerEndMs <= 0 || clockTimerRinging || typeof showTimerNoteToast !== 'function') return;
       showTimerNoteToast({
@@ -422,6 +483,10 @@
         maxLen: CLOCK_TIMER_NOTE_MAX_LEN,
         promptDurationMs: 6000,
         editDurationMs: 10000,
+        savedNotes: loadSavedTimerNotes(),
+        isSaved: isTimerNoteSaved(clockTimerNote),
+        onToggleSave: (/** @type {string} */ txt) => toggleSavedTimerNote(txt),
+        onDeleteSaved: (/** @type {string} */ txt) => deleteSavedTimerNote(txt),
         onOpenEditor: warmUpSpeech,
         onSave: (/** @type {string} */ next) => {
           setClockTimerNote(next);
@@ -1209,6 +1274,7 @@
       onPurrChange,
       stopClockTimerAlarm,
       setClockTimerNote,
+      getSavedTimerNotes: () => loadSavedTimerNotes(),
       showTimerNotePrompt,
       onTabVisible: () => {
         if (analogClockOn && !isPurrCatVisible()) startAnalogClockLoop();

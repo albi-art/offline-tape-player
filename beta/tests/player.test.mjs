@@ -5064,6 +5064,111 @@ test('[beta/index.html] clock timer voice reminder: prompt toast, 60-char word c
   emitWin('pointerup', { pointerId: 7, clientY: 84 });
   assert.equal(toasts[toasts.length - 1], 'Timer: Off · полив цветов');
   assert.equal(clockCtrl.getState().clockTimerNote, '');
+
+  // 9. Saved reminder presets: bookmark toggle (max 5 deduped), hold/swipe-up menu selection, and delete
+  window.localStorage.removeItem('tape_timer_notes');
+  crownEl.emit('pointerdown', { pointerType: 'mouse', button: 0, pointerId: 8, clientY: 100 });
+  emitWin('pointermove', { pointerId: 8, clientY: 116 });
+  emitWin('pointerup', { pointerId: 8, clientY: 116 });
+  // Set & save 6 distinct notes -> capped at 5 newest-first
+  for (const label of ['Чай', 'Почта', 'Духовка', 'Стирка', 'Цветы', 'Кофе']) {
+    clockCtrl.setClockTimerNote(label);
+    clockEl.emit('click');
+    const saveBtn = toastEl.children[0].children[2];
+    assert.ok(saveBtn, 'Expected bookmark save button next to edit');
+    assert.equal(saveBtn.getAttribute('aria-pressed'), 'false');
+    saveBtn.emit('click');
+    assert.equal(saveBtn.getAttribute('aria-pressed'), 'true');
+  }
+  assert.deepEqual(
+    JSON.parse(window.localStorage.getItem('tape_timer_notes')),
+    ['Кофе', 'Цветы', 'Стирка', 'Духовка', 'Почта']
+  );
+
+  // Toggling bookmark again unsaves the active note
+  clockEl.emit('click');
+  const unsaveBtn = toastEl.children[0].children[2];
+  assert.equal(unsaveBtn.getAttribute('aria-pressed'), 'true');
+  unsaveBtn.emit('click');
+  assert.equal(unsaveBtn.getAttribute('aria-pressed'), 'false');
+  assert.deepEqual(
+    JSON.parse(window.localStorage.getItem('tape_timer_notes')),
+    ['Цветы', 'Стирка', 'Духовка', 'Почта']
+  );
+
+  // Hold (280ms) & release straight off toast keeps menu open; swipe-up + slide selects a note
+  const origElemFromPoint = window.document.elementFromPoint;
+  try {
+    clockEl.emit('click');
+    let promptRow = toastEl.children[0];
+    let menuEl = toastEl.children[1];
+    assert.equal(toastEl.classList.contains('has-saved-notes'), true);
+    promptRow.emit('pointerdown', { pointerType: 'touch', button: 0, pointerId: 20, clientY: 200 });
+    advanceTime(280);
+    assert.equal(menuEl.classList.contains('open'), true);
+    window.document.elementFromPoint = () => null;
+    emitWin('pointerup', { pointerId: 20, clientY: 200 });
+    assert.equal(menuEl.classList.contains('open'), true, 'Releasing on toast without sliding keeps menu open');
+
+    // Delete 'Стирка' via × button inside menu
+    const stirkaOpt = menuEl.children[1];
+    assert.equal(stirkaOpt.getAttribute('data-note'), 'Стирка');
+    stirkaOpt.children[1].emit('click');
+    assert.deepEqual(
+      JSON.parse(window.localStorage.getItem('tape_timer_notes')),
+      ['Цветы', 'Духовка', 'Почта']
+    );
+
+    // Slide directly onto × highlights .hover-del and deletes on release while keeping menu open
+    const pochtaDel = menuEl.children[2].children[1]; // 'Почта' ×
+    assert.equal(pochtaDel.getAttribute('data-note'), 'Почта');
+    Object.setPrototypeOf(pochtaDel, window.Element.prototype);
+    pochtaDel.closest = (sel) => (sel === '.toast-note-del' ? pochtaDel : null);
+    window.document.elementFromPoint = () => pochtaDel;
+    promptRow.emit('pointerdown', { pointerType: 'touch', button: 0, pointerId: 22, clientY: 200 });
+    emitWin('pointermove', { pointerId: 22, clientY: 165 }); // dy = -35 >= 16px swipe up onto ×
+    assert.equal(menuEl.classList.contains('open'), true);
+    assert.equal(pochtaDel.classList.contains('hover-del'), true);
+    emitWin('pointerup', { pointerId: 22, clientY: 165 });
+    assert.deepEqual(
+      JSON.parse(window.localStorage.getItem('tape_timer_notes')),
+      ['Цветы', 'Духовка']
+    );
+    assert.equal(menuEl.classList.contains('open'), true, 'Menu stays open after slide-deleting one item');
+
+    // Releasing on gap/toast inside .toast-timer-note after hovering menu still keeps menu open
+    const gapEl = {};
+    Object.setPrototypeOf(gapEl, window.Element.prototype);
+    gapEl.closest = (sel) => (sel === '.toast-timer-note' ? toastEl : null);
+    window.document.elementFromPoint = () => gapEl;
+    promptRow.emit('pointerdown', { pointerType: 'touch', button: 0, pointerId: 23, clientY: 200 });
+    emitWin('pointermove', { pointerId: 23, clientY: 170 });
+    emitWin('pointerup', { pointerId: 23, clientY: 170 });
+    assert.equal(menuEl.classList.contains('open'), true, 'Releasing on gap inside toast keeps menu open');
+
+    // Swipe up opens menu immediately; releasing on an option picks it
+    const targetOpt = menuEl.children[1]; // 'Духовка'
+    Object.setPrototypeOf(targetOpt, window.Element.prototype);
+    targetOpt.closest = (sel) => (sel === '.toast-note-opt' ? targetOpt : null);
+    window.document.elementFromPoint = () => targetOpt;
+    promptRow.emit('pointerdown', { pointerType: 'touch', button: 0, pointerId: 21, clientY: 200 });
+    emitWin('pointermove', { pointerId: 21, clientY: 170 }); // dy = -30 >= 16px swipe up
+    assert.equal(menuEl.classList.contains('open'), true);
+    emitWin('pointerup', { pointerId: 21, clientY: 170 });
+    assert.equal(clockCtrl.getState().clockTimerNote, 'Духовка');
+    assert.equal(toastEl.classList.contains('toast-timer-prompt'), false);
+
+    // Deleting remaining saved notes clears localStorage key completely
+    clockEl.emit('click');
+    menuEl = toastEl.children[1];
+    while (menuEl.children.length > 0) {
+      menuEl.children[0].children[1].emit('click');
+    }
+    assert.equal(window.localStorage.getItem('tape_timer_notes'), null);
+    assert.equal(toastEl.classList.contains('has-saved-notes'), false);
+  } finally {
+    window.document.elementFromPoint = origElemFromPoint;
+  }
 });
 
 test('[beta/index.html] ALLOWED_EXTS accepts audio-only video containers (.mp4, .m4v, .mov, .webm) and ignores .avi', async () => {

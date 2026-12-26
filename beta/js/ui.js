@@ -78,6 +78,15 @@
     /** @type {number | undefined} */
     let ttsHideTimer;
     let noticeUntil = 0;
+    /** @type {(() => void) | null} */
+    let cleanupPromptMenu = null;
+    const clearPromptMenu = () => {
+      if (!cleanupPromptMenu) return;
+      const fn = cleanupPromptMenu;
+      cleanupPromptMenu = null;
+      fn();
+    };
+    const BOOKMARK_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12a1 1 0 0 1 1 1v15l-7-4-7 4V5a1 1 0 0 1 1-1z"/></svg>';
     /** @type {{ row: HTMLElement, meta: HTMLButtonElement, preview: HTMLSpanElement, prevBtn: HTMLButtonElement, toggleBtn: HTMLButtonElement, nextBtn: HTMLButtonElement, stopBtn: HTMLButtonElement } | null} */
     let ttsDom = null;
     /** @type {{ onPrev?: () => void, onToggle?: () => void, onNext?: () => void, onRate?: () => void, onStop?: () => void }} */
@@ -88,11 +97,12 @@
      */
     function showToast(msg, durationMs = 1500) {
       if (!toastEl) return;
+      clearPromptMenu();
       clearTimeout(ttsHideTimer);
       ttsHideTimer = undefined;
       ttsDom = null;
       toastEl.onclick = null;
-      toastEl.classList.remove('interactive', 'toast-timer-note', 'toast-timer-prompt', 'toast-tts', 'tts-clean');
+      toastEl.classList.remove('interactive', 'toast-timer-note', 'toast-timer-prompt', 'has-saved-notes', 'note-menu-open', 'toast-tts', 'tts-clean');
       toastEl.textContent = msg;
       toastEl.classList.add('show');
       clearTimeout(toastTimer);
@@ -170,21 +180,23 @@
       rangeWrap.append(plusLabel, range, centerMark, minusLabel);
       control.append(labelBtn, rangeWrap);
       toastEl.replaceChildren(control);
+      clearPromptMenu();
       clearTimeout(ttsHideTimer);
       ttsHideTimer = undefined;
       ttsDom = null;
       toastEl.onclick = null;
-      toastEl.classList.remove('toast-timer-note', 'toast-timer-prompt', 'toast-tts', 'tts-clean');
+      toastEl.classList.remove('toast-timer-note', 'toast-timer-prompt', 'has-saved-notes', 'note-menu-open', 'toast-tts', 'tts-clean');
       toastEl.classList.add('interactive', 'show');
       refreshTimer();
     }
 
     /**
-     * Interactive timer toast with a `+ note` / `edit` prompt that expands into an auto-focused input.
-     * @param {{ label: string, note?: string, maxLen?: number, promptDurationMs?: number, editDurationMs?: number, onOpenEditor?: () => void, onSave?: (note: string) => void }} opts
+     * Interactive timer toast with a `+ note` / `edit` prompt, save toggle, and upward saved-notes menu.
+     * @param {{ label: string, note?: string, maxLen?: number, promptDurationMs?: number, editDurationMs?: number, savedNotes?: string[], isSaved?: boolean, onToggleSave?: (note: string) => boolean, onDeleteSaved?: (note: string) => string[] | void, onOpenEditor?: () => void, onSave?: (note: string) => void }} opts
      */
     function showTimerNoteToast(opts) {
       if (!toastEl) return;
+      clearPromptMenu();
       clearTimeout(pendingSliderTimer);
       clearTimeout(toastTimer);
       clearTimeout(ttsHideTimer);
@@ -197,6 +209,10 @@
         maxLen = 60,
         promptDurationMs = 6000,
         editDurationMs = 10000,
+        savedNotes = [],
+        isSaved = false,
+        onToggleSave,
+        onDeleteSaved,
         onOpenEditor,
         onSave
       } = opts;
@@ -218,18 +234,20 @@
       const finalizeNote = (raw) => trimAtWord(String(raw || '').replace(/\s+/g, ' ').trim()).trim();
 
       const hideInteractiveToast = () => {
+        clearPromptMenu();
         clearTimeout(toastTimer);
         toastTimer = undefined;
         ttsDom = null;
         toastEl.onclick = null;
-        toastEl.classList.remove('show', 'interactive', 'toast-timer-note', 'toast-timer-prompt', 'toast-tts', 'tts-clean');
+        toastEl.classList.remove('show', 'interactive', 'toast-timer-note', 'toast-timer-prompt', 'has-saved-notes', 'note-menu-open', 'toast-tts', 'tts-clean');
       };
 
       const renderEditor = () => {
+        clearPromptMenu();
         clearTimeout(toastTimer);
         ttsDom = null;
         toastEl.onclick = null;
-        toastEl.classList.remove('toast-timer-prompt', 'toast-tts', 'tts-clean');
+        toastEl.classList.remove('toast-timer-prompt', 'has-saved-notes', 'note-menu-open', 'toast-tts', 'tts-clean');
         const row = document.createElement('div');
         row.className = 'toast-note-row editing';
 
@@ -319,6 +337,20 @@
 
       const renderPrompt = () => {
         ttsDom = null;
+        let currentSaved = Array.isArray(savedNotes) ? savedNotes.slice(0, 5) : [];
+        let savedFlag = Boolean(isSaved);
+        let menuOpen = false;
+        let holdId = -1;
+        let startY = 0;
+        let movedToMenu = false;
+        let suppressClick = false;
+        /** @type {number | undefined} */
+        let holdTimer;
+        /** @type {HTMLElement | null} */
+        let hovOpt = null;
+        /** @type {HTMLElement | null} */
+        let hovDel = null;
+
         const row = document.createElement('div');
         row.className = 'toast-note-row';
 
@@ -332,10 +364,225 @@
         btn.textContent = note ? 'edit' : '+ note';
         btn.setAttribute('aria-label', note ? 'Edit reminder' : 'Add voice reminder');
 
+        /** @type {HTMLButtonElement | null} */
+        let saveBtn = null;
+
+        const menuEl = document.createElement('div');
+        menuEl.className = 'toast-note-menu';
+        menuEl.setAttribute('role', 'menu');
+        menuEl.setAttribute('aria-label', 'Saved reminders');
+
+        const restartPromptTimer = () => {
+          clearTimeout(toastTimer);
+          toastTimer = window.setTimeout(hideInteractiveToast, promptDurationMs);
+        };
+
+        const closeMenu = () => {
+          menuOpen = false;
+          menuEl.classList.remove('open');
+          toastEl.classList.remove('note-menu-open');
+          row.classList.remove('holding');
+          hovOpt?.classList.remove('hover-opt');
+          hovOpt = null;
+          hovDel?.classList.remove('hover-del');
+          hovDel = null;
+        };
+
+        const openMenu = () => {
+          if (!currentSaved.length) return;
+          menuOpen = true;
+          clearTimeout(toastTimer);
+          toastTimer = undefined;
+          menuEl.classList.add('open');
+          toastEl.classList.add('note-menu-open');
+          row.classList.add('holding');
+        };
+
+        /** @param {string} txt */
+        const deleteSavedNote = (txt) => {
+          const updated = onDeleteSaved?.(txt);
+          if (Array.isArray(updated)) {
+            currentSaved = updated.slice(0, 5);
+          } else {
+            const key = txt.toLowerCase();
+            currentSaved = currentSaved.filter((item) => item.toLowerCase() !== key);
+          }
+          if (note && note.toLowerCase() === txt.toLowerCase() && saveBtn) {
+            savedFlag = false;
+            saveBtn.classList.remove('saved');
+            saveBtn.setAttribute('aria-pressed', 'false');
+            saveBtn.setAttribute('aria-label', 'Save reminder');
+          }
+          syncMenuRows();
+          if (!currentSaved.length) {
+            closeMenu();
+            restartPromptTimer();
+          }
+        };
+
+        const syncMenuRows = () => {
+          toastEl.classList.toggle('has-saved-notes', currentSaved.length > 0);
+          /** @type {HTMLElement[]} */
+          const items = [];
+          for (const txt of currentSaved) {
+            const opt = document.createElement('div');
+            opt.className = 'toast-note-opt';
+            opt.setAttribute('role', 'menuitem');
+            opt.setAttribute('data-note', txt);
+
+            const txtSpan = document.createElement('span');
+            txtSpan.className = 'toast-note-opt-text';
+            txtSpan.textContent = txt;
+
+            const delBtn = document.createElement('button');
+            delBtn.type = 'button';
+            delBtn.className = 'toast-note-del';
+            delBtn.textContent = '×';
+            delBtn.setAttribute('data-note', txt);
+            delBtn.setAttribute('aria-label', 'Delete saved reminder');
+            delBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
+            delBtn.addEventListener('click', (e) => {
+              e.stopPropagation();
+              deleteSavedNote(txt);
+            });
+
+            opt.addEventListener('click', (e) => {
+              e.stopPropagation();
+              hideInteractiveToast();
+              onSave?.(txt);
+            });
+            opt.append(txtSpan, delBtn);
+            items.push(opt);
+          }
+          menuEl.replaceChildren(...items);
+        };
+
+        /** @param {PointerEvent} e */
+        const targetAt = (e) => {
+          const hit = typeof document.elementFromPoint === 'function'
+            ? document.elementFromPoint(e.clientX, e.clientY)
+            : null;
+          if (!hit) return { opt: null, del: null };
+          const del = closestEl(hit, '.toast-note-del');
+          if (del && (!menuEl.contains || menuEl.contains(del))) return { opt: null, del };
+          const opt = closestEl(hit, '.toast-note-opt');
+          return { opt: opt && (!menuEl.contains || menuEl.contains(opt)) ? opt : null, del: null };
+        };
+
+        /** @param {PointerEvent} e */
+        const onRowPointerDown = (e) => {
+          if (e.pointerType === 'mouse' && e.button !== 0) return;
+          if (closestEl(e.target, '.toast-note-menu, .toast-note-save-btn')) return;
+          e.stopPropagation();
+          if (!currentSaved.length) return;
+          holdId = e.pointerId;
+          startY = e.clientY;
+          movedToMenu = false;
+          suppressClick = false;
+          try { row.setPointerCapture?.(e.pointerId); } catch {}
+          clearTimeout(holdTimer);
+          holdTimer = window.setTimeout(() => {
+            holdTimer = undefined;
+            if (holdId !== e.pointerId) return;
+            openMenu();
+          }, 280);
+        };
+
+        /** @param {PointerEvent} e */
+        const onWinPointerMove = (e) => {
+          if (holdId === -1 || e.pointerId !== holdId) return;
+          if (!menuOpen && (startY - e.clientY) >= 16) {
+            clearTimeout(holdTimer);
+            holdTimer = undefined;
+            openMenu();
+          }
+          if (!menuOpen) return;
+          const { opt, del } = targetAt(e);
+          if (opt || del) movedToMenu = true;
+          if (opt !== hovOpt) {
+            hovOpt?.classList.remove('hover-opt');
+            hovOpt = opt;
+            hovOpt?.classList.add('hover-opt');
+          }
+          if (del !== hovDel) {
+            hovDel?.classList.remove('hover-del');
+            hovDel = del;
+            hovDel?.classList.add('hover-del');
+          }
+        };
+
+        /** @param {TouchEvent} e */
+        const onWinTouchMove = (e) => {
+          if (menuOpen && holdId !== -1) e.preventDefault();
+        };
+
+        /** @param {PointerEvent | null} e */
+        const finishHold = (e) => {
+          if (e && e.pointerId !== holdId) return;
+          clearTimeout(holdTimer);
+          holdTimer = undefined;
+          const pid = holdId;
+          holdId = -1;
+          try { if (pid !== -1 && row.hasPointerCapture?.(pid)) row.releasePointerCapture(pid); } catch {}
+          row.classList.remove('holding');
+          hovOpt?.classList.remove('hover-opt');
+          hovOpt = null;
+          hovDel?.classList.remove('hover-del');
+          hovDel = null;
+          if (!menuOpen) return;
+          suppressClick = true;
+          window.setTimeout(() => { suppressClick = false; }, 0);
+          if (!e) {
+            closeMenu();
+            restartPromptTimer();
+            return;
+          }
+          const { opt: pickedOpt, del: pickedDel } = targetAt(e);
+          if (pickedDel) {
+            const val = pickedDel.getAttribute('data-note') || '';
+            if (val) deleteSavedNote(val);
+          } else if (pickedOpt) {
+            const val = pickedOpt.getAttribute('data-note') || '';
+            hideInteractiveToast();
+            if (val) onSave?.(val);
+          } else if (movedToMenu && !closestEl(typeof document.elementFromPoint === 'function' ? document.elementFromPoint(e.clientX, e.clientY) : null, '.toast-timer-note')) {
+            closeMenu();
+            restartPromptTimer();
+          }
+          movedToMenu = false;
+        };
+
+        /** @param {PointerEvent} e */
+        const onWinPointerUp = (e) => finishHold(e);
+        /** @param {PointerEvent} e */
+        const onWinPointerCancel = (e) => { if (e.pointerId === holdId) finishHold(null); };
+        /** @param {PointerEvent} e */
+        const onDocPointerDown = (e) => {
+          if (!menuOpen) return;
+          if (toastEl.contains?.(/** @type {any} */ (e.target))) return;
+          hideInteractiveToast();
+        };
+
+        cleanupPromptMenu = () => {
+          clearTimeout(holdTimer);
+          holdTimer = undefined;
+          window.removeEventListener?.('pointermove', onWinPointerMove);
+          window.removeEventListener?.('touchmove', onWinTouchMove);
+          window.removeEventListener?.('pointerup', onWinPointerUp);
+          window.removeEventListener?.('pointercancel', onWinPointerCancel);
+          document.removeEventListener?.('pointerdown', onDocPointerDown);
+        };
+
+        window.addEventListener?.('pointermove', onWinPointerMove);
+        window.addEventListener?.('touchmove', onWinTouchMove, { passive: false });
+        window.addEventListener?.('pointerup', onWinPointerUp);
+        window.addEventListener?.('pointercancel', onWinPointerCancel);
+        document.addEventListener?.('pointerdown', onDocPointerDown);
+
         let opened = false;
         const openEditor = (/** @type {Event} */ e) => {
           e.stopPropagation();
-          if (opened) return;
+          if (opened || suppressClick || menuOpen) return;
           opened = true;
           toastEl.onclick = null;
           toastEl.classList.remove('toast-timer-prompt');
@@ -346,13 +593,40 @@
         btn.addEventListener('click', openEditor);
         row.addEventListener('click', openEditor);
         toastEl.onclick = openEditor;
-
-        row.addEventListener('pointerdown', (e) => e.stopPropagation());
+        row.addEventListener('pointerdown', onRowPointerDown);
+        menuEl.addEventListener('pointerdown', (e) => e.stopPropagation());
+        menuEl.addEventListener('click', (e) => e.stopPropagation());
 
         row.append(summary, btn);
-        toastEl.replaceChildren(row);
+        if (note && onToggleSave) {
+          saveBtn = document.createElement('button');
+          saveBtn.type = 'button';
+          saveBtn.className = savedFlag ? 'toast-note-save-btn saved' : 'toast-note-save-btn';
+          saveBtn.innerHTML = BOOKMARK_SVG;
+          saveBtn.setAttribute('aria-pressed', String(savedFlag));
+          saveBtn.setAttribute('aria-label', savedFlag ? 'Remove from saved reminders' : 'Save reminder');
+          saveBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
+          saveBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            savedFlag = Boolean(onToggleSave(note));
+            if (saveBtn) {
+              saveBtn.classList.toggle('saved', savedFlag);
+              saveBtn.setAttribute('aria-pressed', String(savedFlag));
+              saveBtn.setAttribute('aria-label', savedFlag ? 'Remove from saved reminders' : 'Save reminder');
+            }
+            const key = note.toLowerCase();
+            currentSaved = currentSaved.filter((item) => item.toLowerCase() !== key);
+            if (savedFlag) currentSaved = [note, ...currentSaved].slice(0, 5);
+            syncMenuRows();
+            if (!menuOpen) restartPromptTimer();
+          });
+          row.append(saveBtn);
+        }
+
+        syncMenuRows();
+        toastEl.replaceChildren(row, menuEl);
         toastEl.classList.add('interactive', 'toast-timer-note', 'toast-timer-prompt', 'show');
-        toastTimer = window.setTimeout(hideInteractiveToast, promptDurationMs);
+        restartPromptTimer();
       };
 
       renderPrompt();
@@ -365,6 +639,7 @@
      */
     function showTtsToast(opts) {
       if (!toastEl) return;
+      clearPromptMenu();
       clearTimeout(pendingSliderTimer);
       clearTimeout(toastTimer);
       clearTimeout(ttsHideTimer);
@@ -432,13 +707,14 @@
         ttsDom.nextBtn.disabled = index >= total - 1;
       }
 
-      toastEl.classList.remove('toast-timer-note', 'toast-timer-prompt');
+      toastEl.classList.remove('toast-timer-note', 'toast-timer-prompt', 'has-saved-notes', 'note-menu-open');
       toastEl.classList.toggle('tts-clean', Boolean(clean));
       toastEl.classList.add('interactive', 'toast-tts', 'show');
     }
 
     function hideTtsToast() {
       if (!toastEl?.classList?.contains('toast-tts')) return;
+      clearPromptMenu();
       clearTimeout(toastTimer);
       toastTimer = undefined;
       clearTimeout(ttsHideTimer);

@@ -50,7 +50,8 @@
     clockOffset: PREFIX + 'clock_offset',
     sleepTs: PREFIX + 'sleep_ts',
     bgColor: PREFIX + 'bg_color',
-    obsidian: PREFIX + 'obsidian'
+    obsidian: PREFIX + 'obsidian',
+    timerNotes: PREFIX + 'timer_notes'
   };
   const ALLOWED_EXTS = new Set(['opus', 'ogg', 'mp3', 'm4a', 'wav', 'flac', 'aac', 'mp4', 'm4v', 'mov', 'webm']);
   ns.ALLOWED_EXTS = ALLOWED_EXTS;
