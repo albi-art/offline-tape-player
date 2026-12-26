@@ -127,9 +127,29 @@
       }
     });
     bindHoldAction(el.aboutBtn, {
-      onClick: () => ctx.setSheets(false, !el.aboutSheet.classList.contains('open'), false),
-      onHold: () => { window.open('https://github.com/albi-art/offline-tape-player', '_blank', 'noopener,noreferrer'); }
+      onClick: () => {
+        if (el.infoSheet?.classList.contains('open') || el.hotkeysSheet?.classList.contains('open')) {
+          ctx.setSheets(false, false, false, false);
+        } else {
+          ctx.setSheets(false, !el.aboutSheet.classList.contains('open'), false, false);
+        }
+      },
+      onHold: () => ctx.setSheets(false, false, false, !el.infoSheet?.classList.contains('open'))
     });
+    el.hotkeysCloseBtn?.addEventListener('click', () => ctx.setSheets(false, false, false, false));
+    el.infoCloseBtn?.addEventListener('click', () => ctx.setSheets(false, false, false, false));
+    el.infoJamBtn?.addEventListener('click', () => {
+      ctx.setSheets(false, false, false, false);
+      if (el.jamOverlay?.classList.contains('open')) ctx.jam?.close?.();
+      else ctx.jam?.open?.({ fromMeditation: false });
+    });
+    el.infoMeditationBtn?.addEventListener('click', () => {
+      ctx.setSheets(false, false, false, false);
+      const cs = ctx.clock.getState();
+      if (!cs.analogClockOn) ctx.clock.setAnalogClock(true, true);
+      ctx.clock.setClockBreath(!cs.breathOn, true);
+    });
+    el.infoGuideBtn?.addEventListener('click', () => ctx.setSheets(false, false, true, false));
     let suppressLauncherClickUntil = 0;
     el.openBtn.onclick = () => {
       if (performance.now() < suppressLauncherClickUntil) return;
@@ -185,6 +205,14 @@
     };
 
     const shareIo = bindShareAndLifecycleEvents(ctx);
+    el.infoShareBtn?.addEventListener('click', () => {
+      ctx.setSheets(false, false, false, false);
+      shareIo.openAppQrPopup();
+    });
+    el.infoClipboardBtn?.addEventListener('click', () => {
+      ctx.setSheets(false, false, false, false);
+      shareIo.readClipboardToTts?.();
+    });
 
     el.curTime.onpointerenter = () => { s.curTimeHovering = true; ctx.player.renderCurTime(); };
     el.curTime.onpointerleave = () => { s.curTimeHovering = false; ctx.player.renderCurTime(); };
@@ -440,6 +468,9 @@
       actions: {
         closeObsidianModal: () => ctx.obsidian.closeObsidianModal(),
         closeJamMode: () => ctx.jam?.close?.(),
+        isJamHotkeysOpen: () => Boolean(ctx.jam?.isHotkeysOpen?.()),
+        toggleJamHotkeys: () => ctx.jam?.toggleHotkeys?.(),
+        closeJamHotkeys: () => ctx.jam?.closeHotkeys?.(),
         toggleJamMode: () => ctx.jam?.toggle?.(),
         toggleJamGroove: () => ctx.jam?.toggleGroove?.(),
         playJamPetal: (idx) => ctx.jam?.playPetal?.(idx),

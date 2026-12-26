@@ -5,7 +5,7 @@
   const ns = /** @type {any} */ (window).TapeBeta;
   const {
     clamp, storage, clampPlaybackPos, formatTime, formatCompactDuration, stripExtension,
-    hashTrackName, encodeBase64Url, decodeBase64Url, registerOfflineServiceWorker, buildThemePalette, parseGrayLevel
+    hashTrackName, encodeBase64Url, decodeBase64Url, registerOfflineServiceWorker, buildThemePalette, parseGrayLevel, isMobileDevice
   } = ns.utils;
   const { sanitizeHref, parseTimestampSec, renderMarkdown } = ns.markdown;
   const { CASSETTE } = ns.cassette;
@@ -93,11 +93,12 @@
     pickBtn: $('pickFolderBtn'), folderLbl: $('folderLabel'), folderIn: /** @type {HTMLInputElement} */ ($('folderInput')),
     pastePrompt: $('pastePrompt'), pastePromptMeta: $('pastePromptMeta'),
     pasteRadioChk: /** @type {HTMLInputElement} */ ($('pasteRadioChk')), pasteTrackWrap: $('pasteTrackWrap'), pasteTrackChk: /** @type {HTMLInputElement} */ ($('pasteTrackChk')), pasteApplyBtn: $('pasteApplyBtn'), pasteCancelBtn: $('pasteCancelBtn'),
-    qrPopup: $('qrPopup'), qrCloseBtn: $('qrCloseBtn'), qrCanvas: /** @type {HTMLCanvasElement} */ ($('qrCanvas')), qrLinkPreview: $('qrLinkPreview'), qrCopyBtn: $('qrCopyBtn'), qrActiveOnlyWrap: $('qrActiveOnlyWrap'), qrActiveOnlyChk: /** @type {HTMLInputElement} */ ($('qrActiveOnlyChk')), qrActiveOnlyLabel: $('qrActiveOnlyLabel'), qrActionsRow: $('qrActionsRow'), qrShareZipBtn: $('qrShareZipBtn'),
+    qrPopup: $('qrPopup'), qrPopupTitle: $('qrPopupTitle'), qrCloseBtn: $('qrCloseBtn'), qrCanvas: /** @type {HTMLCanvasElement} */ ($('qrCanvas')), qrLinkPreview: $('qrLinkPreview'), qrCopyBtn: $('qrCopyBtn'), qrActiveOnlyWrap: $('qrActiveOnlyWrap'), qrActiveOnlyChk: /** @type {HTMLInputElement} */ ($('qrActiveOnlyChk')), qrActiveOnlyLabel: $('qrActiveOnlyLabel'), qrActionsRow: $('qrActionsRow'), qrShareZipBtn: $('qrShareZipBtn'), qrShareSessionBtn: $('qrShareSessionBtn'),
     obsPopup: $('obsPopup'), obsCloseBtn: $('obsCloseBtn'), obsForm: $('obsForm'),
     obsNoteInput: /** @type {HTMLInputElement} */ ($('obsNoteInput')), obsHeadingInput: /** @type {HTMLInputElement} */ ($('obsHeadingInput')), obsCancelBtn: $('obsCancelBtn'),
     toast: $('toastEl'), tooltip: $('uiTooltip'), swUpdateBtn: $('swUpdateBtn'),
-    hotkeysSheet: $('hotkeysSheet'), hotkeysBody: $('hotkeysBody'), hotkeysGrid: $('hotkeysGrid'),
+    hotkeysSheet: $('hotkeysSheet'), hotkeysTitle: $('hotkeysTitle'), hotkeysCloseBtn: $('hotkeysCloseBtn'), hotkeysBody: $('hotkeysBody'), hotkeysGrid: $('hotkeysGrid'),
+    infoSheet: $('infoSheet'), infoCloseBtn: $('infoCloseBtn'), infoJamBtn: $('infoJamBtn'), infoMeditationBtn: $('infoMeditationBtn'), infoShareBtn: $('infoShareBtn'), infoGuideBtn: $('infoGuideBtn'), infoGuideKeysIco: $('infoGuideKeysIco'), infoGuideTouchIco: $('infoGuideTouchIco'), infoClipboardBtn: $('infoClipboardBtn'),
     jamOverlay: $('jamOverlay')
   };
 
@@ -396,7 +397,7 @@
     MODES: { MODE_NORMAL, MODE_RANDOM_PLUS, MODE_RADIO },
     state: appState,
     ui: { showToast, showSliderToast, showTimerNoteToast, showTtsToast, hideTtsToast, setTip, hideTooltip, bindTooltips, renderQrPopup, closeQrPopup, getCurrentQrLink, syncBgColor, setBgColor, setBgMode, syncBgImageUI, loadBgColor },
-    setSheets: (/** @type {boolean} */ plOpen, /** @type {boolean} */ abOpen, /** @type {boolean} */ hkOpen) => setSheets(plOpen, abOpen, hkOpen),
+    setSheets: (/** @type {boolean} */ plOpen, /** @type {boolean} */ abOpen, /** @type {boolean} */ hkOpen, /** @type {boolean} */ infoOpen) => setSheets(plOpen, abOpen, hkOpen, infoOpen),
     toggleAboutHeading: (/** @type {Element | null} */ hEl, /** @type {boolean | undefined} */ forceOpen) => toggleAboutHeading(hEl, forceOpen)
   };
 
@@ -559,14 +560,11 @@
   /**
    * @param {boolean} plOpen
    * @param {boolean} abOpen
+   * @param {boolean} [hkOpen]
+   * @param {boolean} [infoOpen]
    */
-  /**
-   * @param {boolean} plOpen
-   * @param {boolean} abOpen
-   * @param {boolean} hkOpen
-   */
-  function setSheets(plOpen, abOpen, hkOpen = false) {
-    if ((plOpen || abOpen || hkOpen) && uiHidden) playerCtrl.setUiHidden(false);
+  function setSheets(plOpen, abOpen, hkOpen = false, infoOpen = false) {
+    if ((plOpen || abOpen || hkOpen || infoOpen) && uiHidden) playerCtrl.setUiHidden(false);
     clearSheetChime();
     if (!plOpen) {
       plExpanded = false;
@@ -576,60 +574,136 @@
     el.obsPopup?.classList.remove('open');
     el.plSheet.classList.toggle('open', !!plOpen);
     el.aboutSheet.classList.toggle('open', !!abOpen);
-    el.hotkeysSheet.classList.toggle('open', !!hkOpen);
-    el.playerSheet.classList.toggle('covered', !!plOpen || !!abOpen || !!hkOpen);
-    el.aboutBtn.classList.toggle('open', !!abOpen);
-    el.aboutBtn.setAttribute('aria-expanded', String(!!abOpen));
+    el.hotkeysSheet?.classList.toggle('open', !!hkOpen);
+    el.infoSheet?.classList.toggle('open', !!infoOpen);
+    el.playerSheet.classList.toggle('covered', !!plOpen || !!abOpen || !!hkOpen || !!infoOpen);
+    el.aboutBtn.classList.toggle('open', !!abOpen || !!infoOpen);
+    el.aboutBtn.setAttribute('aria-expanded', String(!!abOpen || !!infoOpen));
     if (plOpen && curIdx >= 0) requestAnimationFrame(() => el.plEl.children[curIdx]?.scrollIntoView({ block: 'nearest' }));
     if (abOpen) renderAbout();
     if (hkOpen) renderHotkeys();
+    if (infoOpen) renderInfo();
+  }
+
+  function renderInfo() {
+    const isMobile = isMobileDevice();
+    if (el.infoJamBtn) {
+      const jamLabel = el.jamOverlay?.classList.contains('open') ? 'Exit Jam' : 'Jam Mode';
+      el.infoJamBtn.setAttribute('aria-label', jamLabel);
+      el.infoJamBtn.setAttribute('data-tip', jamLabel);
+    }
+    if (el.infoMeditationBtn) {
+      const medOn = Boolean(clockCtrl.getState().breathOn);
+      const medLabel = medOn ? 'Stop Meditation' : 'Meditation';
+      el.infoMeditationBtn.classList.toggle('active', medOn);
+      el.infoMeditationBtn.setAttribute('aria-pressed', String(medOn));
+      el.infoMeditationBtn.setAttribute('aria-label', medLabel);
+      el.infoMeditationBtn.setAttribute('data-tip', medLabel);
+    }
+    if (el.infoGuideBtn) {
+      const guideLabel = isMobile ? 'Gestures' : 'Hotkeys';
+      el.infoGuideBtn.setAttribute('aria-label', guideLabel);
+      el.infoGuideBtn.setAttribute('data-tip', guideLabel);
+    }
+    if (el.infoGuideKeysIco) el.infoGuideKeysIco.hidden = isMobile;
+    if (el.infoGuideTouchIco) el.infoGuideTouchIco.hidden = !isMobile;
+    if (el.infoClipboardBtn) {
+      el.infoClipboardBtn.hidden = !isMobile;
+    }
   }
 
   function renderHotkeys() {
     if (!el.hotkeysGrid) return;
-    
-    const sections = [
-      { title: 'Playback', keys: [
-        ['Esc', 'Close All'],
-        ['Space', 'Play / Pause'],
-        ['← →', 'Seek ±5s'],
-        ['↑ ↓', 'Previous / Next track'],
-        ['Alt/Cmd + ↑ ↓', 'Volume ±5%'],
-        ['M', 'Mute'],
-        ['Shift+M', 'Meditation'],
-        ['Shift+J', 'Jam Mode']
-      ]},
-      { title: 'Modes', keys: [
-        ['R', 'Radio'],
-        ['Shift+R', 'Random+'],
-        ['S', 'Shuffle'],
-        ['L', 'Loop'],
-        ['N', 'Noise'],
-        ['Shift+N', 'All Ambient'],
-        ['A', 'Spatial Audio'],
-        ['Shift+A', 'Vocal Cut'],
-        ['E', 'EQ Toggle']
-      ]},
-      { title: 'Interface', keys: [
-        ['C', 'Clock'],
-        ['Shift+C', 'Calendar'],
-        ['P', 'Playlist'],
-        ['I', 'About'],
-        ['O', 'Obsidian'],
-        ['H', 'Hide Player'],
-        ['V', 'Minimal View'],
-        ['Enter', 'Open Folder']
-      ]},
-      { title: 'Actions', keys: [
-        ['Shift+T', 'Chime'],
-        ['Shift+W', 'Stopwatch'],
-        ['Shift+I', 'GitHub'],
-        ['Shift+S', 'Save State'],
-        ['Cmd/Ctrl+C', 'Share QR'],
-        ['Cmd/Ctrl+V', 'Apply Session'],
-        ['Cmd/Ctrl+X', 'Clear Session']
-      ]}
-    ];
+    const isMobile = isMobileDevice();
+    if (el.hotkeysTitle) el.hotkeysTitle.textContent = isMobile ? 'Gestures' : 'Hotkeys';
+    el.hotkeysSheet?.setAttribute('aria-label', isMobile ? 'Touch Gestures' : 'Keyboard Shortcuts');
+
+    const sections = isMobile
+      ? [
+          { title: 'Player', keys: [
+            ['Tap deck', 'Clean Mode'],
+            ['Swipe ↑ / ↓', 'Playlist / Min'],
+            ['Hold time', 'Share QR'],
+            ['Hold dur', 'Loop track'],
+            ['Hold Play', 'Speed menu'],
+            ['Hold ◀ / ▶', 'Seek ±5s / 15s'],
+            ['Hold bar', 'Chime · ↔ sleep']
+          ]},
+          { title: 'Clock & Ambient', keys: [
+            ['Left reel', 'Clock · Calendar'],
+            ['Hold clock', 'Meditation'],
+            ['Tap clock (Med.)', 'Jam Mode'],
+            ['Swipe clock/cat', '2D EQ pad'],
+            ['Crown', 'Timer 1–60m'],
+            ['Hold bg', 'Purr · Noise · Fire'],
+            ['2-finger tap', 'All ambient'],
+            ['Swipe bg ↔', 'Accent color']
+          ]},
+          { title: 'Info, Jam & TTS', keys: [
+            ['Hold i', 'Player Info'],
+            ['Read Clipboard', 'Speak text'],
+            ['Jam: slide', 'Glissando'],
+            ['Jam: 2× bg', 'Clean Mode'],
+            ['Jam: door', 'Exit Jam']
+          ]}
+        ]
+      : [
+          { title: 'Playback', keys: [
+            ['Esc', 'Close All'],
+            ['Space', 'Play / Pause'],
+            ['← →', 'Seek ±5s'],
+            ['↑ ↓', 'Prev / Next'],
+            ['Alt/Cmd ↑↓', 'Vol ±5%'],
+            ['M', 'Mute'],
+            ['Shift+M', 'Meditation'],
+            ['Shift+J', 'Jam Mode']
+          ]},
+          { title: 'Modes', keys: [
+            ['R', 'Radio'],
+            ['Shift+R', 'Random+'],
+            ['S', 'Shuffle'],
+            ['L', 'Loop'],
+            ['N', 'Noise'],
+            ['Shift+N', 'All Ambient'],
+            ['A', 'Spatial'],
+            ['Shift+A', 'Vocal Cut'],
+            ['E', 'EQ Toggle']
+          ]},
+          { title: 'Interface', keys: [
+            ['C', 'Clock'],
+            ['Shift+C', 'Calendar'],
+            ['P', 'Playlist'],
+            ['I', 'About'],
+            ['Shift+I', 'Player Info'],
+            ['O', 'Obsidian'],
+            ['H', 'Hide Player'],
+            ['V', 'Minimal'],
+            ['Enter', 'Open Folder']
+          ]},
+          { title: 'Actions', keys: [
+            ['Shift+T', 'Chime'],
+            ['Shift+W', 'Stopwatch'],
+            ['Shift+S', 'Save State'],
+            ['Cmd/Ctrl+C', 'Share QR'],
+            ['Cmd/Ctrl+V', 'Session / TTS'],
+            ['Cmd/Ctrl+X', 'Clear Session']
+          ]},
+          { title: 'Mouse & Gestures', keys: [
+            ['Click deck', 'Clean Mode'],
+            ['Hold Play', 'Speed menu'],
+            ['Hold ◀ / ▶', 'Seek ±5s / 15s'],
+            ['Hold time', 'Share QR'],
+            ['Hold dur', 'Loop track'],
+            ['Vol rail', 'Scroll · Spatial · Bal'],
+            ['Left reel', 'Clock · Calendar'],
+            ['Crown', 'Timer (Shift: 1m)'],
+            ['Clock / cat', 'Meditation · EQ'],
+            ['Hold bg', 'Purr · Noise · Fire'],
+            ['RMB / bg ↔', 'Ambient · Color'],
+            ['Center bar', 'Hide · Sleep · Chime'],
+            ['Hold i / dir', 'Info · Save state']
+          ]}
+        ];
 
     let html = '';
     for (const section of sections) {

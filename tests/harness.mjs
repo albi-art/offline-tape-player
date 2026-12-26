@@ -111,7 +111,8 @@ export function loadPlayerModule(relPath, { nowMs = 1_700_000_000_000, rafThrows
     ...(typeof buildObsidianOpenUrl === 'function' ? { buildObsidianOpenUrl, saveObsidianConfig, openObsidianModal, openObsidianNote } : {}),
     ...(typeof setMinimalView === 'function' ? { setMinimalView, getMinimalView: () => minimalView } : {}),
     ...(typeof renderCassetteTape === 'function' ? { renderCassetteTape, CASSETTE } : {}),
-    ...(typeof setBgColor === 'function' ? { setBgColor, loadBgColor, syncBgColor } : {})
+    ...(typeof setBgColor === 'function' ? { setBgColor, loadBgColor, syncBgColor } : {}),
+    ...(typeof setSheets === 'function' ? { setSheets } : {})
   };
 })();`;
 

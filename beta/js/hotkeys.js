@@ -28,12 +28,17 @@
 
     window.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
-        if (el.jamOverlay?.classList.contains('open')) { e.preventDefault(); actions.closeJamMode?.(); return; }
+        if (el.jamOverlay?.classList.contains('open')) {
+          e.preventDefault();
+          if (actions.isJamHotkeysOpen?.()) actions.closeJamHotkeys?.();
+          else actions.closeJamMode?.();
+          return;
+        }
         if (el.obsPopup?.classList.contains('open')) { e.preventDefault(); actions.closeObsidianModal(); return; }
         if (el.qrPopup?.classList.contains('open')) { e.preventDefault(); actions.closeQrPopup(); return; }
         if (el.pastePrompt?.classList.contains('open')) { e.preventDefault(); actions.closePastePrompt(); return; }
         if (actions.isTtsActive?.()) { e.preventDefault(); actions.stopTts?.(); return; }
-        if (el.plSheet.classList.contains('open') || el.aboutSheet.classList.contains('open') || (el.hotkeysSheet && el.hotkeysSheet.classList.contains('open'))) { e.preventDefault(); actions.setSheets(false, false, false); return; }
+        if (el.plSheet.classList.contains('open') || el.aboutSheet.classList.contains('open') || (el.hotkeysSheet && el.hotkeysSheet.classList.contains('open')) || (el.infoSheet && el.infoSheet.classList.contains('open'))) { e.preventDefault(); actions.setSheets(false, false, false, false); return; }
         if (getState().uiHidden) { e.preventDefault(); actions.setUiHidden?.(false); return; }
       }
       const isMod = (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey;
@@ -63,6 +68,12 @@
         return;
       }
       if (el.jamOverlay?.classList.contains('open')) {
+        if (!e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && (e.code === 'Period' || e.code === 'Slash')) {
+          e.preventDefault();
+          actions.toggleJamHotkeys?.();
+          return;
+        }
+        if (actions.isJamHotkeysOpen?.()) return;
         if (!e.metaKey && !e.ctrlKey && !e.altKey && e.shiftKey) {
           if (e.code === 'KeyD') {
             e.preventDefault();
@@ -155,8 +166,8 @@
         }
         if (e.code === 'KeyI') {
           e.preventDefault();
-          if (sh) window.open('https://github.com/albi-art/offline-tape-player', '_blank', 'noopener,noreferrer');
-          else actions.setSheets(false, !el.aboutSheet.classList.contains('open'), false);
+          if (sh) actions.setSheets(false, false, false, !el.infoSheet?.classList.contains('open'));
+          else actions.setSheets(false, !el.aboutSheet.classList.contains('open'), false, false);
           return;
         }
         if (e.code === 'KeyL' && !sh) { e.preventDefault(); actions.setLoop(!st.loopOn); return; }

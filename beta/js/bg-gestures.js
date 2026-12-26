@@ -182,9 +182,9 @@
       } else if (wasHeld) {
         ctx.sound.resetPulseTaps();
         if (wasAlreadyOn) setBg(false);
-      } else if (el.plSheet.classList.contains('open')) {
+      } else if (el.plSheet.classList.contains('open') || el.infoSheet?.classList.contains('open') || el.hotkeysSheet?.classList.contains('open')) {
         ctx.sound.resetPulseTaps();
-        ctx.setSheets(false, false, false);
+        ctx.setSheets(false, false, false, false);
       } else {
         ctx.sound.handleBgTap(downMs || performance.now());
       }

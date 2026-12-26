@@ -3,7 +3,7 @@
   'use strict';
 
   const ns = /** @type {any} */ (window).TapeBeta = /** @type {any} */ (window).TapeBeta || {};
-  const { closestEl } = ns.utils;
+  const { closestEl, isMobileDevice } = ns.utils;
   const jamAudio = ns.jamAudio;
 
   const UNLOCK_TAP_TARGET = 10;
@@ -134,7 +134,9 @@
     presetSquare: '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="4.2" y="4.2" width="7.6" height="7.6" rx="1.2"/></svg>',
     presetDiamond: '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="4.7" y="4.7" width="6.6" height="6.6" rx="0.8" transform="rotate(45 8 8)"/></svg>',
     presetOval: '<svg viewBox="0 0 16 16" aria-hidden="true"><ellipse cx="8" cy="8" rx="5.5" ry="3.5"/></svg>',
-    close: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 5h4.5a1 1 0 0 1 1 1v14"/><line x1="3.5" y1="20" x2="6" y2="20"/><line x1="13" y1="20" x2="20.5" y2="20"/><path d="M13 4.4V20.6a.9.9 0 0 1-1.1.88L6 20V5.4a1.2 1.2 0 0 1 .92-1.17l4.9-1.1A1 1 0 0 1 13 4.4z"/><circle cx="10.4" cy="12.5" r="0.85" fill="currentColor" stroke="none"/></svg>'
+    close: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 5h4.5a1 1 0 0 1 1 1v14"/><line x1="3.5" y1="20" x2="6" y2="20"/><line x1="13" y1="20" x2="20.5" y2="20"/><path d="M13 4.4V20.6a.9.9 0 0 1-1.1.88L6 20V5.4a1.2 1.2 0 0 1 .92-1.17l4.9-1.1A1 1 0 0 1 13 4.4z"/><circle cx="10.4" cy="12.5" r="0.85" fill="currentColor" stroke="none"/></svg>',
+    keys: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2.5"/><path d="M6 9.5h.01M10 9.5h.01M14 9.5h.01M18 9.5h.01M6 12.5h.01M10 12.5h.01M14 12.5h.01M18 12.5h.01M8 15.5h8"/></svg>',
+    touch: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="2.2"/><path d="M12 5.5a6.5 6.5 0 0 1 6.5 6.5"/><path d="M5.5 12A6.5 6.5 0 0 1 12 5.5"/><path d="M12 18.5a6.5 6.5 0 0 1-6.5-6.5"/><path d="M18.5 12a6.5 6.5 0 0 1-6.5 6.5"/><path d="M12 2v1.5M12 20.5V22M2 12h1.5M20.5 12H22"/></svg>'
   };
 
   /**
@@ -148,6 +150,7 @@
       : null;
 
     let openFlag = false;
+    let hotkeysOpen = false;
     let openedFromMeditation = false;
     let wasMainPlaying = false;
     /** @type {number | undefined} */
@@ -422,6 +425,21 @@
           <div class="jam-side-col" id="jamTimbreRow" role="group" aria-label="Instrument">${timbresHtml}</div>
         </div>
         <button type="button" class="jam-exit-btn" id="jamExitBtn" aria-label="Exit Jam Mode (Esc)" data-tip="Exit Jam Mode (Esc)">${JAM_ICONS.close}</button>
+        <button type="button" class="jam-hotkeys-btn" id="jamHotkeysBtn" aria-label="Jam Hotkeys (. or /)" data-tip="Jam Hotkeys (. or /)" aria-expanded="false">
+          <span class="info-ico" id="jamHotkeysKeysIco">${JAM_ICONS.keys}</span>
+          <span class="info-ico" id="jamHotkeysTouchIco" hidden>${JAM_ICONS.touch}</span>
+        </button>
+        <div class="jam-hotkeys-modal" id="jamHotkeysModal" role="dialog" aria-modal="true" aria-label="Jam Hotkeys" aria-hidden="true">
+          <div class="jam-hotkeys-card">
+            <div class="sheet-modal-header">
+              <span class="sheet-modal-title" id="jamHotkeysTitle">Jam Hotkeys</span>
+              <button type="button" class="qr-close-btn" id="jamHotkeysCloseBtn" aria-label="Close">×</button>
+            </div>
+            <div class="hotkeys-body">
+              <div class="hotkeys-grid" id="jamHotkeysGrid"></div>
+            </div>
+          </div>
+        </div>
       `;
     }
 
@@ -1238,7 +1256,110 @@
 
     /** @param {any} target */
     function isBgTarget(target) {
-      return !closestEl(target, '#jamDrumSvg, .jam-side-col, .jam-panel, .jam-flyout, .jam-chord-popover, #jamExitBtn, button');
+      return !closestEl(target, '#jamDrumSvg, .jam-side-col, .jam-panel, .jam-flyout, .jam-chord-popover, .jam-hotkeys-modal, #jamExitBtn, #jamHotkeysBtn, button');
+    }
+
+    function renderJamHotkeys() {
+      const mobile = Boolean(isMobileDevice ? isMobileDevice() : window.matchMedia?.('(pointer: coarse)')?.matches);
+      const keysIco = el.jamOverlay?.querySelector('#jamHotkeysKeysIco');
+      const touchIco = el.jamOverlay?.querySelector('#jamHotkeysTouchIco');
+      const btn = el.jamOverlay?.querySelector('#jamHotkeysBtn');
+      const titleEl = el.jamOverlay?.querySelector('#jamHotkeysTitle');
+      const modal = el.jamOverlay?.querySelector('#jamHotkeysModal');
+      const gridEl = el.jamOverlay?.querySelector('#jamHotkeysGrid');
+      if (keysIco) keysIco.hidden = mobile;
+      if (touchIco) touchIco.hidden = !mobile;
+      const label = mobile ? 'Jam Gestures' : 'Jam Hotkeys (. or /)';
+      const title = mobile ? 'Jam Gestures' : 'Jam Hotkeys';
+      btn?.setAttribute('aria-label', label);
+      btn?.setAttribute('data-tip', label);
+      if (titleEl) titleEl.textContent = title;
+      modal?.setAttribute('aria-label', title);
+      if (!gridEl) return;
+
+      const sections = mobile
+        ? [
+            { title: 'Glucophone & Tempo', keys: [
+              ['Tap / slide', 'Play & glissando'],
+              ['Tap center', 'Tap tempo'],
+              ['Drag center', 'Fine-tune BPM ↕'],
+              ['Hold center', 'Play / Stop'],
+              ['Top arc', 'Key A / C / E'],
+              ['Right side', 'Instrument']
+            ]},
+            { title: 'Rhythm & Controls', keys: [
+              ['Left icons', 'Drums · Bass · Acc'],
+              ['Hold left', 'Groove / presets'],
+              ['Hold chord', 'Replace chord'],
+              ['2× tap bg', 'Clean Mode'],
+              ['Bottom-left', 'Exit Jam'],
+              ['Bottom-right', 'Jam Gestures']
+            ]}
+          ]
+        : [
+            { title: 'Play & Tempo', keys: [
+              ['1–5', 'Left petals'],
+              ['6–0', 'Right petals'],
+              ['Space', 'Tap · hold: play'],
+              ['P / Enter', 'Play / Pause'],
+              ['I', 'Instrument'],
+              ['K', 'Key A / C / E']
+            ]},
+            { title: 'Rhythm & Backing', keys: [
+              ['D', 'Cycle drums'],
+              ['Shift+D', 'Drums on/off'],
+              ['G', 'Groove pattern'],
+              ['S', 'Bass on/off'],
+              ['A', 'Accompaniment'],
+              ['Shift+A', 'Accomp on/off']
+            ]},
+            { title: 'View & Mouse', keys: [
+              ['N', 'Clean Mode'],
+              ['. / /', 'Jam hotkeys'],
+              ['Esc', 'Close / Exit'],
+              ['Shift+J', 'Exit Jam'],
+              ['Drag center', 'BPM ↕'],
+              ['Hold center', 'Play / Stop'],
+              ['Hover left', 'Groove / presets'],
+              ['Hold chord', 'Replace chord'],
+              ['RMB / 2× bg', 'Clean Mode']
+            ]}
+          ];
+
+      let html = '';
+      for (const section of sections) {
+        html += `<div class="hotkeys-section"><div class="hotkeys-section-title">${section.title}</div><div class="hotkeys-items">`;
+        for (const [key, desc] of section.keys) {
+          html += `<div class="hotkeys-item"><span class="hotkeys-key">${key}</span><span class="hotkeys-desc">${desc}</span></div>`;
+        }
+        html += '</div></div>';
+      }
+      gridEl.innerHTML = html;
+    }
+
+    /** @param {boolean} next */
+    function setHotkeysOpen(next) {
+      hotkeysOpen = Boolean(next);
+      if (hotkeysOpen) {
+        openPanel(null);
+        closeChordPopover();
+        renderJamHotkeys();
+      }
+      const modal = el.jamOverlay?.querySelector('#jamHotkeysModal');
+      const btn = el.jamOverlay?.querySelector('#jamHotkeysBtn');
+      modal?.classList.toggle('open', hotkeysOpen);
+      modal?.setAttribute('aria-hidden', String(!hotkeysOpen));
+      btn?.classList.toggle('open', hotkeysOpen);
+      btn?.setAttribute('aria-expanded', String(hotkeysOpen));
+    }
+
+    function toggleHotkeys() {
+      setHotkeysOpen(!hotkeysOpen);
+    }
+
+    function closeHotkeys() {
+      if (!hotkeysOpen) return;
+      setHotkeysOpen(false);
     }
 
     /**
@@ -1289,6 +1410,13 @@
         if (!isBgTarget(e.target)) lastBgTapMs = 0;
 
         if (closestEl(e.target, '#jamExitBtn')) { close(); return; }
+        if (closestEl(e.target, '#jamHotkeysBtn')) { toggleHotkeys(); return; }
+        if (closestEl(e.target, '#jamHotkeysCloseBtn')) { closeHotkeys(); return; }
+        if (hotkeysOpen && closestEl(e.target, '.jam-hotkeys-modal') && !closestEl(e.target, '.jam-hotkeys-card')) {
+          closeHotkeys();
+          return;
+        }
+        if (closestEl(e.target, '.jam-hotkeys-card')) return;
 
         const keyBtn = closestEl(e.target, '[data-jam-key]');
         if (keyBtn) { setKey(keyBtn.getAttribute('data-jam-key') || 'Am'); return; }
@@ -1674,12 +1802,14 @@
       syncTopControlsUI();
       syncPetalAndChordLabels();
       renderGridAndStrip();
+      renderJamHotkeys();
       syncSequencerConfig();
     }
 
     function close() {
       if (!openFlag) return;
       openFlag = false;
+      closeHotkeys();
       cancelMainFade();
       cancelCenterHold();
       cancelSpaceHold();
@@ -1749,6 +1879,7 @@
     function getState() {
       return {
         open: openFlag,
+        hotkeysOpen,
         keyId,
         melodyTimbre,
         tapCount,
@@ -1781,6 +1912,9 @@
       close,
       toggle,
       isOpen: () => openFlag,
+      isHotkeysOpen: () => hotkeysOpen,
+      toggleHotkeys,
+      closeHotkeys,
       playPetal,
       pressPetal,
       releasePetal,

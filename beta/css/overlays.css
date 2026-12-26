@@ -180,6 +180,19 @@
   color: var(--accent-hi);
 }
 .toast-note-save-btn.saved svg { fill: currentColor; }
+.toast-note-clear-btn {
+  flex-shrink: 0; width: 24px; height: 24px; padding: 0; border-radius: 999px;
+  background-color: var(--surface-2); border: 1px solid var(--border);
+  color: var(--muted-hi);
+  display: inline-flex; align-items: center; justify-content: center;
+  touch-action: manipulation;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+.toast-note-clear-btn svg {
+  width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.8;
+  stroke-linecap: round; stroke-linejoin: round;
+}
+.toast-note-clear-btn:hover { background-color: var(--surface-2-hover); border-color: var(--border-hi); color: var(--text-hi); }
 .toast-note-menu {
   position: absolute; left: 0; right: 0; bottom: calc(100% + 8px); z-index: 210;
   background-color: var(--surface); border: 1px solid var(--border);
@@ -287,6 +300,9 @@
 }
 .toast-tts-btn:hover:not(:disabled) { background-color: var(--surface-2-hover); border-color: var(--border-hi); color: var(--text-hi); }
 .toast-tts-btn:disabled { opacity: 0.35; cursor: default; }
+.toast-tts-btn .tts-ico { display: inline-flex; align-items: center; justify-content: center; }
+.toast-tts-btn .tts-ico[hidden] { display: none; }
+.toast-tts-btn svg { width: 10px; height: 10px; display: block; fill: currentColor; }
 
 .ui-tooltip {
   position: fixed; left: 0; top: 0; z-index: 260;

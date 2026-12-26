@@ -4221,6 +4221,9 @@ test('[beta/index.html] Jam Mode lifecycle: meditation click, Shift+J, Esc, 10-t
       closePastePrompt: () => {},
       setSheets: () => {},
       closeJamMode: () => ctx.jam.close(),
+      isJamHotkeysOpen: () => ctx.jam.isHotkeysOpen(),
+      toggleJamHotkeys: () => ctx.jam.toggleHotkeys(),
+      closeJamHotkeys: () => ctx.jam.closeHotkeys(),
       toggleJamMode: () => ctx.jam.toggle(),
       toggleJamGroove: () => ctx.jam.toggleGroove(),
       playJamPetal: (idx) => ctx.jam.playPetal(idx),
@@ -4290,7 +4293,20 @@ test('[beta/index.html] Jam Mode lifecycle: meditation click, Shift+J, Esc, 10-t
 
   // Holding outer body (700 ms) no longer exits Jam Mode; explicit #jamExitBtn exits and restores meditation
   assert.match(api.el.jamOverlay.innerHTML, /id="jamExitBtn"/);
+  assert.match(api.el.jamOverlay.innerHTML, /id="jamHotkeysBtn"/);
+  assert.match(api.el.jamOverlay.innerHTML, /id="jamHotkeysModal"/);
   assert.doesNotMatch(api.el.jamOverlay.innerHTML, /class="jam-exit-ring"/);
+  // '.' toggles Jam hotkeys modal; first Escape closes modal without exiting Jam, second Escape exits Jam
+  assert.equal(ctx.jam.isHotkeysOpen(), false);
+  keyListeners[0]({ key: '.', code: 'Period', shiftKey: false, metaKey: false, ctrlKey: false, altKey: false, preventDefault: () => {} });
+  assert.equal(ctx.jam.isHotkeysOpen(), true);
+  keyListeners[0]({ key: 'Escape', code: 'Escape', shiftKey: false, metaKey: false, ctrlKey: false, altKey: false, preventDefault: () => {} });
+  assert.equal(ctx.jam.isHotkeysOpen(), false);
+  assert.equal(ctx.jam.isOpen(), true);
+  ctx.jam.toggleHotkeys();
+  assert.equal(ctx.jam.isHotkeysOpen(), true);
+  ctx.jam.toggleHotkeys();
+  assert.equal(ctx.jam.isHotkeysOpen(), false);
   drumListeners.get('pointerdown')[0]({ pointerType: 'mouse', button: 0, pointerId: 1, clientX: 20, clientY: 20, target: bodyRingStub });
   advanceTime(700);
   assert.equal(ctx.jam.isOpen(), true);
@@ -4908,13 +4924,16 @@ test('[beta/index.html] clock timer voice reminder: prompt toast, 60-char word c
 
   const clockEl = makeEl('button');
   const crownEl = makeEl('g');
+  const timerDotEl = makeEl('g');
+  const calArcEl = makeEl('g');
   const toasts = [];
   const clockCtrl = window.TapeBeta.clock.createClockController({
     el: {
       ...api.el,
       analogClock: clockEl,
       clockCrown: crownEl,
-      clockTimerDot: makeEl('circle'),
+      clockTimerDot: timerDotEl,
+      clockCalArc: calArcEl,
       clockHandHOffset: makeEl('g'),
       clockHandMOffset: makeEl('g'),
       clockFace: makeEl('g')
@@ -5166,6 +5185,41 @@ test('[beta/index.html] clock timer voice reminder: prompt toast, 60-char word c
     }
     assert.equal(window.localStorage.getItem('tape_timer_notes'), null);
     assert.equal(toastEl.classList.contains('has-saved-notes'), false);
+
+    // 10. Trash button (.toast-note-clear-btn) clears the current reminder without opening editor
+    clockCtrl.setClockTimerNote('проверить чай');
+    clockEl.emit('click');
+    const clearRow = toastEl.children[0];
+    const clearBtn = clearRow.children.find((c) => c.className === 'toast-note-clear-btn');
+    assert.ok(clearBtn, 'Expected trash clear button when timer has a note');
+    clearBtn.emit('click');
+    assert.equal(clockCtrl.getState().clockTimerNote, '');
+    assert.equal(toasts[toasts.length - 1], 'Reminder cleared');
+    assert.equal(toastEl.classList.contains('toast-timer-note'), false);
+
+    // 11. Timer dot click priority over calendar week arc (active + ringing)
+    clockCtrl.setCalendarScale(true, false);
+    const calHit = {};
+    Object.setPrototypeOf(calHit, window.Element.prototype);
+    calHit.closest = (sel) => (sel === '.clock-cal-hit' ? calHit : null);
+    timerDotEl.emit('click');
+    assert.equal(toastEl.classList.contains('toast-timer-prompt'), true, 'Active timer dot click opens prompt');
+
+    advanceTime(Math.max(0, clockCtrl.getState().clockTimerEndMs - window.Date.now()) + 100);
+    assert.equal(clockCtrl.getState().clockTimerRinging, true);
+    assert.equal(clockEl.classList.contains('timer-ringing'), true);
+    // Even if click lands on .clock-cal-hit while ringing, alarm stops and calendar does NOT intercept
+    clockEl.emit('click', { target: calHit });
+    assert.equal(clockCtrl.getState().clockTimerRinging, false);
+    assert.equal(clockEl.classList.contains('timer-ringing'), false);
+    // And clicking ringing timer dot directly also stops alarm
+    crownEl.emit('pointerdown', { pointerType: 'mouse', button: 0, pointerId: 25, clientY: 100 });
+    emitWin('pointermove', { pointerId: 25, clientY: 116 });
+    emitWin('pointerup', { pointerId: 25, clientY: 116 });
+    advanceTime(Math.max(0, clockCtrl.getState().clockTimerEndMs - window.Date.now()) + 100);
+    assert.equal(clockCtrl.getState().clockTimerRinging, true);
+    timerDotEl.emit('click');
+    assert.equal(clockCtrl.getState().clockTimerRinging, false);
   } finally {
     window.document.elementFromPoint = origElemFromPoint;
   }
@@ -5241,15 +5295,14 @@ test('[beta/index.html] ALLOWED_EXTS accepts audio-only video containers (.mp4, 
   );
 });
 
-test('[beta/index.html] TTS paste & Android share target: preserves session paste, cleans Markdown, chunks sentences, ducks audio, and handles controls/Esc', () => {
+test('[beta/index.html] TTS paste & clipboard reader: no share_target, preserves session paste, inline SVG play/pause, ducks audio, and handles controls/Esc', async () => {
   const { api, window, advanceTime } = loadPlayerModule('beta/index.html');
   window.Element = class Element {};
 
-  // 1. Manifest declares Android share_target & focus-existing launch_handler
+  // 1. Manifest no longer declares Android share_target or launch_handler
   const manifest = JSON.parse(readRepoFile('manifest.webmanifest'));
-  assert.deepEqual(manifest.launch_handler?.client_mode, ['focus-existing', 'auto']);
-  assert.equal(manifest.share_target?.method, 'GET');
-  assert.equal(manifest.share_target?.params?.text, 'share_text');
+  assert.equal(manifest.share_target, undefined);
+  assert.equal(manifest.launch_handler, undefined);
 
   // 2. Markdown cleaning, sentence chunking (<= 220), and language detection
   const { cleanTextForSpeech, splitIntoChunks, detectLang, looksLikeSessionHash } = window.TapeBeta.tts;
@@ -5327,14 +5380,6 @@ test('[beta/index.html] TTS paste & Android share target: preserves session past
     for (const fn of winListeners.get(t) || []) fn(e);
   };
 
-  let launchConsumer = null;
-  window.launchQueue = { setConsumer: (fn) => { launchConsumer = fn; } };
-  window.navigator.userActivation = { hasBeenActive: false };
-
-  let replacedUrl = '';
-  window.history.replaceState = (_s, _t, u) => { replacedUrl = String(u); };
-  window.location.href = 'https://example.com/beta/?share_text=' + encodeURIComponent('Cold shared note. Second sentence.');
-
   const spoken = [];
   let cancelCalls = 0;
   window.SpeechSynthesisUtterance = function SpeechSynthesisUtterance(text) {
@@ -5395,16 +5440,7 @@ test('[beta/index.html] TTS paste & Android share target: preserves session past
   };
   ctx.el.launcher.classList.add('hidden');
   ctx.tts = window.TapeBeta.tts.createTtsController(ctx);
-  audio.paused = true; // cold share launch with no playing audio and no userActivation
   const shareIo = window.TapeBeta.shareIo.bindShareAndLifecycleEvents(ctx);
-
-  // 4. Cold ?share_text= opens TTS in ready/paused state and strips only share_* params
-  assert.equal(ctx.tts.getState().active, true);
-  assert.equal(ctx.tts.getState().paused, true);
-  assert.equal(ctx.tts.getState().total, 2);
-  assert.equal(spoken.length, 0);
-  assert.equal(replacedUrl, '/beta/');
-  ctx.tts.stop();
 
   // 5. Paste priority: valid #s=, bare base64url, malformed #s=broken, and long token NEVER enter TTS
   for (const s of [
@@ -5444,6 +5480,20 @@ test('[beta/index.html] TTS paste & Android share target: preserves session past
   const ttsPreviewRef = ttsRowRef.children.find((c) => c.className === 'toast-tts-text');
   assert.ok(ttsPreviewRef);
   assert.equal(ttsPreviewRef.getAttribute('aria-hidden'), 'false');
+
+  // Inline SVG play/pause toggle inside .toast-tts-toggle (no emoji)
+  const ttsControls = ttsRowRef.children.find((c) => c.className === 'toast-tts-controls');
+  const ttsToggle = ttsControls.children.find((c) => c.classList.contains('toast-tts-toggle'));
+  assert.ok(ttsToggle);
+  assert.doesNotMatch(ttsToggle.textContent, /[⏸▶]/);
+  const playIco = ttsToggle.children.find((c) => c.className.includes('tts-ico-play'));
+  const pauseIco = ttsToggle.children.find((c) => c.className.includes('tts-ico-pause'));
+  assert.ok(playIco && pauseIco);
+  assert.match(playIco.innerHTML, /<svg/);
+  assert.match(pauseIco.innerHTML, /<svg/);
+  assert.equal(playIco.hidden, true);
+  assert.equal(pauseIco.hidden, false);
+
   state.appClean = true;
   ctx.tts.refreshToast();
   assert.equal(toastEl.classList.contains('tts-clean'), true);
@@ -5476,6 +5526,8 @@ test('[beta/index.html] TTS paste & Android share target: preserves session past
   const cancelsBeforePause = cancelCalls;
   const activeUtt = spoken[spoken.length - 1];
   ctx.tts.pause();
+  assert.equal(playIco.hidden, false, 'Show inline SVG play icon while paused');
+  assert.equal(pauseIco.hidden, true, 'Hide inline SVG pause icon while paused');
   assert.equal(ctx.tts.getState().paused, true);
   assert.equal(ctx.tts.getState().ducking, false);
   assert.equal(ctx.player.getTargetAudioVolume(), 0.8);
@@ -5514,18 +5566,28 @@ test('[beta/index.html] TTS paste & Android share target: preserves session past
   advanceTime(310);
   assert.equal(toastEl.classList.contains('toast-tts'), false);
 
-  // 7. launchQueue routes shared #s= link to session prompt and shared text to TTS
-  assert.equal(typeof launchConsumer, 'function');
-  pastedSessions.length = 0;
-  launchConsumer({ targetURL: `https://example.com/beta/?share_url=${encodeURIComponent(`https://example.com/#s=${validB64}`)}` });
-  assert.equal(pastedSessions.length, 1);
-  assert.equal(ctx.tts.getState().active, false);
-
-  launchConsumer({ targetURL: 'https://example.com/beta/?share_text=' + encodeURIComponent('Ответ из чата.') });
+  // 7. Explicit clipboard read helper trims text, handles empty & denied states
+  let clipMode = 'text';
+  window.navigator.clipboard = {
+    readText: async () => {
+      if (clipMode === 'deny') throw new Error('denied');
+      if (clipMode === 'empty') return '   \n  ';
+      return '  Текст из буфера.  ';
+    }
+  };
+  assert.equal(await shareIo.readClipboardToTts(), true);
   assert.equal(ctx.tts.getState().active, true);
-  assert.equal(ctx.tts.getState().paused, false); // audio is playing
+  assert.equal(spoken[spoken.length - 1].text, 'Текст из буфера.');
   ctx.tts.stop({ immediate: true });
   advanceTime(310);
+
+  clipMode = 'empty';
+  assert.equal(await shareIo.readClipboardToTts(), false);
+  assert.equal(toastEl.textContent, 'Clipboard empty');
+
+  clipMode = 'deny';
+  assert.equal(await shareIo.readClipboardToTts(), false);
+  assert.equal(toastEl.textContent, 'Clipboard access denied');
 
   // 8. Half-hour chime suspends TTS and auto-resumes on the exact same sentence, restoring music to ducked target
   const soundCtrl = window.TapeBeta.sound.createSoundController({
@@ -5609,4 +5671,173 @@ test('[beta/index.html] TTS paste & Android share target: preserves session past
   assert.equal(spoken.length, spokenOnAlarmEnd, 'TTS must wait for user tap to resume after alarm');
   assert.equal(toastEl.classList.contains('toast-tts'), true);
   ctx.tts.stop({ immediate: true });
+});
+
+test('[beta/index.html] Player Info modal opens on hold of i / Shift+I and branches Hotkeys vs Gestures + Read Clipboard by pointer: coarse', () => {
+  const { api, window, advanceTime } = loadPlayerModule('beta/index.html');
+  window.HTMLElement = class HTMLElement {};
+  let coarse = false;
+  window.matchMedia = (q) => ({ matches: q === '(pointer: coarse)' ? coarse : false });
+
+  const makeEl = () => {
+    const classes = new Set();
+    const attrs = new Map();
+    const listeners = new Map();
+    return {
+      textContent: '',
+      innerHTML: '',
+      hidden: false,
+      classList: {
+        add: (...cs) => cs.forEach((c) => classes.add(c)),
+        remove: (...cs) => cs.forEach((c) => classes.delete(c)),
+        toggle: (c, f) => (f === undefined ? (classes.has(c) ? classes.delete(c) : classes.add(c)) : (f ? classes.add(c) : classes.delete(c))),
+        contains: (c) => classes.has(c)
+      },
+      setAttribute: (k, v) => attrs.set(k, String(v)),
+      getAttribute: (k) => attrs.get(k) ?? null,
+      addEventListener: (t, fn) => {
+        if (!listeners.has(t)) listeners.set(t, []);
+        listeners.get(t).push(fn);
+      },
+      emit: (t, ev = {}) => {
+        const e = { stopPropagation: () => {}, preventDefault: () => {}, button: 0, ...ev };
+        for (const fn of listeners.get(t) || []) fn(e);
+      }
+    };
+  };
+
+  // Verify markup contains Player Info modal without any QR code and with required controls
+  const html = readRepoFile('beta/index.html');
+  const infoSectionMatch = html.match(/id="infoSheet"[\s\S]*?<\/div>\s*<\/div>\s*<\/div>/);
+  assert.ok(infoSectionMatch, 'Expected #infoSheet in beta/index.html');
+  const infoHtml = infoSectionMatch[0];
+  assert.doesNotMatch(infoHtml, /qrCanvas|Session QR/i, 'Player Info modal must not include QR code');
+  assert.match(infoHtml, /github\.com\/albi-art\/offline-tape-player/);
+  const idxGuide = infoHtml.indexOf('id="infoGuideBtn"');
+  const idxShare = infoHtml.indexOf('id="infoShareBtn"');
+  const idxClip = infoHtml.indexOf('id="infoClipboardBtn"');
+  const idxFooterLeft = infoHtml.indexOf('class="info-footer-left"');
+  const idxJam = infoHtml.indexOf('id="infoJamBtn"');
+  const idxMed = infoHtml.indexOf('id="infoMeditationBtn"');
+  const idxGh = infoHtml.indexOf('class="info-gh-link"');
+  assert.ok(idxGuide > 0 && idxGuide < idxShare && idxShare < idxClip, 'Expected top actions: Hotkeys/Gestures -> Share QR -> Clipboard');
+  assert.ok(idxClip < idxFooterLeft && idxFooterLeft < idxJam && idxJam < idxMed && idxMed < idxGh, 'Expected footer: Jam & Meditation on left, GitHub on right');
+  assert.match(infoHtml, /id="infoGuideKeysIco"><svg/);
+  assert.match(infoHtml, /id="infoGuideTouchIco" hidden><svg/);
+  const sheetsCss = readRepoFile('beta/css/sheets.css');
+  assert.match(sheetsCss, /grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)/);
+
+  // Desktop branch: hotkeys icon + Read Clipboard hidden
+  assert.equal(window.TapeBeta.utils.isMobileDevice(), false);
+  api.setSheets(false, false, false, true);
+  assert.equal(api.el.infoSheet.classList.contains('open'), true);
+  assert.equal(api.el.infoGuideBtn.getAttribute('aria-label'), 'Hotkeys');
+  assert.equal(api.el.infoGuideBtn.getAttribute('data-tip'), 'Hotkeys');
+  assert.equal(api.el.infoMeditationBtn.getAttribute('aria-label'), 'Meditation');
+  assert.equal(api.el.infoMeditationBtn.getAttribute('aria-pressed'), 'false');
+  assert.equal(api.el.infoGuideKeysIco.hidden, false);
+  assert.equal(api.el.infoGuideTouchIco.hidden, true);
+  assert.equal(api.el.infoClipboardBtn.hidden, true);
+  api.setSheets(false, false, true, false);
+  assert.equal(api.el.hotkeysSheet.classList.contains('open'), true);
+  assert.equal(api.el.hotkeysTitle.textContent, 'Hotkeys');
+  assert.match(api.el.hotkeysGrid.innerHTML, /Shift\+I/);
+  assert.match(api.el.hotkeysGrid.innerHTML, /Player Info/);
+  assert.match(api.el.hotkeysGrid.innerHTML, /Mouse & Gestures/);
+  assert.match(api.el.hotkeysGrid.innerHTML, /RMB \/ bg ↔/);
+
+  // Mobile branch: gestures icon + Read Clipboard visible
+  coarse = true;
+  assert.equal(window.TapeBeta.utils.isMobileDevice(), true);
+  api.setSheets(false, false, false, true);
+  assert.equal(api.el.infoGuideBtn.getAttribute('aria-label'), 'Gestures');
+  assert.equal(api.el.infoGuideBtn.getAttribute('data-tip'), 'Gestures');
+  assert.equal(api.el.infoGuideKeysIco.hidden, true);
+  assert.equal(api.el.infoGuideTouchIco.hidden, false);
+  assert.equal(api.el.infoClipboardBtn.hidden, false);
+  api.setSheets(false, false, true, false);
+  assert.equal(api.el.hotkeysTitle.textContent, 'Gestures');
+  assert.match(api.el.hotkeysGrid.innerHTML, /Hold i/);
+  assert.match(api.el.hotkeysGrid.innerHTML, /Read Clipboard/);
+  assert.match(api.el.hotkeysGrid.innerHTML, /Tap clock \(Med\.\)/);
+
+  // Shift+I toggles Player Info, Escape closes it
+  const sheetCalls = [];
+  const winListeners = new Map();
+  const origAddWin = window.addEventListener.bind(window);
+  window.addEventListener = (t, fn, opts) => {
+    if (!winListeners.has(t)) winListeners.set(t, []);
+    winListeners.get(t).push(fn);
+    return origAddWin(t, fn, opts);
+  };
+  const infoSheetStub = makeEl();
+  const closed = makeEl();
+  const hidden = makeEl();
+  hidden.classList.add('hidden');
+  window.TapeBeta.hotkeys.bindHotkeys({
+    el: { launcher: hidden, plSheet: closed, aboutSheet: closed, hotkeysSheet: closed, infoSheet: infoSheetStub, obsPopup: closed, qrPopup: closed, pastePrompt: closed },
+    getState: () => ({ uiHidden: false, clock: {} }),
+    actions: { setSheets: (...args) => sheetCalls.push(args) }
+  });
+  for (const fn of winListeners.get('keydown') || []) {
+    fn({ key: 'I', code: 'KeyI', shiftKey: true, metaKey: false, ctrlKey: false, altKey: false, preventDefault: () => {} });
+  }
+  assert.deepEqual(sheetCalls[0], [false, false, false, true]);
+  infoSheetStub.classList.add('open');
+  for (const fn of winListeners.get('keydown') || []) {
+    fn({ key: 'Escape', code: 'Escape', shiftKey: false, metaKey: false, ctrlKey: false, altKey: false, preventDefault: () => {} });
+  }
+  assert.deepEqual(sheetCalls[1], [false, false, false, false]);
+
+  // App QR opens bare URL (no #s=) with Share session button that transitions to Session QR
+  const qrLinks = [];
+  const qrPopupStub = makeEl();
+  const qrTitleStub = makeEl();
+  const qrActiveWrapStub = makeEl();
+  const qrZipStub = makeEl();
+  const qrSessionStub = makeEl();
+  const qrActionsStub = makeEl();
+  qrActiveWrapStub.style = { display: '' };
+  qrZipStub.style = { display: '' };
+  qrSessionStub.style = { display: 'none' };
+  qrActionsStub.style = { display: '' };
+  window.location.href = 'https://example.com/beta/?foo=1#s=OLD';
+  const shareIoQr = window.TapeBeta.shareIo.bindShareAndLifecycleEvents({
+    el: {
+      ...api.el,
+      launcher: hidden,
+      qrPopup: qrPopupStub,
+      qrPopupTitle: qrTitleStub,
+      qrActiveOnlyWrap: qrActiveWrapStub,
+      qrShareZipBtn: qrZipStub,
+      qrShareSessionBtn: qrSessionStub,
+      qrActionsRow: qrActionsStub
+    },
+    state: { tracks: [{ id: '1', name: 'track.mp3' }] },
+    ui: {
+      showToast: () => {},
+      renderQrPopup: (link) => qrLinks.push(link),
+      closeQrPopup: () => {},
+      getCurrentQrLink: () => qrLinks[qrLinks.length - 1] || ''
+    },
+    library: {
+      buildRawStateBase64: () => 'SESSION_B64',
+      getSyncedNowMs: () => 0,
+      getShareableTracks: () => [{ id: '1', name: 'track.mp3' }],
+      getShareableTotalBytes: () => 1024 * 1024
+    }
+  });
+  shareIoQr.openAppQrPopup();
+  assert.equal(qrTitleStub.textContent, 'App QR');
+  assert.equal(qrLinks[0], 'https://example.com/beta/');
+  assert.equal(qrSessionStub.style.display, '');
+  assert.equal(qrZipStub.style.display, 'none');
+  assert.equal(qrActiveWrapStub.style.display, 'none');
+  assert.equal(qrActionsStub.style.display, '');
+  qrSessionStub.emit('click');
+  assert.equal(qrTitleStub.textContent, 'Session QR');
+  assert.equal(qrLinks[1], 'https://example.com/beta/?foo=1#s=SESSION_B64');
+  assert.equal(qrSessionStub.style.display, 'none');
+  assert.equal(qrZipStub.style.display, '');
+  void advanceTime;
 });

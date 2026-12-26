@@ -21,13 +21,13 @@ Zero-build offline PWA audio player for long mixes, podcasts, and local folders.
 | --- | --- | --- |
 | **Play / Pause** | Play / Pause *(soft fade)* | Speed (`Slower / Normal / Faster`) |
 | **Prev / Next** | Previous / Next track | Scrub `±5s` → `±15s` *(audio preview while paused)* |
-| **Cassette Deck** | Click deck: toggle **Clean Mode** *(hides track title, time labels & hover tooltips except tape-arc track title; hover deck or switch track to peek)* · Left reel: toggle analog clock *(click clock: crown timer `1–60m`, pause while dragging to toggle presets ↔ `1m` steps, or `Shift+scroll` for `1m` *(optional `+ note` toast adds up to 60-char TTS voice reminder with `10s` input timeout, editable via clock click while running, bookmarkable next to `edit` (max 5 saved, hold/swipe up on toast to pick or delete), spoken after chime & shown in notification)* · hold clock: 4–6s Meditation, hides player · swipe clock/cat in any direction: 2D **EQ pad**: `X` Warm ↔ Bright, `Y` Bass −/+, center snaps to Flat)* · Right reel: open Obsidian note · Seek bar: hover shows timestamp · **Swipe up**: open full-height playlist · **Swipe down**: toggle Minimal view | Hold left reel: toggle current-week arc *(with clock on; shows today's day on enable or on arc tap)* · Hold right reel: set Obsidian note & heading |
+| **Cassette Deck** | Click deck: toggle **Clean Mode** *(hides track title, time labels & hover tooltips except tape-arc track title; hover deck or switch track to peek)* · Left reel: toggle analog clock *(click clock: crown timer `1–60m`, pause while dragging to toggle presets ↔ `1m` steps, or `Shift+scroll` for `1m` *(optional `+ note` toast adds up to 60-char TTS voice reminder with `10s` input timeout, editable via clock click while running, bookmarkable next to `edit` (max 5 saved, hold/swipe up on toast to pick or delete), trash button clears current reminder, spoken after chime & shown in notification)* · hold clock: 4–6s Meditation, hides player · swipe clock/cat in any direction: 2D **EQ pad**: `X` Warm ↔ Bright, `Y` Bass −/+, center snaps to Flat)* · Right reel: open Obsidian note · Seek bar: hover shows timestamp · **Swipe up**: open full-height playlist · **Swipe down**: toggle Minimal view | Hold left reel: toggle current-week arc *(with clock on; shows today's day on enable or on arc tap)* · Hold right reel: set Obsidian note & heading |
 | **Track Title** | Toggle **Clean Mode** *(Cassette)* | Copy title |
 | **Current Time** | Toggle `%` ↔ `MM:SS` | Session QR, `#s=` link, prepare then download `.zip` *(full folder or active-only toggle, fresh `_state.b64` + `_about.md`)* |
 | **Duration** | Toggle `1h20m` ↔ `01:20:00` | Toggle track **Loop (`↻`)** |
 | **Outer Tape Arc** | Switch track *(re-click in Random+: random seek)* · **Swipe up**: full-height playlist · **Swipe down**: toggle Minimal view | Open compact playlist |
 | **Background** | Close open playlist / Show clock *(10 rhythmic taps → `♥ BPM` pulse meter, ~±1–2 BPM)* · **Right-click / 2-finger tap**: toggle all ambient sounds off/on *(restores last mix or white noise)* · **Swipe left/right** *(also on start screen)*: dynamic app color scheme for the session *(luminance-matched hue spectrum, interactive grayscale dimming scale, last color & OLED black mode saved in `tape_prefs`, plus custom/folder image swatches; left edge resets; smoothly fades to black during Meditation)* | Toggle ambient sound *(soft fade; drag up/down: volume)*. Left third purr *(shows animated cat in clock slot; click cat → clock, double-click clock → cat)*, center white noise, right third fire *(synthesized locally, can play together)*. |
-| **About (`i`)** | Toggle `_about.md` | Open GitHub repo |
+| **About (`i`)** | Toggle `_about.md` | Open **Player Info** *(Hotkeys/Gestures, App QR with **Share session** button, Read Clipboard on mobile; bottom-left: Jam Mode & Meditation; GitHub)* |
 | **Folder** | Pick folder | Save `_state.b64` |
 | **Bottom Bar** | Toggle **Cassette ↔ Minimal view** *(closes open sheet first)* · **Double-click**: hide player & buttons *(click to show)* | Hold center: toggle chime *(half-hour clock + 3/5-note fade chime + `Away` toast after 15m+)* · Hold edge: Stopwatch · Drag ↔: Sleep Timer `15m / 30m / End` · **Swipe ↑/↓**: show / hide clock & cat *(remembers cat on restore; ↑ again: toggle calendar)* |
 | **Shuffle** | Toggle shuffle | — |
@@ -40,7 +40,7 @@ Zero-build offline PWA audio player for long mixes, podcasts, and local folders.
 
 **Mobile Bluetooth ambient:** on mobile with ambient sound active, pausing from UI or headset/lockscreen keeps ambient running smoothly via a silent keepalive stream (2nd **Pause** pauses ambient too); **Next/Previous track** stops keepalive and resumes the current music track without skipping (if ambient was also paused, keeps ambient off). Enabling **Chime** also keeps this silent stream active on pause even with ambient off (so half-hour chimes don't sleep in background), and headset **Play/Pause** toggles your last ambient mix (or white noise by default) on/off.
 
-**TTS reader *(Beta)*:** paste plain/Markdown text (`Cmd/Ctrl+V`) or share text to **Offline Tape Player** on Android (`share_target` + `focus-existing` reuses the open tab and keeps your folder loaded). Markdown formatting, bare URLs, and long code blocks are stripped; sentences play sequentially with music/noise ducking and a compact toast (`‹ / ▶⏸ / › / ×` and speed cycle `1× → 1.2× → 1.4× → 0.85×`, `Esc` stops). Session links/hashes (`#s=...` or base64url) always keep priority and still open the session prompt.
+**TTS reader *(Beta)*:** paste plain/Markdown text (`Cmd/Ctrl+V` on desktop) or tap **Read Clipboard** inside **Player Info** (hold `i`) on mobile. Markdown formatting, bare URLs, and long code blocks are stripped; sentences play sequentially with music/noise ducking and a compact toast (`‹ /` inline SVG play-pause `/ › / ×` and speed cycle `1× → 1.2× → 1.4× → 0.85×`, `Esc` stops). Session links/hashes (`#s=...` or base64url) always keep priority and still open the session prompt.
 
 ## Jam Mode *(Beta)*
 
@@ -76,7 +76,7 @@ Procedural Web Audio play-along mode built around a 10-petal pentatonic glucopho
 | `Shift+T` / `Shift+W` | Toggle chime / **Stopwatch** |
 | `P` / `I` | Toggle **Playlist** / `_about.md` |
 | `H` / `V` | Hide / Show player / Toggle **Cassette ↔ Minimal view** |
-| `O` / `Shift+I` | Open **Obsidian** note / GitHub repo |
+| `O` / `Shift+I` | Open **Obsidian** note / **Player Info** |
 | `Enter` / `Shift+O` | Pick folder |
 | `Shift+S` | Save `_state.b64` |
 | `Cmd/Ctrl+C` / `V` / `X` *(×2)* | Share QR & `#s=` link / Apply session *(or read pasted plain/Markdown text aloud via TTS — Beta)* / Clear session |

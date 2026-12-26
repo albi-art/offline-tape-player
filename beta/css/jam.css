@@ -749,9 +749,9 @@ body.jam-open {
   }
 }
 
-.jam-exit-btn {
+.jam-exit-btn,
+.jam-hotkeys-btn {
   position: fixed;
-  left: 36px;
   bottom: calc(38px + env(safe-area-inset-bottom, 0px));
   z-index: 120;
   width: 34px;
@@ -769,7 +769,10 @@ body.jam-open {
   opacity: 0.46;
   transition: opacity 0.18s ease, background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.14s ease;
 }
-.jam-exit-btn svg {
+.jam-exit-btn { left: 36px; }
+.jam-hotkeys-btn { right: 36px; }
+.jam-exit-btn svg,
+.jam-hotkeys-btn svg {
   width: 17px;
   height: 17px;
   fill: none;
@@ -779,18 +782,51 @@ body.jam-open {
   stroke-linejoin: round;
 }
 .jam-exit-btn:hover,
-.jam-exit-btn:focus-visible {
+.jam-exit-btn:focus-visible,
+.jam-hotkeys-btn:hover,
+.jam-hotkeys-btn:focus-visible,
+.jam-hotkeys-btn.open {
   opacity: 0.96;
   background-color: var(--surface-2-hover);
   border-color: var(--border-hi);
   color: var(--accent-hi);
 }
-.jam-exit-btn:active {
+.jam-exit-btn:active,
+.jam-hotkeys-btn:active {
   transform: scale(0.94);
+}
+.jam-hotkeys-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 140;
+  display: none;
+  place-items: center;
+  padding: 16px;
+  background: rgba(0, 0, 0, 0.56);
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
+}
+.jam-hotkeys-modal.open {
+  display: grid;
+}
+.jam-hotkeys-card {
+  width: min(440px, calc(100vw - 24px));
+  max-height: calc(100dvh - 48px);
+  padding: 14px 16px;
+  border-radius: 14px;
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: 0 20px 44px rgba(0, 0, 0, 0.78);
+  display: flex;
+  flex-direction: column;
 }
 @media (max-width: 600px) {
   .jam-exit-btn {
     left: 24px;
+    bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+  }
+  .jam-hotkeys-btn {
+    right: 24px;
     bottom: calc(18px + env(safe-area-inset-bottom, 0px));
   }
 }

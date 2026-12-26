@@ -16,6 +16,7 @@
     /** @type {{ blob: Blob, file: File | null, name: string, title: string } | null} */
     let preparedZip = null;
 
+    const buildAppLink = () => location.href.split('#')[0].split('?')[0];
     const buildSessionLink = () => `${location.href.split('#')[0]}#s=${ctx.library.buildRawStateBase64(ctx.library.getSyncedNowMs())}`;
     /** @param {number} bytes */
     const formatCompactBytes = (bytes) => {
@@ -35,6 +36,8 @@
     };
     const openSessionQrPopup = () => {
       preparedZip = null;
+      if (el.qrPopupTitle) el.qrPopupTitle.textContent = 'Session QR';
+      el.qrPopup?.setAttribute('aria-label', 'Session QR Code');
       const total = s.tracks.length;
       const activeCount = ctx.library.getShareableTracks?.(true).length ?? total;
       const hasInactive = total > 0 && activeCount < total;
@@ -42,11 +45,23 @@
         el.qrActiveOnlyWrap.style.display = hasInactive ? '' : 'none';
         if (el.qrActiveOnlyLabel) el.qrActiveOnlyLabel.textContent = `Active tracks only (${activeCount}/${total})`;
       }
-      if (el.qrActionsRow) el.qrActionsRow.style.display = total ? '' : 'none';
+      if (el.qrShareSessionBtn) el.qrShareSessionBtn.style.display = 'none';
       if (el.qrShareZipBtn) {
+        el.qrShareZipBtn.style.display = '';
         updateQrZipLabel();
       }
+      if (el.qrActionsRow) el.qrActionsRow.style.display = total ? '' : 'none';
       renderQrPopup(buildSessionLink());
+    };
+    const openAppQrPopup = () => {
+      preparedZip = null;
+      if (el.qrPopupTitle) el.qrPopupTitle.textContent = 'App QR';
+      el.qrPopup?.setAttribute('aria-label', 'App QR Code');
+      if (el.qrActiveOnlyWrap) el.qrActiveOnlyWrap.style.display = 'none';
+      if (el.qrShareZipBtn) el.qrShareZipBtn.style.display = 'none';
+      if (el.qrShareSessionBtn) el.qrShareSessionBtn.style.display = '';
+      if (el.qrActionsRow) el.qrActionsRow.style.display = '';
+      renderQrPopup(buildAppLink());
     };
 
     /** @type {number | undefined} */
@@ -139,71 +154,40 @@
     let pasteFallbackTimer;
 
     /**
-     * Route pasted/shared plain text: session links/hashes ALWAYS go to openPastePrompt;
+     * Route pasted plain text: session links/hashes ALWAYS go to openPastePrompt;
      * prose/Markdown goes to the TTS reader without touching session state.
      * @param {string} rawText
-     * @param {{ fromShare?: boolean }} [opts]
      */
-    function handlePastedText(rawText, { fromShare = false } = {}) {
+    function handlePastedText(rawText) {
       const txt = String(rawText || '').trim();
       if (!txt) return false;
       if (ns.session?.parseRawStateBase64?.(txt) || ns.tts?.looksLikeSessionHash?.(txt)) {
         return Boolean(ctx.library.openPastePrompt(txt));
       }
-      const canAutoStart = !fromShare
-        || Boolean(/** @type {any} */ (navigator).userActivation?.hasBeenActive)
-        || Boolean(el.audio && !el.audio.paused);
       if (ctx.tts?.speakText) {
-        return Boolean(ctx.tts.speakText(txt, { autoStart: canAutoStart }));
+        return Boolean(ctx.tts.speakText(txt, { autoStart: true }));
       }
       return Boolean(ctx.library.openPastePrompt(txt));
     }
 
-    /**
-     * @param {string} rawUrl
-     * @returns {string}
-     */
-    function extractSharedPayloadFromUrl(rawUrl) {
+    async function readClipboardToTts() {
       try {
-        const parsed = new URL(rawUrl, location.href);
-        const title = (parsed.searchParams.get('share_title') || '').trim();
-        const text = (parsed.searchParams.get('share_text') || '').trim();
-        const url = (parsed.searchParams.get('share_url') || '').trim();
-        if (!title && !text && !url) return '';
-        if (url && (ns.session?.parseRawStateBase64?.(url) || ns.tts?.looksLikeSessionHash?.(url))) return url;
-        if (text && (ns.session?.parseRawStateBase64?.(text) || ns.tts?.looksLikeSessionHash?.(text))) return text;
-        const parts = [];
-        if (title) parts.push(title);
-        if (text && text !== title) parts.push(text);
-        if (!parts.length && url) parts.push(url);
-        return parts.join('\n').trim();
+        if (!navigator.clipboard?.readText) {
+          showToast('Clipboard access denied');
+          return false;
+        }
+        const raw = await navigator.clipboard.readText();
+        const txt = String(raw || '').trim();
+        if (!txt) {
+          showToast('Clipboard empty');
+          return false;
+        }
+        return Boolean(ctx.tts?.speakText?.(txt, { autoStart: true }));
       } catch {
-        return '';
+        showToast('Clipboard access denied');
+        return false;
       }
     }
-
-    function consumeInitialShareTarget() {
-      const shared = extractSharedPayloadFromUrl(location.href);
-      if (!shared) return;
-      try {
-        const parsed = new URL(location.href);
-        parsed.searchParams.delete('share_title');
-        parsed.searchParams.delete('share_text');
-        parsed.searchParams.delete('share_url');
-        const nextUrl = parsed.pathname + parsed.search + parsed.hash;
-        if (history?.replaceState) history.replaceState(null, '', nextUrl);
-      } catch {}
-      handlePastedText(shared, { fromShare: true });
-    }
-
-    consumeInitialShareTarget();
-    try {
-      /** @type {any} */ (window).launchQueue?.setConsumer?.((/** @type {any} */ params) => {
-        if (!params?.targetURL) return;
-        const shared = extractSharedPayloadFromUrl(params.targetURL);
-        if (shared) handlePastedText(shared, { fromShare: true });
-      });
-    } catch {}
 
     function schedulePasteFallback() {
       clearTimeout(pasteFallbackTimer);
@@ -295,17 +279,20 @@
         if (!preparedZip) updateQrZipLabel();
       }
     });
+    el.qrShareSessionBtn?.addEventListener('click', openSessionQrPopup);
     el.qrCloseBtn?.addEventListener('click', closeSessionQrPopup);
     el.qrPopup?.addEventListener('click', (/** @type {MouseEvent} */ e) => {
       if (e.target === el.qrPopup) closeSessionQrPopup();
     });
 
     return {
+      openAppQrPopup,
       openSessionQrPopup,
       closeSessionQrPopup,
       copyQrLink,
       schedulePasteFallback,
-      handlePastedText
+      handlePastedText,
+      readClipboardToTts
     };
   }
 

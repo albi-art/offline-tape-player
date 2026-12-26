@@ -59,7 +59,6 @@
         <circle class="clock-dot" cx="60" cy="108" r="1.9"/>
         <circle class="clock-dot" cx="12" cy="60" r="1.9"/>
       </g>
-      <circle class="clock-timer-dot" id="clockTimerDot" cx="60" cy="12" r="2.7"/>
       <text class="clock-cal-day" id="clockCalDay" x="60" y="68" text-anchor="middle" aria-live="polite"></text>
       <text class="clock-cal-weekday" id="clockCalWeekday" x="60" y="83" text-anchor="middle" aria-hidden="true"></text>
       <g class="clock-face" id="clockFace">
@@ -69,6 +68,10 @@
         <g class="clock-hand-offset" id="clockHandMOffset">
           <line class="clock-hand-m" id="clockHandM" x1="60" y1="60" x2="60" y2="18"/>
         </g>
+      </g>
+      <g class="clock-timer-dot" id="clockTimerDot">
+        <circle class="clock-timer-dot-hit" cx="60" cy="12" r="11"/>
+        <circle class="clock-timer-dot-vis" cx="60" cy="12" r="2.7"/>
       </g>
       <g class="clock-crown" id="clockCrown" data-tip="Drag / Scroll: Timer">
         <rect class="clock-crown-hit" x="112" y="42" width="22" height="36" rx="6"/>
@@ -198,7 +201,7 @@
   </div>
 
   <div class="bottom-bar">
-    <button type="button" class="bottom-pill icon-sq" id="aboutToggleBtn" data-tip="About (_about.md) · Hold: GitHub · Shortcuts: . or /" aria-label="About (_about.md)" aria-expanded="false">
+    <button type="button" class="bottom-pill icon-sq" id="aboutToggleBtn" data-tip="About (_about.md) · Hold: Player Info · Shortcuts: . or /" aria-label="About (_about.md)" aria-expanded="false">
       <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
     </button>
     <button type="button" class="bottom-pill icon-sq" id="pickFolderBtn" data-tip="Select Folder · Hold: Save _state.b64" aria-label="Select Folder · Hold: Save _state.b64">
@@ -236,8 +239,47 @@
   </div>
 
   <div class="overlay-sheet hotkeys-sheet" id="hotkeysSheet" role="region" aria-label="Keyboard Shortcuts">
+    <div class="sheet-modal-header">
+      <span class="sheet-modal-title" id="hotkeysTitle">Hotkeys</span>
+      <button type="button" class="qr-close-btn" id="hotkeysCloseBtn" aria-label="Close">×</button>
+    </div>
     <div class="hotkeys-body" id="hotkeysBody">
       <div class="hotkeys-grid" id="hotkeysGrid"></div>
+    </div>
+  </div>
+
+  <div class="overlay-sheet info-sheet" id="infoSheet" role="dialog" aria-label="Player Info">
+    <div class="sheet-modal-header">
+      <div class="info-head-text">
+        <span class="sheet-modal-title">Offline Tape Player</span>
+        <span class="info-tagline">Tactile offline audio</span>
+      </div>
+      <button type="button" class="qr-close-btn" id="infoCloseBtn" aria-label="Close">×</button>
+    </div>
+    <div class="info-body">
+      <div class="info-actions">
+        <button type="button" class="info-act-btn" id="infoGuideBtn" aria-label="Hotkeys" data-tip="Hotkeys">
+          <span class="info-ico" id="infoGuideKeysIco"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2.5"/><path d="M6 9.5h.01M10 9.5h.01M14 9.5h.01M18 9.5h.01M6 12.5h.01M10 12.5h.01M14 12.5h.01M18 12.5h.01M8 15.5h8"/></svg></span>
+          <span class="info-ico" id="infoGuideTouchIco" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="2.2"/><path d="M12 5.5a6.5 6.5 0 0 1 6.5 6.5"/><path d="M5.5 12A6.5 6.5 0 0 1 12 5.5"/><path d="M12 18.5a6.5 6.5 0 0 1-6.5-6.5"/><path d="M18.5 12a6.5 6.5 0 0 1-6.5 6.5"/><path d="M12 2v1.5M12 20.5V22M2 12h1.5M20.5 12H22"/></svg></span>
+        </button>
+        <button type="button" class="info-act-btn" id="infoShareBtn" aria-label="Share QR" data-tip="Share QR">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14v3M14 20h3M20 20h.01"/></svg>
+        </button>
+        <button type="button" class="info-act-btn" id="infoClipboardBtn" hidden aria-label="Read Clipboard" data-tip="Read Clipboard">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><line x1="8" y1="11" x2="16" y2="11"/><line x1="8" y1="15" x2="13" y2="15"/></svg>
+        </button>
+      </div>
+      <div class="info-footer">
+        <div class="info-footer-left">
+          <button type="button" class="info-act-btn info-foot-btn" id="infoJamBtn" aria-label="Jam Mode" data-tip="Jam Mode">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.6"/><path d="M12 5.4a6.6 6.6 0 0 1 2.2.4"/><path d="M12 18.6a6.6 6.6 0 0 1-2.2-.4"/><path d="M5.4 12a6.6 6.6 0 0 1 .4-2.2"/><path d="M18.6 12a6.6 6.6 0 0 1-.4 2.2"/></svg>
+          </button>
+          <button type="button" class="info-act-btn info-foot-btn" id="infoMeditationBtn" aria-label="Meditation" data-tip="Meditation" aria-pressed="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke-dasharray="2.5 2.5"/><circle cx="12" cy="12" r="4.2"/></svg>
+          </button>
+        </div>
+        <a class="info-gh-link" href="https://github.com/albi-art/offline-tape-player" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
+      </div>
     </div>
   </div>
 
@@ -289,7 +331,7 @@
 <div class="qr-popup" id="qrPopup" role="dialog" aria-label="Session QR Code">
   <div class="qr-popup-card">
     <div class="qr-popup-header">
-      <span class="qr-popup-title">Session QR</span>
+      <span class="qr-popup-title" id="qrPopupTitle">Session QR</span>
       <button type="button" class="qr-close-btn" id="qrCloseBtn" aria-label="Close QR">×</button>
     </div>
     <div class="qr-canvas-wrap"><canvas id="qrCanvas" width="360" height="360"></canvas></div>
@@ -303,6 +345,7 @@
     </label>
     <div class="qr-actions-row" id="qrActionsRow">
       <button type="button" class="qr-zip-btn" id="qrShareZipBtn">Prepare .zip</button>
+      <button type="button" class="qr-zip-btn" id="qrShareSessionBtn" style="display:none;">Share session</button>
     </div>
   </div>
 </div>

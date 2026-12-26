@@ -323,11 +323,13 @@
       const crown = el.clockCrown;
       const dot = el.clockTimerDot;
       if (clockTimerRinging) {
+        el.analogClock?.classList.add('timer-ringing');
         crown?.classList.add('shown', 'active', 'ringing');
         dot?.classList.remove('active');
         dot?.classList.add('ringing');
         return;
       }
+      el.analogClock?.classList.remove('timer-ringing');
       crown?.classList.remove('ringing');
       dot?.classList.remove('ringing');
       if (clockTimerEndMs <= 0) {
@@ -491,6 +493,10 @@
         onSave: (/** @type {string} */ next) => {
           setClockTimerNote(next);
           if (clockTimerNote) showToast(`${formatRemainingTimerLabel()} · ${clockTimerNote}`, 1600);
+        },
+        onClear: () => {
+          setClockTimerNote('');
+          showToast('Reminder cleared', 1400);
         }
       });
     }
@@ -951,9 +957,26 @@
         else syncAmbientClockShell();
       });
 
+      el.clockTimerDot?.addEventListener('pointerdown', (e) => {
+        if (clockTimerRinging || clockTimerEndMs > 0) e.stopPropagation();
+      });
+      el.clockTimerDot?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (clockTimerRinging) {
+          lastClockClickMs = 0;
+          stopClockTimerAlarm(true);
+          return;
+        }
+        if (clockTimerEndMs > 0) {
+          lastClockClickMs = 0;
+          showClockCrown(2500);
+          showTimerNotePrompt();
+        }
+      });
+
       el.analogClock?.addEventListener('pointerdown', (e) => {
         if (e.pointerType === 'mouse' && e.button !== 0) return;
-        if (closestEl(e.target, '.clock-cal-hit, .clock-crown')) return;
+        if (closestEl(e.target, '.clock-cal-hit, .clock-crown, .clock-timer-dot')) return;
         getSharedAudioCtx();
         analogClockDownMs = performance.now();
         analogClockHeld = false;
@@ -972,7 +995,7 @@
       el.analogClock?.addEventListener('pointercancel', (e) => { cancelClockHold(); finishEqSwipe(e, true); });
       el.analogClock?.addEventListener('pointerleave', cancelClockHold);
       el.analogClock?.addEventListener('click', (e) => {
-        if (closestEl(e.target, '.clock-cal-hit, .clock-crown')) return;
+        if (closestEl(e.target, '.clock-crown, .clock-timer-dot')) return;
         if (suppressNextClockClick) {
           suppressNextClockClick = false;
           analogClockDownMs = 0;
@@ -984,6 +1007,7 @@
           analogClockDownMs = 0;
           return;
         }
+        if (closestEl(e.target, '.clock-cal-hit')) return;
         if (analogClockHeld) {
           lastClockClickMs = 0;
           analogClockHeld = false;

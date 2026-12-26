@@ -15,6 +15,8 @@
    */
   const isEditableEl = (node) => node instanceof HTMLElement && (node.tagName === 'INPUT' || node.tagName === 'TEXTAREA' || node.isContentEditable);
 
+  const isMobileDevice = () => Boolean(window.matchMedia?.('(pointer: coarse)')?.matches);
+
   /**
    * @param {unknown} x
    * @returns {x is Record<string, any>}
@@ -707,6 +709,7 @@
   ns.utils = {
     closestEl,
     isEditableEl,
+    isMobileDevice,
     isObj,
     clamp,
     round3,

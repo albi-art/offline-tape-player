@@ -6,19 +6,6 @@
   "display": "fullscreen",
   "background_color": "#0d0b0b",
   "theme_color": "#0d0b0b",
-  "launch_handler": {
-    "client_mode": ["focus-existing", "auto"]
-  },
-  "share_target": {
-    "action": "./",
-    "method": "GET",
-    "enctype": "application/x-www-form-urlencoded",
-    "params": {
-      "title": "share_title",
-      "text": "share_text",
-      "url": "share_url"
-    }
-  },
   "icons": [
     {
       "src": "assets/icons/icon-192.png",

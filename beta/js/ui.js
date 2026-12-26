@@ -87,7 +87,10 @@
       fn();
     };
     const BOOKMARK_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12a1 1 0 0 1 1 1v15l-7-4-7 4V5a1 1 0 0 1 1-1z"/></svg>';
-    /** @type {{ row: HTMLElement, meta: HTMLButtonElement, preview: HTMLSpanElement, prevBtn: HTMLButtonElement, toggleBtn: HTMLButtonElement, nextBtn: HTMLButtonElement, stopBtn: HTMLButtonElement } | null} */
+    const TRASH_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>';
+    const TTS_PLAY_SVG = '<svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M5.2 3.4c0-.72.78-1.16 1.4-.8l9.8 5.6c.62.36.62 1.24 0 1.6l-9.8 5.6c-.62.36-1.4-.08-1.4-.8V3.4z"/></svg>';
+    const TTS_PAUSE_SVG = '<svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><rect x="4.5" y="3.5" width="3.8" height="13" rx="1.1"/><rect x="11.7" y="3.5" width="3.8" height="13" rx="1.1"/></svg>';
+    /** @type {{ row: HTMLElement, meta: HTMLButtonElement, preview: HTMLSpanElement, prevBtn: HTMLButtonElement, toggleBtn: HTMLButtonElement, playIcon: HTMLSpanElement, pauseIcon: HTMLSpanElement, nextBtn: HTMLButtonElement, stopBtn: HTMLButtonElement } | null} */
     let ttsDom = null;
     /** @type {{ onPrev?: () => void, onToggle?: () => void, onNext?: () => void, onRate?: () => void, onStop?: () => void }} */
     let ttsHandlers = {};
@@ -191,8 +194,8 @@
     }
 
     /**
-     * Interactive timer toast with a `+ note` / `edit` prompt, save toggle, and upward saved-notes menu.
-     * @param {{ label: string, note?: string, maxLen?: number, promptDurationMs?: number, editDurationMs?: number, savedNotes?: string[], isSaved?: boolean, onToggleSave?: (note: string) => boolean, onDeleteSaved?: (note: string) => string[] | void, onOpenEditor?: () => void, onSave?: (note: string) => void }} opts
+     * Interactive timer toast with a `+ note` / `edit` prompt, save toggle, delete button, and upward saved-notes menu.
+     * @param {{ label: string, note?: string, maxLen?: number, promptDurationMs?: number, editDurationMs?: number, savedNotes?: string[], isSaved?: boolean, onToggleSave?: (note: string) => boolean, onDeleteSaved?: (note: string) => string[] | void, onOpenEditor?: () => void, onSave?: (note: string) => void, onClear?: () => void }} opts
      */
     function showTimerNoteToast(opts) {
       if (!toastEl) return;
@@ -214,7 +217,8 @@
         onToggleSave,
         onDeleteSaved,
         onOpenEditor,
-        onSave
+        onSave,
+        onClear
       } = opts;
 
       /** @param {string} str */
@@ -472,7 +476,7 @@
         /** @param {PointerEvent} e */
         const onRowPointerDown = (e) => {
           if (e.pointerType === 'mouse' && e.button !== 0) return;
-          if (closestEl(e.target, '.toast-note-menu, .toast-note-save-btn')) return;
+          if (closestEl(e.target, '.toast-note-menu, .toast-note-save-btn, .toast-note-clear-btn')) return;
           e.stopPropagation();
           if (!currentSaved.length) return;
           holdId = e.pointerId;
@@ -622,6 +626,21 @@
           });
           row.append(saveBtn);
         }
+        if (note) {
+          const clearBtn = document.createElement('button');
+          clearBtn.type = 'button';
+          clearBtn.className = 'toast-note-clear-btn';
+          clearBtn.innerHTML = TRASH_SVG;
+          clearBtn.setAttribute('aria-label', 'Delete reminder');
+          clearBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
+          clearBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            hideInteractiveToast();
+            if (onClear) onClear();
+            else onSave?.('');
+          });
+          row.append(clearBtn);
+        }
 
         syncMenuRows();
         toastEl.replaceChildren(row, menuEl);
@@ -684,7 +703,16 @@
         };
 
         const prevBtn = makeBtn('‹', 'Previous sentence', () => ttsHandlers.onPrev?.());
-        const toggleBtn = makeBtn('⏸', 'Pause reading', () => ttsHandlers.onToggle?.());
+        const toggleBtn = makeBtn('', 'Pause reading', () => ttsHandlers.onToggle?.());
+        toggleBtn.classList.add('toast-tts-toggle');
+        const playIcon = document.createElement('span');
+        playIcon.className = 'tts-ico tts-ico-play';
+        playIcon.innerHTML = TTS_PLAY_SVG;
+        playIcon.hidden = true;
+        const pauseIcon = document.createElement('span');
+        pauseIcon.className = 'tts-ico tts-ico-pause';
+        pauseIcon.innerHTML = TTS_PAUSE_SVG;
+        toggleBtn.append(playIcon, pauseIcon);
         const nextBtn = makeBtn('›', 'Next sentence', () => ttsHandlers.onNext?.());
         const stopBtn = makeBtn('×', 'Stop reading', () => ttsHandlers.onStop?.());
 
@@ -693,7 +721,7 @@
         row.addEventListener('pointerdown', (e) => e.stopPropagation());
         row.addEventListener('click', (e) => e.stopPropagation());
 
-        ttsDom = { row, meta, preview, prevBtn, toggleBtn, nextBtn, stopBtn };
+        ttsDom = { row, meta, preview, prevBtn, toggleBtn, playIcon, pauseIcon, nextBtn, stopBtn };
         toastEl.replaceChildren(row);
       }
 
@@ -702,7 +730,9 @@
         ttsDom.preview.textContent = text;
         ttsDom.preview.setAttribute('aria-hidden', String(Boolean(clean)));
         ttsDom.prevBtn.disabled = index <= 0;
-        ttsDom.toggleBtn.textContent = paused ? '▶' : '⏸';
+        ttsDom.playIcon.hidden = !paused;
+        ttsDom.pauseIcon.hidden = Boolean(paused);
+        ttsDom.toggleBtn.classList.toggle('is-paused', Boolean(paused));
         ttsDom.toggleBtn.setAttribute('aria-label', paused ? 'Resume reading' : 'Pause reading');
         ttsDom.nextBtn.disabled = index >= total - 1;
       }
