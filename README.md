@@ -1,8 +1,8 @@
 # Offline Tape Player
 
-> English | [Русский](README.RU.md)
+> English | [Русский](README.RU.md) · **Stable** | [Beta](beta/README.md)
 
-Zero-build offline PWA audio player for long mixes, podcasts, and local folders. Open [`index.html`](index.html) *(routes to the last selected version)*, [`stable/index.html`](stable/index.html) *(Stable)*, or [`beta/index.html`](beta/index.html) *(Beta)*, pick a mode, and drop a folder (`.opus`, `.ogg`, `.mp3`, `.m4a`, `.wav`, `.flac`, `.aac`; audio-only `.mp4`, `.m4v`, `.mov`, `.webm`). Switch versions on the folder screen.
+Zero-build offline PWA audio player for long mixes, podcasts, and local folders. Open [`index.html`](index.html) *(routes to the last selected version)*, [`stable/index.html`](stable/index.html) *(Stable `v2.1.0`)*, or [`beta/index.html`](beta/index.html) *(Beta — see [beta/README.md](beta/README.md))*, pick a mode, and drop a folder (`.opus`, `.ogg`, `.mp3`, `.m4a`, `.wav`, `.flac`, `.aac`). Switch versions on the folder screen.
 
 <p align="center">
   <img src="assets/demo.gif" alt="Offline Tape Player demo" width="360"><br>
@@ -21,13 +21,13 @@ Zero-build offline PWA audio player for long mixes, podcasts, and local folders.
 | --- | --- | --- |
 | **Play / Pause** | Play / Pause *(soft fade)* | Speed (`Slower / Normal / Faster`) |
 | **Prev / Next** | Previous / Next track | Scrub `±5s` → `±15s` *(audio preview while paused)* |
-| **Cassette Deck** | Click deck: toggle **Clean Mode** *(hides track title, time labels & hover tooltips except tape-arc track title; hover deck or switch track to peek)* · Left reel: toggle analog clock *(click clock: crown timer `1–60m`, pause while dragging to toggle presets ↔ `1m` steps, or `Shift+scroll` for `1m` *(optional `+ note` toast adds up to 60-char TTS voice reminder with `10s` input timeout, editable via clock click while running, bookmarkable next to `edit` (max 5 saved, hold/swipe up on toast to pick or delete), trash button clears current reminder, spoken after chime & shown in notification)* · hold clock: 4–6s Meditation, hides player · swipe clock/cat in any direction: 2D **EQ pad**: `X` Warm ↔ Bright, `Y` Bass −/+, center snaps to Flat)* · Right reel: open Obsidian note · Seek bar: hover shows timestamp · **Swipe up**: open full-height playlist · **Swipe down**: toggle Minimal view | Hold left reel: toggle current-week arc *(with clock on; shows today's day on enable or on arc tap)* · Hold right reel: set Obsidian note & heading |
+| **Cassette Deck** | Click deck: toggle **Clean Mode** *(hides track title, time labels & hover tooltips except tape-arc track title; hover deck or switch track to peek)* · Left reel: toggle analog clock *(click clock: crown timer `1–60m`, pause while dragging to toggle presets ↔ `1m` steps, or `Shift+scroll` for `1m` · hold clock: 4–6s Meditation, hides player · swipe clock/cat in any direction: 2D **EQ pad**: `X` Warm ↔ Bright, `Y` Bass −/+, center snaps to Flat)* · Right reel: open Obsidian note · Seek bar: hover shows timestamp · **Swipe up**: open full-height playlist · **Swipe down**: toggle Minimal view | Hold left reel: toggle current-week arc *(with clock on; shows today's day on enable or on arc tap)* · Hold right reel: set Obsidian note & heading |
 | **Track Title** | Toggle **Clean Mode** *(Cassette)* | Copy title |
 | **Current Time** | Toggle `%` ↔ `MM:SS` | Session QR, `#s=` link, prepare then download `.zip` *(full folder or active-only toggle, fresh `_state.b64` + `_about.md`)* |
 | **Duration** | Toggle `1h20m` ↔ `01:20:00` | Toggle track **Loop (`↻`)** |
 | **Outer Tape Arc** | Switch track *(re-click in Random+: random seek)* · **Swipe up**: full-height playlist · **Swipe down**: toggle Minimal view | Open compact playlist |
 | **Background** | Close open playlist / Show clock *(10 rhythmic taps → `♥ BPM` pulse meter, ~±1–2 BPM)* · **Right-click / 2-finger tap**: toggle all ambient sounds off/on *(restores last mix or white noise)* · **Swipe left/right** *(also on start screen)*: dynamic app color scheme for the session *(luminance-matched hue spectrum, interactive grayscale dimming scale, last color & OLED black mode saved in `tape_prefs`, plus custom/folder image swatches; left edge resets; smoothly fades to black during Meditation)* | Toggle ambient sound *(soft fade; drag up/down: volume)*. Left third purr *(shows animated cat in clock slot; click cat → clock, double-click clock → cat)*, center white noise, right third fire *(synthesized locally, can play together)*. |
-| **About (`i`)** | Toggle `_about.md` | Open **Player Info** *(Hotkeys/Gestures, App QR with **Share session** button, Read Clipboard on mobile; bottom-left: Jam Mode & Meditation; GitHub)* |
+| **About (`i`)** | Toggle `_about.md` | Open GitHub repo |
 | **Folder** | Pick folder | Save `_state.b64` |
 | **Bottom Bar** | Toggle **Cassette ↔ Minimal view** *(closes open sheet first)* · **Double-click**: hide player & buttons *(click to show)* | Hold center: toggle chime *(half-hour clock + 3/5-note fade chime + `Away` toast after 15m+)* · Hold edge: Stopwatch · Drag ↔: Sleep Timer `15m / 30m / End` · **Swipe ↑/↓**: show / hide clock & cat *(remembers cat on restore; ↑ again: toggle calendar)* |
 | **Shuffle** | Toggle shuffle | — |
@@ -39,20 +39,6 @@ Zero-build offline PWA audio player for long mixes, podcasts, and local folders.
 **Minimal view:** hides the cassette deck; track title appears as a toast on track switch or player click (which also pins/unpins time labels). An **Update** button appears automatically when a new PWA version is ready.
 
 **Mobile Bluetooth ambient:** on mobile with ambient sound active, pausing from UI or headset/lockscreen keeps ambient running smoothly via a silent keepalive stream (2nd **Pause** pauses ambient too); **Next/Previous track** stops keepalive and resumes the current music track without skipping (if ambient was also paused, keeps ambient off). Enabling **Chime** also keeps this silent stream active on pause even with ambient off (so half-hour chimes don't sleep in background), and headset **Play/Pause** toggles your last ambient mix (or white noise by default) on/off.
-
-**TTS reader *(Beta)*:** paste plain/Markdown text (`Cmd/Ctrl+V` on desktop) or tap **Read Clipboard** inside **Player Info** (hold `i`) on mobile. Markdown formatting, bare URLs, and long code blocks are stripped; sentences play sequentially with music/noise ducking and a compact toast (`‹ /` inline SVG play-pause `/ › / ×` and speed cycle `1× → 1.2× → 1.4× → 0.85×`, `Esc` stops). Session links/hashes (`#s=...` or base64url) always keep priority and still open the session prompt.
-
-## Jam Mode *(Beta)*
-
-Procedural Web Audio play-along mode built around a 10-petal pentatonic glucophone (`2` octaves) with built-in **Space** reverb (`3.8s`).
-
-- **Open / Exit:** click the circle during **Meditation**, tap the glucophone icon on the start screen, or press `Shift+J` *(smoothly fades main audio out/in)*. Click the bottom-left exit button or press `Esc` to exit.
-- **Instrument:** curved top arcs switch key register (`A (F#m)` · `C (Am)` · `E (C#m)`); right arc switches solo timbre (**Glucophone**, **Xylophone** · sustained **Flute**, **Trumpet**, **Saxophone**). Slide across petals to play glissandos *(works with touch and mouse; multi-touch chords play freely)*.
-- **Tempo & Rhythm Section:** tap center or press `Space` to set BPM (`55–160`, auto-starts **Shaker**); drag center ↑/↓ to fine-tune; hold center (`450ms`) or `Space` to stop/resume the groove. After 10 taps (or tap-tempo), the left arc unlocks:
-  - **Drums** — click cycles `Off → Shaker → Kick+Shaker → Beat`; hover / hold toggles groove (`Straight`, `Syncopated`, `Triplet`, `Reggae` — One Drop + offbeat skank; auto-hides after `10s`, tap outside, or repeat hold).
-  - **Bass** — toggle; hover / hold toggles pattern (`Drone`, `Groove`, `Octave`).
-  - **Accompaniment** — click cycles `Off → Hammond → Choir`; hover / hold toggles pattern (`Pad`, `Pulse`, `Arp`), chord length (`½` / `1` bar), and 4 presets (`○ □ ◇ ⬭`).
-- **Chord Loop & Clean Mode:** bottom curved 4-bar arc uses degree notation (`1, 5, 6m, 4, 3⁷, 2⁷`; hold any cell to replace its chord). Double-tap or right-click the empty background to toggle Clean Mode (hides degree labels, shows digit key hints and chord-quality border cues).
 
 ## Shortcuts
 
@@ -72,18 +58,15 @@ Procedural Web Audio play-along mode built around a 10-petal pentatonic glucopho
 | `E` | Toggle **EQ** *(Flat ↔ last non-zero)* |
 | `C` / `Shift+C` | Toggle analog clock / current-week arc |
 | `Shift+M` | Start / End **Meditation** |
-| `Shift+J` | Toggle **Jam Mode** *(Beta)* |
 | `Shift+T` / `Shift+W` | Toggle chime / **Stopwatch** |
 | `P` / `I` | Toggle **Playlist** / `_about.md` |
 | `H` / `V` | Hide / Show player / Toggle **Cassette ↔ Minimal view** |
-| `O` / `Shift+I` | Open **Obsidian** note / **Player Info** |
+| `O` / `Shift+I` | Open **Obsidian** note / GitHub repo |
 | `Enter` / `Shift+O` | Pick folder |
 | `Shift+S` | Save `_state.b64` |
-| `Cmd/Ctrl+C` / `V` / `X` *(×2)* | Share QR & `#s=` link / Apply session *(or read pasted plain/Markdown text aloud via TTS — Beta)* / Clear session |
+| `Cmd/Ctrl+C` / `V` / `X` *(×2)* | Share QR & `#s=` link / Apply session / Clear session |
 | `.` / `/` | Show keyboard shortcuts help |
 | `Esc` | Close popups & sheets / Show hidden player |
-
-> **Inside Jam Mode *(Beta)*:** `1–0` petals (`1–5` left bottom→top, `6–0` right top→bottom) · `Space` tap tempo / hold groove · `Enter` / `P` stop/resume groove · `K` key · `I` instrument · `D` / `Shift+D` drums · `G` groove · `S` bass · `A` / `Shift+A` accompaniment · `N` notes.
 
 ## Folder Files (Optional)
 
@@ -97,7 +80,7 @@ Procedural Web Audio play-along mode built around a 10-petal pentatonic glucopho
 1:02:56 Danielle Durack - Moon Song
 ```
 
-- **`_bg.{jpg,jpeg,png,webp,gif,bmp}`** — Background image from the folder root *(supports **animated GIFs** and WebP alongside static images)*. Folder `_bg.*` appears as a preview swatch on the right edge of the theme swipe strip and turns on only when selected via swipe. Pasting (`Ctrl/⌘+V`) or drag-and-dropping an image or animated GIF saves it in `IndexedDB`, activates it immediately with priority over `_bg.*`, and keeps it available in the strip next to the last color even after reset. Fades smoothly in/out during Meditation, reset, and mode switches, and adds a translucent dark blur backdrop behind the clock/cat. Limits: ≤ 10 MB and ≤ 40 MP; static images over 2560 px on the long side are downscaled, oversized GIFs are skipped. The image is detached while the tab is hidden, so animated GIF/WebP doesn't drain the battery.
+- **`_bg.{jpg,jpeg,png,webp,gif,bmp}`** — Background image from the folder root *(supports **animated GIFs** and WebP alongside static images)*. Folder `_bg.*` appears as a preview swatch on the right edge of the theme swipe strip and turns on only when selected via swipe. Pasting (`Ctrl/⌘+V`) or drag-and-dropping an image or animated GIF saves it in `IndexedDB`, activates it immediately with priority over `_bg.*`, and keeps it available in the strip next to the last color even after reset. Limits: ≤ 10 MB and ≤ 40 MP; static images over 2560 px on the long side are downscaled, oversized GIFs are skipped. The image is detached while the tab is hidden, so animated GIF/WebP doesn't drain the battery.
 
 *Vibe reference for the background GIF: calm, cozy looped animation without visual clutter — similar to [Lofi Girl — Cozy Winter](https://www.youtube.com/watch?v=_tV5LEBDs7w).*
 
@@ -124,9 +107,9 @@ Zero-dependency Node unit tests (`node --test`).
 
 Stable and Beta are separate snapshots. The shared `assets/version.js` detects the
 current channel from its path and manages the version switcher. At release, sync
-Beta into Stable, update `APP_SHELL` and `STABLE_VER` in `sw.js`, and test both
-channels:
+Beta into Stable (excluding tests and Beta READMEs), update root `README.md` / `README.RU.md`,
+update `APP_SHELL` and `STABLE_VER` in `sw.js`, and test both channels:
 
 ```bash
-rsync -a --delete --exclude=tests/ --exclude=.DS_Store beta/ stable/
+rsync -a --delete --exclude=tests/ --exclude=.DS_Store --exclude='README*.md' beta/ stable/
 ```
