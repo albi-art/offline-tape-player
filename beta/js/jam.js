@@ -6,7 +6,6 @@
   const { closestEl, isMobileDevice } = ns.utils;
   const jamAudio = ns.jamAudio;
 
-  const UNLOCK_TAP_TARGET = 10;
   const LOOP_BARS = 4;
   const CENTER_HOLD_MS = 450;
   const BPM_MIN = 55;
@@ -22,70 +21,136 @@
   const FLYOUT_HOVER_CLOSE_MS = 180;
   const FLYOUT_HOLD_MS = 280;
   const FLYOUT_IDLE_MS = 10000;
+  const SOLO_HIT_FLASH_MS = 115;
+  const BPM_FLASH_MS = 1400;
+  const PAD_TAP_MAX_DIST_PX = 26;
+  const PAD_TAP_DRAG_PX = 12;
+  const PAD_TAP_RESET_MS = 2000;
+  const PAD_TAP_MIN_TAPS = 3;
 
-  // Concentric SVG arc spans (degrees in SVG coords, center 180,180, body r=172)
-  const KEY_ARC_SPANS = [[-138, -110], [-104, -76], [-70, -42]];
-  const STRIP_ARC_SPANS = [[144, 119.5], [116.17, 91.67], [88.33, 63.83], [60.5, 36]];
+  /** @param {number} v */
+  const clamp01 = (v) => Math.max(0, Math.min(1, Number.isFinite(v) ? v : 0.5));
+
+  const JAM_BALL_CLUSTERS = [
+    { t0: 0.12, t1: 0.225, count: 10, spread: 0.017, rMin: 0.42, rMax: 0.68, aMin: 0.5, aMax: 1.0 },
+    { t0: 0.305, t1: 0.365, count: 6, spread: 0.013, rMin: 0.36, rMax: 0.58, aMin: 0.45, aMax: 0.9 },
+    { t0: 0.455, t1: 0.495, count: 4, spread: 0.01, rMin: 0.34, rMax: 0.5, aMin: 0.4, aMax: 0.8 },
+    { t0: 0.585, t1: 0.61, count: 3, spread: 0.008, rMin: 0.32, rMax: 0.44, aMin: 0.38, aMax: 0.7 },
+    { t0: 0.7, t1: 0.714, count: 2, spread: 0.006, rMin: 0.3, rMax: 0.4, aMin: 0.35, aMax: 0.6 },
+    { t0: 0.81, t1: 0.818, count: 1, spread: 0.004, rMin: 0.32, rMax: 0.36, aMin: 0.45, aMax: 0.55 }
+  ];
 
   /**
-   * @param {number} cx
-   * @param {number} cy
-   * @param {number} r
-   * @param {number} deg
-   * @returns {[number, number]}
+   * Generate deterministic organic dot clusters on a unit sphere along the 4 cardinal rays (matches EQ pad).
+   * @returns {{ x: number, y: number, z: number, r: number, a: number }[]}
    */
-  function arcPoint(cx, cy, r, deg) {
-    const rad = (deg * Math.PI) / 180;
-    return [cx + r * Math.cos(rad), cy + r * Math.sin(rad)];
+  function buildJamBallDots() {
+    let seed = 0x5f3759df;
+    const rand = () => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+    /** @type {readonly [number, number, number, number][]} */
+    const rays = [
+      [0, 1, 1, 0],
+      [0, -1, 1, 0],
+      [1, 0, 0, 1],
+      [-1, 0, 0, 1]
+    ];
+    /** @type {{ x: number, y: number, z: number, r: number, a: number }[]} */
+    const dots = [];
+    for (const [dirX, dirY, perpX, perpY] of rays) {
+      for (const clu of JAM_BALL_CLUSTERS) {
+        const span = clu.t1 - clu.t0;
+        const step = clu.count > 1 ? 1 / (clu.count - 1) : 0;
+        for (let i = 0; i < clu.count; i++) {
+          const baseU = clu.count === 1 ? 0.5 : i * step;
+          const jitter = clu.count === 1 ? (rand() - 0.5) * 0.4 : (rand() - 0.5) * step * 0.55;
+          const u = clamp01(baseU + jitter);
+          const t = clu.t0 + u * span;
+          const env = 0.35 + 0.65 * Math.sin(u * Math.PI);
+          const side = i % 2 === 0 ? 1 : -1;
+          const lat = side * (0.15 + 0.85 * rand()) * clu.spread * env;
+          const st = Math.sin(t);
+          const ct = Math.cos(t);
+          const sl = Math.sin(lat);
+          const cl = Math.cos(lat);
+          dots.push({
+            x: cl * st * dirX + sl * perpX,
+            y: cl * st * dirY + sl * perpY,
+            z: cl * ct,
+            r: clu.rMin + (clu.rMax - clu.rMin) * rand(),
+            a: clu.aMin + (clu.aMax - clu.aMin) * rand()
+          });
+        }
+      }
+    }
+    return dots;
   }
+
+  const JAM_BALL_DOTS = buildJamBallDots();
 
   /**
-   * @param {number} cx
-   * @param {number} cy
-   * @param {number} rIn
-   * @param {number} rOut
-   * @param {number} aStartDeg
-   * @param {number} aEndDeg
-   * @param {number} cr
+   * Generate a small deterministic organic cluster of micro-dots for the X/Y pad cursor.
+   * @returns {{ ox: number, oy: number, r: number, a: number }[]}
    */
-  function describeRoundedArc(cx, cy, rIn, rOut, aStartDeg, aEndDeg, cr) {
-    const aMin = Math.min(aStartDeg, aEndDeg);
-    const aMax = Math.max(aStartDeg, aEndDeg);
-    const daOut = (cr / rOut) * (180 / Math.PI);
-    const daIn = (cr / rIn) * (180 / Math.PI);
-    const fmt = (/** @type {[number, number]} */ p) => `${p[0].toFixed(2)} ${p[1].toFixed(2)}`;
-
-    const o1 = arcPoint(cx, cy, rOut, aMin + daOut);
-    const o2 = arcPoint(cx, cy, rOut, aMax - daOut);
-    const cO2 = arcPoint(cx, cy, rOut, aMax);
-    const r2o = arcPoint(cx, cy, rOut - cr, aMax);
-    const r2i = arcPoint(cx, cy, rIn + cr, aMax);
-    const cI2 = arcPoint(cx, cy, rIn, aMax);
-    const i2 = arcPoint(cx, cy, rIn, aMax - daIn);
-    const i1 = arcPoint(cx, cy, rIn, aMin + daIn);
-    const cI1 = arcPoint(cx, cy, rIn, aMin);
-    const r1i = arcPoint(cx, cy, rIn + cr, aMin);
-    const r1o = arcPoint(cx, cy, rOut - cr, aMin);
-    const cO1 = arcPoint(cx, cy, rOut, aMin);
-
-    const midR = (rIn + rOut) / 2;
-    const h1 = arcPoint(cx, cy, midR, aMin);
-    const h2 = arcPoint(cx, cy, midR, aMax);
-    const [midX, midY] = arcPoint(cx, cy, midR, (aMin + aMax) / 2);
-
-    const shapeD =
-      `M ${fmt(o1)} A ${rOut} ${rOut} 0 0 1 ${fmt(o2)} ` +
-      `Q ${fmt(cO2)} ${fmt(r2o)} L ${fmt(r2i)} ` +
-      `Q ${fmt(cI2)} ${fmt(i2)} A ${rIn} ${rIn} 0 0 0 ${fmt(i1)} ` +
-      `Q ${fmt(cI1)} ${fmt(r1i)} L ${fmt(r1o)} ` +
-      `Q ${fmt(cO1)} ${fmt(o1)} Z`;
-    const outerEdgeD = `M ${fmt(o1)} A ${rOut} ${rOut} 0 0 1 ${fmt(o2)}`;
-    const hitD = `M ${fmt(h1)} A ${midR} ${midR} 0 0 1 ${fmt(h2)}`;
-    return { shapeD, outerEdgeD, hitD, midX, midY };
+  function buildJamCursorDots() {
+    let seed = 0x9e3779b9;
+    const rand = () => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+    /** @type {{ ox: number, oy: number, r: number, a: number }[]} */
+    const dots = [{ ox: 0, oy: 0, r: 0.54, a: 1.0 }];
+    const rings = [
+      { count: 4, dMin: 1.2, dMax: 1.75, rMin: 0.38, rMax: 0.52, aMin: 0.65, aMax: 0.92, offset: 0.2 },
+      { count: 6, dMin: 2.2, dMax: 3.1, rMin: 0.26, rMax: 0.40, aMin: 0.34, aMax: 0.60, offset: 0.55 }
+    ];
+    for (const ring of rings) {
+      const step = (Math.PI * 2) / ring.count;
+      for (let i = 0; i < ring.count; i++) {
+        const ang = ring.offset + i * step + (rand() - 0.5) * step * 0.45;
+        const dist = ring.dMin + (ring.dMax - ring.dMin) * rand();
+        dots.push({
+          ox: Math.cos(ang) * dist,
+          oy: Math.sin(ang) * dist,
+          r: ring.rMin + (ring.rMax - ring.rMin) * rand(),
+          a: ring.aMin + (ring.aMax - ring.aMin) * rand()
+        });
+      }
+    }
+    return dots;
   }
 
-  const KEY_ARCS = KEY_ARC_SPANS.map((span) => describeRoundedArc(180, 180, 184, 193, span[0], span[1], 4.2));
-  const STRIP_ARCS = STRIP_ARC_SPANS.map((span) => describeRoundedArc(180, 180, 184, 212, span[0], span[1], 6.5));
+  const JAM_CURSOR_DOTS = buildJamCursorDots();
+
+  /**
+   * Rotate vector (sx, sy, sz) around unit axis (ax, ay, 0) by angle with cos=c, sin=sn.
+   * @param {number} sx
+   * @param {number} sy
+   * @param {number} sz
+   * @param {number} ax
+   * @param {number} ay
+   * @param {number} c
+   * @param {number} sn
+   * @param {number} omc
+   */
+  function rotateSphereVec(sx, sy, sz, ax, ay, c, sn, omc) {
+    const dot = ax * sx + ay * sy;
+    return {
+      x: sx * c + (ay * sz) * sn + ax * dot * omc,
+      y: sy * c + (-ax * sz) * sn + ay * dot * omc,
+      z: sz * c + (ax * sy - ay * sx) * sn
+    };
+  }
+
+  function getAccentHiRgb() {
+    if (typeof getComputedStyle === 'function' && typeof document !== 'undefined' && document.documentElement) {
+      const raw = getComputedStyle(document.documentElement).getPropertyValue('--accent-hi-rgb')?.trim();
+      if (raw) return raw;
+    }
+    return '212, 184, 166';
+  }
 
   /** @type {Record<string, string>} */
   const JAM_ICONS = {
@@ -96,7 +161,7 @@
     flute: '<svg viewBox="0 0 24 24" aria-hidden="true"><line x1="3.5" y1="18.5" x2="20.5" y2="5.5"/><circle cx="9.2" cy="14.1" r="0.85" fill="currentColor" stroke="none"/><circle cx="12.5" cy="11.6" r="0.85" fill="currentColor" stroke="none"/><circle cx="15.8" cy="9.1" r="0.85" fill="currentColor" stroke="none"/></svg>',
     xylophone: '<svg viewBox="0 0 24 24" aria-hidden="true"><line x1="3" y1="9" x2="21" y2="9"/><line x1="3" y1="15" x2="21" y2="15"/><line x1="6" y1="4.5" x2="6" y2="19.5"/><line x1="10" y1="6" x2="10" y2="18"/><line x1="14" y1="7.5" x2="14" y2="16.5"/><line x1="18" y1="8.8" x2="18" y2="15.2"/></svg>',
 
-    // Unlock bar actions
+    // Action bar
     drumsAction: '<svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="11" rx="7.5" ry="3.2"/><path d="M4.5 11v6.2c0 1.8 3.4 3.3 7.5 3.3s7.5-1.5 7.5-3.3V11"/><line x1="7" y1="4.5" x2="11" y2="9"/><line x1="17" y1="4.5" x2="13" y2="9"/></svg>',
     accompAction: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5.5" width="17" height="13" rx="2.5"/><line x1="9.2" y1="5.5" x2="9.2" y2="18.5"/><line x1="14.8" y1="5.5" x2="14.8" y2="18.5"/><rect x="7.5" y="5.5" width="3.4" height="6.8" rx="0.8" fill="currentColor" stroke="none"/><rect x="13.1" y="5.5" width="3.4" height="6.8" rx="0.8" fill="currentColor" stroke="none"/></svg>',
     stop: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7.5" y="7.5" width="9" height="9" rx="1.6" fill="currentColor" stroke="none"/></svg>',
@@ -134,9 +199,24 @@
     presetSquare: '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="4.2" y="4.2" width="7.6" height="7.6" rx="1.2"/></svg>',
     presetDiamond: '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="4.7" y="4.7" width="6.6" height="6.6" rx="0.8" transform="rotate(45 8 8)"/></svg>',
     presetOval: '<svg viewBox="0 0 16 16" aria-hidden="true"><ellipse cx="8" cy="8" rx="5.5" ry="3.5"/></svg>',
+    scenesAction: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 17.5V7l10-2v10.5"/><circle cx="6.5" cy="17.5" r="2.5"/><circle cx="16.5" cy="15.5" r="2.5"/></svg>',
+    compBattery: '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2.2" y="4.5" width="10" height="7" rx="1.4"/><path d="M13.8 6.6v2.8M5.2 6.8v2.4M7.8 6.8v2.4"/></svg>',
+    compStandby: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 13s-4.6-2.9-4.6-6.2a2.6 2.6 0 0 1 4.6-1.7 2.6 2.6 0 0 1 4.6 1.7C12.6 10.1 8 13 8 13z"/></svg>',
+    compVinyl: '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.5"/><circle cx="8" cy="8" r="1.7"/></svg>',
+    compSun: '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="2.8"/><path d="M8 2v1.6M8 12.4V14M2 8h1.6M12.4 8H14M3.8 3.8l1.1 1.1M11.1 11.1l1.1 1.1M12.2 3.8l-1.1 1.1M4.9 11.1l-1.1 1.1"/></svg>',
+    compSunset: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 10.8h11"/><path d="M4.6 10.8a3.4 3.4 0 0 1 6.8 0"/><path d="M8 4.2v1.4M3.9 6.6l1 1M12.1 6.6l-1 1"/></svg>',
+    compLofi: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10.8 11.8A4.6 4.6 0 0 1 6.2 3.4a4.6 4.6 0 1 0 4.6 8.4z"/></svg>',
     close: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 5h4.5a1 1 0 0 1 1 1v14"/><line x1="3.5" y1="20" x2="6" y2="20"/><line x1="13" y1="20" x2="20.5" y2="20"/><path d="M13 4.4V20.6a.9.9 0 0 1-1.1.88L6 20V5.4a1.2 1.2 0 0 1 .92-1.17l4.9-1.1A1 1 0 0 1 13 4.4z"/><circle cx="10.4" cy="12.5" r="0.85" fill="currentColor" stroke="none"/></svg>',
+    spatialOff: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="2.1"/><ellipse cx="12" cy="12" rx="9" ry="4.2" transform="rotate(-22 12 12)"/><path d="M12 3a9 9 0 0 1 0 18" stroke-dasharray="2.4 2.4" opacity="0.55"/></svg>',
+    spatialSpeakers: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5L6 9H3v6h3l5 4V5z"/><path d="M15.2 8.8a4.5 4.5 0 0 1 0 6.4"/><path d="M18.2 5.8a8.5 8.5 0 0 1 0 12.4"/></svg>',
+    spatialHeadphones: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13a8 8 0 0 1 16 0"/><rect x="3" y="13" width="4" height="7" rx="1.6"/><rect x="17" y="13" width="4" height="7" rx="1.6"/></svg>',
+    ambient: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 14c2-3 4-3 6 0s4 3 6 0 3-2 4 0"/><path d="M4 9c2-3 4-3 6 0s4 3 6 0 3-2 4 0"/><path d="M7 18.5c1.5-1.5 3-1.5 4.5 0s3 1.5 4.5 0"/></svg>',
+    ambientPurr: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 10.5L6.5 5l4 3h3l4-3L19 10.5a7 7 0 1 1-14 0z"/><circle cx="9.6" cy="13.2" r="0.9" fill="currentColor" stroke="none"/><circle cx="14.4" cy="13.2" r="0.9" fill="currentColor" stroke="none"/></svg>',
+    ambientNoise: '<svg viewBox="0 0 24 24" aria-hidden="true"><line x1="5" y1="10" x2="5" y2="14"/><line x1="8.5" y1="7" x2="8.5" y2="17"/><line x1="12" y1="5" x2="12" y2="19"/><line x1="15.5" y1="8.5" x2="15.5" y2="15.5"/><line x1="19" y1="10.5" x2="19" y2="13.5"/></svg>',
+    ambientFire: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5c1.8 3.2 5.5 5.4 5.5 9.8a5.5 5.5 0 0 1-11 0c0-2 1-3.8 2.2-5 .2 1.8 1.4 2.5 1.4 2.5.1-2.6.9-5.1 1.9-7.3z"/></svg>',
     keys: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2.5"/><path d="M6 9.5h.01M10 9.5h.01M14 9.5h.01M18 9.5h.01M6 12.5h.01M10 12.5h.01M14 12.5h.01M18 12.5h.01M8 15.5h8"/></svg>',
-    touch: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="2.2"/><path d="M12 5.5a6.5 6.5 0 0 1 6.5 6.5"/><path d="M5.5 12A6.5 6.5 0 0 1 12 5.5"/><path d="M12 18.5a6.5 6.5 0 0 1-6.5-6.5"/><path d="M18.5 12a6.5 6.5 0 0 1-6.5 6.5"/><path d="M12 2v1.5M12 20.5V22M2 12h1.5M20.5 12H22"/></svg>'
+    touch: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="2.2"/><path d="M12 5.5a6.5 6.5 0 0 1 6.5 6.5"/><path d="M5.5 12A6.5 6.5 0 0 1 12 5.5"/><path d="M12 18.5a6.5 6.5 0 0 1-6.5-6.5"/><path d="M18.5 12a6.5 6.5 0 0 1-6.5 6.5"/><path d="M12 2v1.5M12 20.5V22M2 12h1.5M20.5 12H22"/></svg>',
+    tempo: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 20L10.3 4.8a1.75 1.75 0 0 1 3.4 0L17.5 20H6.5z"/><line x1="12" y1="16.5" x2="17" y2="7.5"/><circle cx="15.1" cy="10.9" r="1.35" fill="currentColor" stroke="none"/></svg>'
   };
 
   /**
@@ -157,10 +237,14 @@
     let mainFadeTimer;
 
     let keyId = 'Am';
-    let melodyTimbre = 'glucophone';
-    let tapCount = 0;
-    let toolsUnlocked = false;
-    /** @type {null | 'drums' | 'bass' | 'accomp'} */
+    /** @type {string[]} */
+    let melodyTimbres = ['glucophone'];
+    /** @type {string[]} */
+    let savedMelodyTimbres = ['glucophone'];
+    let lastMelodyTimbre = 'glucophone';
+    let soloWasActiveBeforeMute = false;
+    let toolsUnlocked = true;
+    /** @type {null | 'drums' | 'bass' | 'accomp' | 'scenes' | 'ambient'} */
     let activePanel = null;
 
     let drumPreset = 'off';
@@ -179,16 +263,38 @@
     let grid = [null, null, null, null];
     let lastStripRenderKey = '';
 
-    let bpm = 86;
+    // X/Y Auto-Solo state (X: density 0..1, Y: melodic center 0..1)
+    let xyX = 0.5;
+    let xyY = 0.5;
+    let autoSoloActive = false;
+    let xyPointerId = -1;
+    let soloHitActive = false;
+    let cachedAccentRgb = '';
+    /** @type {number | undefined} */
+    let soloHitTimer;
+    /** @type {number | undefined} */
+    let bpmFlashTimer;
+
+    let bpm = 60;
     let bpmRevealed = false;
     let tempoAutoStarted = false;
+    let padDrumsAutoStarted = false;
+    let masterVolume = 0.85;
+    let spatialMode = 0;
     /** @type {number[]} */
     let tapTimes = [];
+    /** @type {number[]} */
+    let padTapTimes = [];
+    let padTapAnchorX = 0;
+    let padTapAnchorY = 0;
+    let padPressStartX = 0;
+    let padPressStartY = 0;
 
     let groovePaused = false;
     let savedDrumPreset = 'off';
     let savedBassEnabled = false;
-    let savedAccompEnabled = true;
+    let savedAccompEnabled = false;
+    let savedAutoSoloActive = false;
 
     let notesHidden = true;
     let currentBar = -1;
@@ -207,7 +313,7 @@
     let centerStartY = 0;
     let centerDragging = false;
     let centerDragOriginY = 0;
-    let centerDragBaseBpm = 86;
+    let centerDragBaseBpm = 60;
     /** @type {ReturnType<typeof snapshotTempoState> | null} */
     let centerTempoSnap = null;
 
@@ -227,20 +333,14 @@
     /** @type {number | undefined} */
     let flyoutIdleTimer;
     let flyoutPointerId = -1;
-    /** @type {null | 'drums' | 'bass' | 'accomp'} */
-    let flyoutKind = null;
     /** @type {HTMLElement | null} */
     let flyoutBtnEl = null;
     let flyoutHoldFired = false;
-    /** @type {null | 'drums' | 'bass' | 'accomp'} */
+    /** @type {null | 'drums' | 'bass' | 'accomp' | 'scenes' | 'ambient'} */
     let flyoutMouseHovered = null;
     let ignoreNextBgClick = false;
     let ignoreNextStripOpen = false;
     let suppressNextActionClick = false;
-
-    // Active pointer -> petal index map for touch/mouse glissando slides
-    /** @type {Map<number, number>} */
-    const pointerPetalMap = new Map();
 
     // Loop strip long-press chord replacement popover state
     let popoverCellIdx = -1;
@@ -251,19 +351,15 @@
     let stripHoldStartY = 0;
     let suppressNextStripClick = false;
 
-    // Sustained voices currently held (keyed by 'p:<pointerId>' or 'k:<petalIdx>')
-    /** @type {Map<string, { idx: number, release: () => void }>} */
-    const heldVoices = new Map();
-    /** @type {Map<number, number>} */
-    const petalHitTimers = new Map();
-
     // Cached DOM refs
-    /** @type {Element | null} */
-    let drumSvgEl = null;
-    /** @type {Element | null} */
-    let beatRingEl = null;
-    /** @type {Element | null} */
-    let bpmTextEl = null;
+    /** @type {HTMLCanvasElement | null} */
+    let xyCanvasEl = null;
+    /** @type {HTMLElement | null} */
+    let centerBtnEl = null;
+    /** @type {HTMLElement | null} */
+    let rateBtnEl = null;
+    /** @type {HTMLElement | null} */
+    let bpmFlashEl = null;
     /** @type {HTMLElement | null} */
     let unlockBarEl = null;
     /** @type {HTMLElement | null} */
@@ -275,6 +371,8 @@
     /** @type {HTMLElement | null} */
     let accompBtnEl = null;
     /** @type {HTMLElement | null} */
+    let scenesBtnEl = null;
+    /** @type {HTMLElement | null} */
     let timelineStripEl = null;
     /** @type {HTMLElement | null} */
     let drumsWrapEl = null;
@@ -283,55 +381,54 @@
     /** @type {HTMLElement | null} */
     let accompWrapEl = null;
     /** @type {HTMLElement | null} */
+    let scenesWrapEl = null;
+    /** @type {HTMLElement | null} */
     let drumsPanelEl = null;
     /** @type {HTMLElement | null} */
     let bassPanelEl = null;
     /** @type {HTMLElement | null} */
     let accompPanelEl = null;
     /** @type {HTMLElement | null} */
+    let scenesPanelEl = null;
+    /** @type {HTMLElement | null} */
+    let ambientWrapEl = null;
+    /** @type {HTMLElement | null} */
+    let ambientBtnEl = null;
+    /** @type {HTMLElement | null} */
+    let ambientPanelEl = null;
+    /** @type {HTMLElement | null} */
+    let volRailEl = null;
+    /** @type {HTMLElement | null} */
+    let volSliderEl = null;
+    /** @type {HTMLElement | null} */
+    let volFillEl = null;
+    let volPointerId = -1;
+    /** @type {HTMLElement | null} */
+    let spatialBtnEl = null;
+    /** @type {HTMLElement | null} */
     let chordPopoverEl = null;
 
+    function getPrimaryMelodyTimbre() {
+      return melodyTimbres[0] || '';
+    }
+
+    function hasActiveAutoSolo() {
+      return Boolean(autoSoloActive && melodyTimbres.length > 0);
+    }
+
     function hasActiveGroove() {
-      if (drumPreset !== 'off' || bassEnabled) return true;
+      if (hasActiveAutoSolo() || drumPreset !== 'off' || bassEnabled) return true;
       return Boolean(accompEnabled && grid.some(Boolean));
     }
 
     function buildMarkup() {
-      const keysSvg = (jamAudio?.JAM_KEYS || [])
-        .map((/** @type {any} */ k, /** @type {number} */ i) => {
-          const arc = KEY_ARCS[i] || KEY_ARCS[1];
-          return `<g class="jam-key-pill" data-jam-key="${k.id}" role="button" aria-label="${k.label}" data-tip="${k.label}"><path class="jam-key-hit" d="${arc.hitD}"/><path class="jam-key-shape" d="${arc.shapeD}"/></g>`;
-        })
+      const keysHtml = (jamAudio?.JAM_KEYS || [])
+        .map((/** @type {any} */ k) => `<button type="button" class="jam-pill jam-key-pill" data-jam-key="${k.id}" aria-pressed="false" aria-label="${k.label}" data-tip="${k.label}"></button>`)
         .join('');
 
       const timbresHtml = (jamAudio?.MELODY_TIMBRES || [])
-        .map((/** @type {any} */ t, /** @type {number} */ i) => {
-          const sep = i === 2 ? '<span class="jam-timbre-sep" aria-hidden="true"></span>' : '';
-          return `${sep}<button type="button" class="jam-pill jam-icon-pill" data-jam-timbre="${t.id}" aria-label="${t.label}" data-tip="${t.label}">${JAM_ICONS[t.id] || ''}</button>`;
-        })
+        .map((/** @type {any} */ t) => `<button type="button" class="jam-pill jam-icon-pill" data-jam-timbre="${t.id}" aria-label="${t.label}" data-tip="${t.label}">${JAM_ICONS[t.id] || ''}</button>`)
         .join('');
-
-      const petals = jamAudio?.getTransposedPetals?.(keyId) || [];
-      const petalsSvg = petals.map((/** @type {any} */ p) => {
-        const rad = (p.angleDeg * Math.PI) / 180;
-        const cx = 180 + Math.cos(rad) * 104;
-        const cy = 180 + Math.sin(rad) * 104;
-        const rot = p.angleDeg + 90;
-        return `
-          <g class="jam-petal${p.isRoot ? ' is-root' : ''}" data-petal="${p.idx}" transform="translate(${cx.toFixed(1)} ${cy.toFixed(1)}) rotate(${rot.toFixed(1)})">
-            <circle class="jam-petal-wave" cx="0" cy="-4" r="27"/>
-            <circle class="jam-petal-wave jam-petal-wave-2" cx="0" cy="-4" r="27"/>
-            <path class="jam-petal-shape" d="M -15.5 45 L -37 -24 A 37 25 0 0 1 37 -24 L 15.5 45 Q 0 50 -15.5 45 Z"/>
-            <path class="jam-petal-slit" d="M -12.5 33 L -28.5 -18 A 28.5 18 0 0 1 28.5 -18 L 12.5 33"/>
-            ${p.isRoot ? '<circle class="jam-petal-root-dot" cx="0" cy="34" r="2"/>' : ''}
-            <g class="jam-petal-note-group" transform="translate(0 -3) rotate(${(-rot).toFixed(1)})">
-              <text class="jam-petal-note" x="0" y="0" text-anchor="middle" dominant-baseline="middle">${p.degree ?? p.label}</text>
-              ${p.octaveShift > 0 ? '<circle class="jam-petal-oct-dot" cx="0" cy="-9.5" r="1.3"/>' : ''}
-              ${p.octaveShift < 0 ? '<circle class="jam-petal-oct-dot" cx="0" cy="9.5" r="1.3"/>' : ''}
-            </g>
-            <text class="jam-petal-num" x="0" y="0" text-anchor="middle" dominant-baseline="middle" transform="translate(0 -3) rotate(${(-rot).toFixed(1)})">${p.keyLabel}</text>
-          </g>`;
-      }).join('');
 
       const rhythmHtml = (jamAudio?.RHYTHM_PATTERNS || [])
         .map((/** @type {any} */ r) => `<button type="button" class="jam-pill jam-icon-pill" data-jam-pattern="${r.id}" aria-label="${r.label}" data-tip="${r.label}">${JAM_ICONS[r.id] || ''}</button>`)
@@ -344,11 +441,6 @@
       const accompPatternsHtml = (jamAudio?.ACCOMP_PATTERNS || [])
         .map((/** @type {any} */ a) => `<button type="button" class="jam-pill jam-icon-pill" data-jam-accomp-pattern="${a.id}" aria-label="${a.label}" data-tip="${a.label}">${JAM_ICONS[a.id] || ''}</button>`)
         .join('');
-
-      const beatsHtml = [
-        '<button type="button" class="jam-pill jam-rate-pill" data-jam-beats="2" aria-label="Half bar per chord (2 beats)" data-tip="½ bar (2 beats)">½</button>',
-        '<button type="button" class="jam-pill jam-rate-pill" data-jam-beats="4" aria-label="Full bar per chord (4 beats)" data-tip="1 bar (4 beats)">1</button>'
-      ].join('');
 
       const chordsHtml = (jamAudio?.getTransposedChords?.(keyId) || [])
         .map((/** @type {any} */ c) => `
@@ -368,63 +460,84 @@
         .map((/** @type {any} */ p) => `<button type="button" class="jam-preset-btn" data-jam-preset="${p.id}" aria-label="${p.label}" data-tip="${p.label}">${PRESET_ICONS[p.id] || ''}</button>`)
         .join('');
 
+      /** @type {Record<string, string>} */
+      const COMP_ICONS = {
+        battery: JAM_ICONS.compBattery,
+        standby: JAM_ICONS.compStandby,
+        vinyl: JAM_ICONS.compVinyl,
+        sun: JAM_ICONS.compSun,
+        sunset: JAM_ICONS.compSunset,
+        lofi: JAM_ICONS.compLofi
+      };
+      const compsHtml = (jamAudio?.JAM_COMPOSITIONS || [])
+        .map((/** @type {any} */ c) => `<button type="button" class="jam-preset-btn" data-jam-comp="${c.id}" aria-pressed="false" aria-label="${c.label}" data-tip="${c.label}">${COMP_ICONS[c.id] || ''}</button>`)
+        .join('');
+
       return `
         <div class="jam-stage-row">
-          <div class="jam-side-col jam-unlock-col" id="jamUnlockBar">
-            <button type="button" class="jam-action-btn jam-groove-toggle" id="jamGrooveToggleBtn" aria-label="Stop or Resume Groove" data-tip="Stop Groove">${JAM_ICONS.stop}</button>
-            <span class="jam-timbre-sep jam-groove-sep" id="jamGrooveSep" aria-hidden="true"></span>
-            <div class="jam-action-wrap" id="jamDrumsWrap" data-jam-flyout-wrap="drums">
-              <button type="button" class="jam-action-btn" id="jamDrumsBtn" aria-expanded="false" aria-label="Drums · Hold: Groove" data-tip="Drums · Hold: Groove">${JAM_ICONS.drumsAction}</button>
-              <div class="jam-panel jam-flyout" id="jamDrumsPanel" role="region" aria-label="Groove">
-                <div class="jam-pill-group">${rhythmHtml}</div>
+          <div class="jam-orbit-stage">
+            <div class="jam-xy-wrap">
+              <canvas class="jam-xy-canvas" id="jamXyCanvas" width="320" height="320" role="application" aria-label="Auto-Solo X/Y Pad · Y Pitch · X Density"></canvas>
+              <span class="jam-bpm-flash" id="jamBpmFlash" aria-hidden="true">${bpm}</span>
+              <svg class="jam-timeline-strip" id="jamTimelineStrip" viewBox="0 0 200 200" aria-hidden="true"></svg>
+              <div class="jam-chord-popover" id="jamChordPopover" role="dialog" aria-label="Replace Chord">${chordsHtml}</div>
+            </div>
+            <div class="jam-top-bar">
+              <div class="jam-key-row" id="jamKeyRow" role="group" aria-label="Key">${keysHtml}</div>
+              <button type="button" class="jam-bpm-btn" id="jamCenter" aria-label="Tempo ${bpm} BPM · Drag ↕ · Hold: Stop/Resume" data-tip="Tempo ${bpm} BPM · Drag ↕ · Hold: Stop/Resume">${JAM_ICONS.tempo}</button>
+              <button type="button" class="jam-rate-btn" id="jamRateBtn" aria-label="Chord length: ½ bar (2 beats)" data-tip="Chord length: ½ bar (2 beats)" aria-hidden="true" aria-pressed="false">½</button>
+            </div>
+            <div class="jam-side-col jam-unlock-col unlocked" id="jamUnlockBar">
+              <button type="button" class="jam-action-btn jam-groove-toggle" id="jamGrooveToggleBtn" aria-label="Stop or Resume Groove" data-tip="Stop Groove">${JAM_ICONS.stop}</button>
+              <div class="jam-action-wrap" id="jamScenesWrap" data-jam-flyout-wrap="scenes">
+                <button type="button" class="jam-action-btn" id="jamScenesBtn" aria-expanded="false" aria-label="Compositions" data-tip="Compositions">${JAM_ICONS.scenesAction}</button>
+                <div class="jam-panel jam-flyout" id="jamScenesPanel" role="region" aria-label="Compositions">
+                  <div class="jam-pill-group">${compsHtml}</div>
+                </div>
+              </div>
+              <div class="jam-action-wrap" id="jamDrumsWrap" data-jam-flyout-wrap="drums">
+                <button type="button" class="jam-action-btn" id="jamDrumsBtn" aria-expanded="false" aria-label="Drums · Hold: Groove" data-tip="Drums · Hold: Groove">${JAM_ICONS.drumsAction}</button>
+                <div class="jam-panel jam-flyout" id="jamDrumsPanel" role="region" aria-label="Groove">
+                  <div class="jam-pill-group">${rhythmHtml}</div>
+                </div>
+              </div>
+              <div class="jam-action-wrap" id="jamBassWrap" data-jam-flyout-wrap="bass">
+                <button type="button" class="jam-action-btn" id="jamBassBtn" aria-expanded="false" aria-pressed="false" aria-label="Bass (S) · Hold: Pattern" data-tip="Bass (S) · Hold: Pattern">${JAM_ICONS.bass}</button>
+                <div class="jam-panel jam-flyout" id="jamBassPanel" role="region" aria-label="Bass Pattern">
+                  <div class="jam-pill-group">${bassPatternsHtml}</div>
+                </div>
+              </div>
+              <div class="jam-action-wrap" id="jamAccompWrap" data-jam-flyout-wrap="accomp">
+                <button type="button" class="jam-action-btn" id="jamAccompBtn" aria-expanded="false" aria-label="Accompaniment · Hold: Presets" data-tip="Accompaniment · Hold: Presets">${JAM_ICONS.accompAction}</button>
+                <div class="jam-panel jam-flyout" id="jamAccompPanel" role="region" aria-label="Chord Presets">
+                  <div class="jam-pill-group">${accompPatternsHtml}</div>
+                  <span class="jam-timbre-sep" aria-hidden="true"></span>
+                  <div class="jam-pill-group">${presetsHtml}</div>
+                </div>
               </div>
             </div>
-            <div class="jam-action-wrap" id="jamBassWrap" data-jam-flyout-wrap="bass">
-              <button type="button" class="jam-action-btn" id="jamBassBtn" aria-expanded="false" aria-pressed="false" aria-label="Bass (S) · Hold: Pattern" data-tip="Bass (S) · Hold: Pattern">${JAM_ICONS.bass}</button>
-              <div class="jam-panel jam-flyout" id="jamBassPanel" role="region" aria-label="Bass Pattern">
-                <div class="jam-pill-group">${bassPatternsHtml}</div>
-              </div>
-            </div>
-            <div class="jam-action-wrap" id="jamAccompWrap" data-jam-flyout-wrap="accomp">
-              <button type="button" class="jam-action-btn" id="jamAccompBtn" aria-expanded="false" aria-label="Accompaniment · Hold: Presets" data-tip="Accompaniment · Hold: Presets">${JAM_ICONS.accompAction}</button>
-              <div class="jam-panel jam-flyout" id="jamAccompPanel" role="region" aria-label="Chord Presets">
-                <div class="jam-pill-group">${accompPatternsHtml}</div>
-                <span class="jam-timbre-sep" aria-hidden="true"></span>
-                <div class="jam-pill-group">${beatsHtml}</div>
-                <span class="jam-timbre-sep" aria-hidden="true"></span>
-                <div class="jam-pill-group">${presetsHtml}</div>
-              </div>
-            </div>
+            <div class="jam-side-col" id="jamTimbreRow" role="group" aria-label="Instrument">${timbresHtml}</div>
           </div>
-          <div class="jam-drum-stage">
-            <svg class="jam-drum-svg" id="jamDrumSvg" viewBox="0 -22 360 430" aria-label="Glucophone">
-              <defs>
-                <radialGradient id="jamShellGrad" cx="46%" cy="38%" r="65%">
-                  <stop offset="0%" stop-color="#2c2420"/>
-                  <stop offset="68%" stop-color="#191413"/>
-                  <stop offset="100%" stop-color="#0f0c0b"/>
-                </radialGradient>
-                <radialGradient id="jamCenterGrad" cx="45%" cy="38%" r="70%">
-                  <stop offset="0%" stop-color="#3a2f29"/>
-                  <stop offset="100%" stop-color="#1c1614"/>
-                </radialGradient>
-              </defs>
-              <g class="jam-key-arc" id="jamKeyRow" role="group" aria-label="Key">${keysSvg}</g>
-              <circle class="jam-body-ring" id="jamBodyRing" cx="180" cy="180" r="172" fill="url(#jamShellGrad)"/>
-              <circle class="jam-face-ring" cx="180" cy="180" r="158"/>
-              <g class="jam-petals">${petalsSvg}</g>
-              <g class="jam-center" id="jamCenter" role="button" aria-label="Tap Tempo · Drag Up/Down: Fine-Tune BPM · Hold: Stop or Resume Groove">
-                <circle class="jam-beat-ring" id="jamBeatRing" cx="180" cy="180" r="46"/>
-                <circle class="jam-center-disc" cx="180" cy="180" r="40" fill="url(#jamCenterGrad)"/>
-                <text class="jam-bpm-text" id="jamBpmText" x="180" y="180" text-anchor="middle" dominant-baseline="middle"></text>
-              </g>
-              <g class="jam-timeline-strip" id="jamTimelineStrip" aria-hidden="true"></g>
-            </svg>
-            <div class="jam-chord-popover" id="jamChordPopover" role="dialog" aria-label="Replace Chord">${chordsHtml}</div>
-          </div>
-          <div class="jam-side-col" id="jamTimbreRow" role="group" aria-label="Instrument">${timbresHtml}</div>
         </div>
         <button type="button" class="jam-exit-btn" id="jamExitBtn" aria-label="Exit Jam Mode (Esc)" data-tip="Exit Jam Mode (Esc)">${JAM_ICONS.close}</button>
+        <div class="jam-bottom-bar" id="jamBottomBar" role="group" aria-label="Output Controls">
+          <div class="jam-action-wrap jam-ambient-wrap" id="jamAmbientWrap" data-jam-flyout-wrap="ambient">
+            <button type="button" class="jam-spatial-btn jam-ambient-btn" id="jamAmbientBtn" aria-expanded="false" aria-pressed="false" aria-label="Ambient · Hold: Layers" data-tip="Ambient · Hold: Layers">${JAM_ICONS.ambient}</button>
+            <div class="jam-panel jam-flyout jam-flyout-up" id="jamAmbientPanel" role="region" aria-label="Ambient Sounds">
+              <div class="jam-pill-group">
+                <button type="button" class="jam-pill jam-icon-pill" data-jam-ambient="purr" aria-pressed="false" aria-label="Purr" data-tip="Purr">${JAM_ICONS.ambientPurr}</button>
+                <button type="button" class="jam-pill jam-icon-pill" data-jam-ambient="noise" aria-pressed="false" aria-label="White Noise" data-tip="White Noise">${JAM_ICONS.ambientNoise}</button>
+                <button type="button" class="jam-pill jam-icon-pill" data-jam-ambient="fire" aria-pressed="false" aria-label="Fire" data-tip="Fire">${JAM_ICONS.ambientFire}</button>
+              </div>
+            </div>
+          </div>
+          <div class="jam-vol-rail" id="jamVolRail">
+            <div class="jam-vol-strip" id="jamVolSlider" role="slider" tabindex="0" aria-label="Jam Volume" data-tip="Drag or Scroll Volume" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(masterVolume * 100)}">
+              <div class="jam-vol-fill" id="jamVolFill" style="width:${Math.round(masterVolume * 100)}%"></div>
+            </div>
+          </div>
+          <button type="button" class="jam-spatial-btn" id="jamSpatialBtn" aria-label="Spatial: Off" data-tip="Spatial: Off" aria-pressed="false">${JAM_ICONS.spatialOff}</button>
+        </div>
         <button type="button" class="jam-hotkeys-btn" id="jamHotkeysBtn" aria-label="Jam Hotkeys (. or /)" data-tip="Jam Hotkeys (. or /)" aria-expanded="false">
           <span class="info-ico" id="jamHotkeysKeysIco">${JAM_ICONS.keys}</span>
           <span class="info-ico" id="jamHotkeysTouchIco" hidden>${JAM_ICONS.touch}</span>
@@ -443,10 +556,126 @@
       `;
     }
 
+    /**
+     * Draw circular 3D dotted trackball-sphere X/Y Auto-Solo pad strictly on demand (event-driven, flat fills only).
+     */
+    function drawXyCanvas() {
+      const canvas = xyCanvasEl;
+      if (!canvas || typeof canvas.getContext !== 'function') return;
+      const g = canvas.getContext('2d');
+      if (!g) return;
+      const w = canvas.width || 320;
+      const h = canvas.height || 320;
+      const cx = w / 2;
+      const cy = h / 2;
+      const apertureR = Math.min(w, h) * 0.48;
+      const ballR = apertureR * (108 / 46);
+      const dotScale = apertureR / 46;
+      const dx = xyX * 2 - 1;
+      const dy = xyY * 2 - 1;
+      const mag = Math.hypot(dx, dy);
+      const rotated = mag > 0.0001;
+      let ax = 0;
+      let ay = 0;
+      let c = 1;
+      let sn = 0;
+      let omc = 0;
+      if (rotated) {
+        const theta = Math.min(0.46, mag * 0.34);
+        ax = -dy / mag;
+        ay = dx / mag;
+        c = Math.cos(theta);
+        sn = Math.sin(theta);
+        omc = 1 - c;
+      }
+      const soloOn = hasActiveAutoSolo();
+      const accentRgb = cachedAccentRgb || (cachedAccentRgb = getAccentHiRgb());
+
+      g.clearRect(0, 0, w, h);
+
+      // Forward-facing dotted sphere clusters clipped to the circular aperture
+      const canClip = typeof g.save === 'function' && typeof g.clip === 'function' && typeof g.restore === 'function';
+      if (canClip) {
+        g.save();
+        g.beginPath();
+        g.arc(cx, cy, Math.max(0, apertureR - 1), 0, Math.PI * 2);
+        g.clip();
+      }
+      const baseAlpha = soloHitActive ? 0.46 : soloOn ? 0.32 : 0.22;
+      const radiusBoost = soloHitActive ? 1.12 : 1;
+      const dotRadiusScale = dotScale * radiusBoost;
+      const maxDotDist = Math.max(0, apertureR - 1);
+      const maxDotDistSq = maxDotDist * maxDotDist;
+      for (let i = 0; i < JAM_BALL_DOTS.length; i++) {
+        const p = JAM_BALL_DOTS[i];
+        const v = rotated ? rotateSphereVec(p.x, p.y, p.z, ax, ay, c, sn, omc) : p;
+        if (v.z <= 0) continue;
+        const dotX = cx + v.x * ballR;
+        const dotY = cy - v.y * ballR;
+        const vx = dotX - cx;
+        const vy = dotY - cy;
+        if (vx * vx + vy * vy > maxDotDistSq) continue;
+        g.fillStyle = `rgba(${accentRgb}, ${(p.a * baseAlpha).toFixed(3)})`;
+        g.beginPath();
+        g.arc(dotX, dotY, p.r * dotRadiusScale, 0, Math.PI * 2);
+        g.fill();
+      }
+      if (canClip) g.restore();
+
+      // Subtle axis hints (hidden in Clean Mode)
+      if (!notesHidden) {
+        g.fillStyle = `rgba(${accentRgb}, 0.34)`;
+        g.font = '11px ui-monospace, SFMono-Regular, Menlo, monospace';
+        g.fillText('↑', cx - 3, cy - apertureR + 18);
+        g.fillText('→', cx + apertureR - 18, cy + 4);
+      }
+
+      // Position cluster clamped inside circular aperture
+      const maxPosR = Math.max(0, apertureR - 14);
+      const clampedMag = Math.min(1, mag);
+      const px = rotated ? cx + (dx / mag) * clampedMag * maxPosR : cx;
+      const py = rotated ? cy - (dy / mag) * clampedMag * maxPosR : cy;
+
+      // Organic micro-dot cluster at active position
+      const cursorAlpha = soloHitActive ? 0.62 : soloOn ? 0.40 : 0.22;
+      const cursorSpread = dotScale * (soloHitActive ? 1.14 : 1);
+      const cursorR = dotScale * (soloHitActive ? 1.12 : 1);
+      for (let i = 0; i < JAM_CURSOR_DOTS.length; i++) {
+        const d = JAM_CURSOR_DOTS[i];
+        g.fillStyle = `rgba(${accentRgb}, ${(d.a * cursorAlpha).toFixed(3)})`;
+        g.beginPath();
+        g.arc(px + d.ox * cursorSpread, py + d.oy * cursorSpread, d.r * cursorR, 0, Math.PI * 2);
+        g.fill();
+      }
+    }
+
+    function clearSoloHitTimer() {
+      if (soloHitTimer !== undefined) {
+        clearTimeout(soloHitTimer);
+        soloHitTimer = undefined;
+      }
+    }
+
+    function handleSoloNote() {
+      if (!openFlag) return;
+      clearSoloHitTimer();
+      soloHitActive = true;
+      drawXyCanvas();
+      soloHitTimer = window.setTimeout(() => {
+        soloHitTimer = undefined;
+        soloHitActive = false;
+        if (openFlag) drawXyCanvas();
+      }, SOLO_HIT_FLASH_MS);
+    }
+
     function syncSequencerConfig() {
       engine?.setConfig?.({
         bpm,
         keyId,
+        masterVolume,
+        spatialMode,
+        melodyTimbre: getPrimaryMelodyTimbre(),
+        melodyTimbres: [...melodyTimbres],
         drumPreset,
         rhythmPattern,
         accompEnabled,
@@ -454,10 +683,14 @@
         accompPattern,
         bassEnabled,
         bassPattern,
+        autoSoloEnabled: hasActiveAutoSolo(),
+        autoSoloX: xyX,
+        autoSoloY: xyY,
         beatsPerCell,
         loopBars: LOOP_BARS,
         grid,
-        onStep: handleSeqStep
+        onStep: handleSeqStep,
+        onSoloNote: handleSoloNote
       });
       if (openFlag) engine?.syncRunning?.();
       else engine?.stopAll?.();
@@ -466,20 +699,10 @@
     /** @param {{ barIdx: number, cellIdx?: number, stepIdx: number, beatIdx: number, isDownbeat: boolean, isCellStart?: boolean }} info */
     function handleSeqStep(info) {
       if (!openFlag) return;
-      if (info.beatIdx >= 0) pulseBeatRing(info.isDownbeat);
       if (info.isCellStart || info.isDownbeat) {
         currentBar = info.cellIdx ?? info.barIdx;
         syncPlayingBarUI();
       }
-    }
-
-    /** @param {boolean} isDownbeat */
-    function pulseBeatRing(isDownbeat) {
-      if (!beatRingEl?.classList) return;
-      beatRingEl.classList.remove('pulse', 'downbeat');
-      try { void /** @type {any} */ (beatRingEl).getBoundingClientRect?.(); } catch {}
-      beatRingEl.classList.add('pulse');
-      if (isDownbeat) beatRingEl.classList.add('downbeat');
     }
 
     function syncPlayingBarUI() {
@@ -515,7 +738,7 @@
 
       const timbreBtns = overlay.querySelectorAll?.('[data-jam-timbre]') || [];
       for (const btn of timbreBtns) {
-        const active = btn.getAttribute('data-jam-timbre') === melodyTimbre;
+        const active = melodyTimbres.includes(btn.getAttribute('data-jam-timbre') || '');
         btn.classList.toggle('active', active);
         btn.setAttribute('aria-pressed', String(active));
       }
@@ -541,11 +764,16 @@
         btn.setAttribute('aria-pressed', String(active));
       }
 
-      const beatsBtns = overlay.querySelectorAll?.('[data-jam-beats]') || [];
-      for (const btn of beatsBtns) {
-        const active = Number(btn.getAttribute('data-jam-beats')) === beatsPerCell;
-        btn.classList.toggle('active', active);
-        btn.setAttribute('aria-pressed', String(active));
+      if (rateBtnEl) {
+        const showRate = Boolean(toolsUnlocked && grid.some(Boolean));
+        const fullBar = beatsPerCell === 4;
+        const rateTip = fullBar ? 'Chord length: 1 bar (4 beats)' : 'Chord length: ½ bar (2 beats)';
+        rateBtnEl.textContent = fullBar ? '1' : '½';
+        rateBtnEl.classList.toggle('visible', showRate);
+        rateBtnEl.setAttribute('aria-hidden', String(!showRate));
+        rateBtnEl.setAttribute('aria-pressed', String(fullBar));
+        rateBtnEl.setAttribute('aria-label', rateTip);
+        rateBtnEl.setAttribute('data-tip', rateTip);
       }
 
       const presetBtns = overlay.querySelectorAll?.('[data-jam-preset]') || [];
@@ -558,9 +786,24 @@
         btn.setAttribute('aria-pressed', String(matches));
       }
 
-      if (bpmTextEl) {
-        bpmTextEl.textContent = bpmRevealed ? String(bpm) : '';
-        bpmTextEl.classList?.toggle('visible', bpmRevealed);
+      if (centerBtnEl) {
+        const bpmTip = `Tempo ${bpm} BPM · Drag ↕ · Hold: Stop/Resume`;
+        centerBtnEl.setAttribute('aria-label', bpmTip);
+        centerBtnEl.setAttribute('data-tip', bpmTip);
+      }
+      if (bpmFlashEl) {
+        bpmFlashEl.textContent = String(bpm);
+      }
+      syncVolStripUI();
+      if (spatialBtnEl) {
+        const spMeta = (jamAudio?.SPATIAL_MODES || []).find((/** @type {any} */ m) => m.id === spatialMode)
+          || { id: 0, label: 'Spatial: Off' };
+        const spIcon = spatialMode === 1 ? 'spatialSpeakers' : spatialMode === 2 ? 'spatialHeadphones' : 'spatialOff';
+        spatialBtnEl.classList.toggle('active', spatialMode > 0);
+        spatialBtnEl.setAttribute('aria-pressed', String(spatialMode > 0));
+        spatialBtnEl.setAttribute('aria-label', spMeta.label);
+        spatialBtnEl.setAttribute('data-tip', spMeta.label);
+        setBtnIcon(spatialBtnEl, spIcon);
       }
 
       const grooveActive = hasActiveGroove();
@@ -603,25 +846,66 @@
         accompBtnEl.setAttribute('aria-label', accompTip);
         accompBtnEl.setAttribute('aria-expanded', String(activePanel === 'accomp'));
       }
+      const matchedComp = accompEnabled ? jamAudio?.findMatchingComposition?.(grid, LOOP_BARS) : null;
+      const compBtns = overlay.querySelectorAll?.('[data-jam-comp]') || [];
+      for (const btn of compBtns) {
+        const active = Boolean(matchedComp && btn.getAttribute('data-jam-comp') === matchedComp.id);
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-pressed', String(active));
+      }
+
+      if (scenesBtnEl) {
+        const sceneTip = matchedComp ? `Composition: ${matchedComp.name}` : 'Compositions';
+        scenesBtnEl.classList.toggle('active', Boolean(matchedComp));
+        scenesBtnEl.setAttribute('data-tip', sceneTip);
+        scenesBtnEl.setAttribute('aria-label', sceneTip);
+        scenesBtnEl.setAttribute('aria-expanded', String(activePanel === 'scenes'));
+      }
+      const amb = getAmbientFlags();
+      const ambBtns = overlay.querySelectorAll?.('[data-jam-ambient]') || [];
+      for (const btn of ambBtns) {
+        const kind = btn.getAttribute('data-jam-ambient');
+        const active = kind === 'purr' ? amb.purr : kind === 'noise' ? amb.noise : kind === 'fire' ? amb.fire : false;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-pressed', String(active));
+      }
+      if (ambientBtnEl) {
+        const names = [];
+        if (amb.purr) names.push('Purr');
+        if (amb.noise) names.push('Noise');
+        if (amb.fire) names.push('Fire');
+        const ambIcon = names.length === 1
+          ? (amb.purr ? 'ambientPurr' : amb.noise ? 'ambientNoise' : 'ambientFire')
+          : 'ambient';
+        const ambTip = names.length ? `Ambient: ${names.join(' + ')} · Hold: Layers` : 'Ambient · Hold: Layers';
+        ambientBtnEl.classList.toggle('active', amb.any);
+        ambientBtnEl.setAttribute('aria-pressed', String(amb.any));
+        ambientBtnEl.setAttribute('aria-expanded', String(activePanel === 'ambient'));
+        ambientBtnEl.setAttribute('aria-label', ambTip);
+        ambientBtnEl.setAttribute('data-tip', ambTip);
+        setBtnIcon(ambientBtnEl, ambIcon);
+      }
+
       const drumsOpen = toolsUnlocked && activePanel === 'drums';
       const bassOpen = toolsUnlocked && activePanel === 'bass';
       const accompOpen = toolsUnlocked && activePanel === 'accomp';
+      const scenesOpen = toolsUnlocked && activePanel === 'scenes';
+      const ambientOpen = toolsUnlocked && activePanel === 'ambient';
       if (drumsPanelEl) drumsPanelEl.classList.toggle('open', drumsOpen);
       if (bassPanelEl) bassPanelEl.classList.toggle('open', bassOpen);
       if (accompPanelEl) accompPanelEl.classList.toggle('open', accompOpen);
+      if (scenesPanelEl) scenesPanelEl.classList.toggle('open', scenesOpen);
+      if (ambientPanelEl) ambientPanelEl.classList.toggle('open', ambientOpen);
       if (drumsWrapEl) drumsWrapEl.classList.toggle('flyout-open', drumsOpen);
       if (bassWrapEl) bassWrapEl.classList.toggle('flyout-open', bassOpen);
       if (accompWrapEl) accompWrapEl.classList.toggle('flyout-open', accompOpen);
+      if (scenesWrapEl) scenesWrapEl.classList.toggle('flyout-open', scenesOpen);
+      if (ambientWrapEl) ambientWrapEl.classList.toggle('flyout-open', ambientOpen);
     }
 
-    function syncPetalAndChordLabels() {
+    function syncChordLabels() {
       const overlay = el.jamOverlay;
       if (!overlay) return;
-      const petals = jamAudio?.getTransposedPetals?.(keyId) || [];
-      for (const p of petals) {
-        const txt = overlay.querySelector?.(`.jam-petal[data-petal="${p.idx}"] .jam-petal-note`);
-        if (txt) txt.textContent = p.degree ?? p.label;
-      }
       const chords = jamAudio?.getTransposedChords?.(keyId) || [];
       for (const c of chords) {
         const chip = overlay.querySelector?.(`.jam-chord-chip[data-chord="${c.id}"]`);
@@ -650,26 +934,37 @@
         return;
       }
       lastStripRenderKey = renderKey;
+      const arcR = 131;
+      const labelR = 131;
+      const startDeg = 212;
+      const stepDeg = 16;
+      const padDeg = 3.2;
+      const pt = (/** @type {number} */ deg, /** @type {number} */ r) => {
+        const rad = ((deg - 90) * Math.PI) / 180;
+        return [100 + r * Math.cos(rad), 100 + r * Math.sin(rad)];
+      };
       let html = '';
       for (let i = 0; i < LOOP_BARS; i++) {
         const chord = jamAudio?.getChordById?.(keyId, grid[i]);
-        const arc = STRIP_ARCS[i] || STRIP_ARCS[0];
         const style = chord
           ? ` style="--chord-color:${chord.color};--chord-bg:${chord.bg};--chord-border:${chord.border};"`
           : '';
         const playing = currentBar >= 0 && i === (currentBar % LOOP_BARS);
         const editing = i === popoverCellIdx;
-        html += `<g class="jam-strip-cell${chord ? ' filled' : ''}${playing ? ' playing' : ''}${editing ? ' editing' : ''}" data-cell="${i}" data-quality="${chord ? chord.quality : ''}"${style} role="button" aria-label="Bar ${i + 1}${chord ? ': ' + chord.name : ''}">
-          <path class="jam-strip-shape" d="${arc.shapeD}"/>
-          <path class="jam-strip-edge" d="${arc.outerEdgeD}"/>
-          <text class="jam-cell-label" x="${arc.midX.toFixed(1)}" y="${arc.midY.toFixed(1)}" text-anchor="middle" dominant-baseline="middle">${chord ? chord.name : ''}</text>
+        const a1 = startDeg - i * stepDeg - padDeg;
+        const a2 = startDeg - (i + 1) * stepDeg + padDeg;
+        const [x1, y1] = pt(a1, arcR);
+        const [x2, y2] = pt(a2, arcR);
+        const [lx, ly] = pt((a1 + a2) / 2, labelR);
+        const segD = `M ${x1.toFixed(2)} ${y1.toFixed(2)} A ${arcR} ${arcR} 0 0 0 ${x2.toFixed(2)} ${y2.toFixed(2)}`;
+        html += `<g class="jam-strip-cell${chord ? ' filled' : ''}${playing ? ' playing' : ''}${editing ? ' editing' : ''}" data-cell="${i}" data-quality="${chord ? chord.quality : ''}"${style} role="button" tabindex="0" aria-label="Bar ${i + 1}${chord ? ': ' + chord.name : ''}">
+          <path class="jam-strip-hit" d="${segD}"/>
+          <path class="jam-strip-seg" d="${segD}"/>
+          <text class="jam-cell-label" x="${lx.toFixed(2)}" y="${ly.toFixed(2)}" text-anchor="middle" dominant-baseline="central">${chord ? chord.name : ''}</text>
         </g>`;
       }
       timelineStripEl.innerHTML = html;
-      if (!wasOpen) {
-        try { void timelineStripEl.getBoundingClientRect?.(); } catch {}
-        timelineStripEl.classList.add('open');
-      }
+      if (!wasOpen) timelineStripEl.classList.add('open');
     }
 
     function snapshotTempoState() {
@@ -679,7 +974,6 @@
         bpmRevealed,
         tempoAutoStarted,
         drumPreset,
-        toolsUnlocked,
         activePanel
       };
     }
@@ -692,7 +986,6 @@
       bpmRevealed = snap.bpmRevealed;
       tempoAutoStarted = snap.tempoAutoStarted;
       drumPreset = snap.drumPreset;
-      toolsUnlocked = snap.toolsUnlocked;
       activePanel = snap.activePanel;
     }
 
@@ -703,7 +996,7 @@
       }
       centerPointerId = -1;
       centerDragging = false;
-      drumSvgEl?.classList?.remove('dragging-bpm');
+      centerBtnEl?.classList?.remove('dragging-bpm');
     }
 
     function cancelStripHold() {
@@ -719,7 +1012,7 @@
       if (!Number.isInteger(cellIdx) || cellIdx < 0 || cellIdx >= LOOP_BARS) return;
       popoverCellIdx = cellIdx;
       chordPopoverEl?.classList?.add('open');
-      syncPetalAndChordLabels();
+      syncChordLabels();
       renderGridAndStrip();
     }
 
@@ -727,116 +1020,201 @@
       if (popoverCellIdx === -1 && !chordPopoverEl?.classList?.contains('open')) return;
       popoverCellIdx = -1;
       chordPopoverEl?.classList?.remove('open');
-      syncPetalAndChordLabels();
+      syncChordLabels();
       renderGridAndStrip();
     }
 
-    /** @param {number} idx */
-    function animatePetalHit(idx) {
-      const petalEl = el.jamOverlay?.querySelector?.(`.jam-petal[data-petal="${idx}"]`);
-      if (!petalEl?.classList) return;
-      const prevTimer = petalHitTimers.get(idx);
-      if (prevTimer !== undefined) clearTimeout(prevTimer);
-      petalEl.classList.remove('hit');
-      try { void /** @type {any} */ (petalEl).getBoundingClientRect?.(); } catch {}
-      petalEl.classList.add('hit');
-      const tid = window.setTimeout(() => {
-        petalHitTimers.delete(idx);
-        petalEl.classList.remove('hit');
-      }, 780);
-      petalHitTimers.set(idx, tid);
-    }
-
-    /** @param {number} idx */
-    function syncPetalSustainedClass(idx) {
-      const petalEl = el.jamOverlay?.querySelector?.(`.jam-petal[data-petal="${idx}"]`);
-      if (!petalEl?.classList) return;
-      let held = false;
-      for (const v of heldVoices.values()) {
-        if (v.idx === idx) { held = true; break; }
+    /**
+     * Set X (density) and Y (melodic pitch center) in [0..1].
+     * @param {number} nextX
+     * @param {number} nextY
+     * @param {{ activate?: boolean, preview?: boolean }} [opts]
+     */
+    function setXy(nextX, nextY, { activate = true, preview = false } = {}) {
+      xyX = clamp01(nextX);
+      xyY = clamp01(nextY);
+      if (activate) {
+        if (melodyTimbres.length === 0) {
+          melodyTimbres = [lastMelodyTimbre || 'glucophone'];
+          savedMelodyTimbres = [...melodyTimbres];
+        }
+        autoSoloActive = true;
+        soloWasActiveBeforeMute = false;
+        groovePaused = false;
       }
-      petalEl.classList.toggle('sustained', held);
-    }
-
-    /** @param {string} voiceKey */
-    function releaseVoice(voiceKey) {
-      const entry = heldVoices.get(voiceKey);
-      if (!entry) return;
-      heldVoices.delete(voiceKey);
-      try { entry.release(); } catch {}
-      syncPetalSustainedClass(entry.idx);
-    }
-
-    function releaseAllVoices() {
-      for (const key of Array.from(heldVoices.keys())) {
-        releaseVoice(key);
+      if (preview && jamAudio && melodyTimbres.length > 0) {
+        const scale = jamAudio.getScaleNotes?.(keyId) || [];
+        if (scale.length > 0) {
+          const primary = getPrimaryMelodyTimbre();
+          const idx = Math.max(0, Math.min(scale.length - 1, Math.round(xyY * (scale.length - 1))));
+          if (jamAudio.isSustainTimbre?.(primary)) {
+            engine?.playMelodyNote?.(scale[idx].midi, primary, undefined, 0.72, 1.25, { legato: true });
+          } else {
+            engine?.playMelodyNote?.(scale[idx].midi, primary, undefined, 0.72);
+          }
+          handleSoloNote();
+        }
       }
-    }
-
-    /** @param {number} idx */
-    function playPetal(idx) {
-      if (!jamAudio) return;
-      const petals = jamAudio.getTransposedPetals(keyId);
-      const petal = petals[idx];
-      if (!petal) return;
-      engine?.playMelodyNote?.(petal.midi, melodyTimbre);
-      animatePetalHit(idx);
-      tapCount += 1;
-      if (!toolsUnlocked && tapCount >= UNLOCK_TAP_TARGET) {
-        toolsUnlocked = true;
-        syncTopControlsUI();
-        showToast?.('Drums & Accompaniment unlocked');
-      }
+      syncTopControlsUI();
+      syncSequencerConfig();
+      drawXyCanvas();
     }
 
     /**
-     * Press a petal (one-shot for percussive timbres, sustained for wind/brass).
-     * @param {number} idx
-     * @param {string} [voiceKey]
+     * Nudge X/Y coordinates via keyboard arrow keys.
+     * @param {number} dx
+     * @param {number} dy
      */
-    function pressPetal(idx, voiceKey = `k:${idx}`) {
-      if (!jamAudio) return;
-      if (!jamAudio.isSustainTimbre?.(melodyTimbre)) {
-        playPetal(idx);
-        return;
-      }
-      const petals = jamAudio.getTransposedPetals(keyId);
-      const petal = petals[idx];
-      if (!petal) return;
-      if (heldVoices.has(voiceKey)) releaseVoice(voiceKey);
-      const handle = engine?.startSustainedNote?.(petal.midi, melodyTimbre) || { release: () => {} };
-      heldVoices.set(voiceKey, { idx, release: handle.release });
-      syncPetalSustainedClass(idx);
-      tapCount += 1;
-      if (!toolsUnlocked && tapCount >= UNLOCK_TAP_TARGET) {
-        toolsUnlocked = true;
-        syncTopControlsUI();
-        showToast?.('Drums & Accompaniment unlocked');
+    function nudgeXy(dx, dy) {
+      setXy(xyX + dx, xyY + dy, { activate: true, preview: false });
+    }
+
+    function stopAutoSolo() {
+      autoSoloActive = false;
+      clearSoloHitTimer();
+      soloHitActive = false;
+      syncTopControlsUI();
+      syncSequencerConfig();
+      drawXyCanvas();
+    }
+
+    function readPlayerVolume() {
+      if (ctx.state?.isMuted) return 0;
+      const cur = Number(ctx.state?.curVolume);
+      return Number.isFinite(cur) ? Math.round(clamp01(cur) * 100) / 100 : masterVolume;
+    }
+
+    function syncVolStripUI() {
+      const pct = Math.round(masterVolume * 100);
+      if (volFillEl?.style) volFillEl.style.width = `${pct}%`;
+      if (volSliderEl) {
+        volSliderEl.setAttribute('aria-valuenow', String(pct));
+        volSliderEl.classList?.toggle('spatial-on', spatialMode === 1);
+        volSliderEl.classList?.toggle('spatial-hrtf', spatialMode === 2);
       }
     }
 
+    /** @param {number} vol */
+    function syncVolumeFromPlayer(vol) {
+      const clamped = Math.round(clamp01(Number.isFinite(Number(vol)) ? Number(vol) : 0.85) * 100) / 100;
+      masterVolume = clamped;
+      syncVolStripUI();
+      engine?.setMasterVolume?.(masterVolume);
+    }
+
     /**
-     * Release a sustained petal voice.
-     * @param {number} idx
-     * @param {string} [voiceKey]
+     * @param {number} nextVol
+     * @param {{ syncPlayer?: boolean, persist?: boolean }} [opts]
      */
-    function releasePetal(idx, voiceKey = `k:${idx}`) {
-      void idx;
-      releaseVoice(voiceKey);
+    function setMasterVolume(nextVol, { syncPlayer = true, persist = false } = {}) {
+      const clamped = Math.round(clamp01(Number.isFinite(Number(nextVol)) ? Number(nextVol) : 0.85) * 100) / 100;
+      masterVolume = clamped;
+      syncVolStripUI();
+      engine?.setMasterVolume?.(masterVolume);
+      if (!syncPlayer) return;
+      if (mainFadeTimer === undefined && (!el.audio || el.audio.paused) && typeof ctx.player?.setVolume === 'function') {
+        ctx.player.setVolume(masterVolume, persist);
+      } else if (ctx.state) {
+        ctx.state.curVolume = masterVolume;
+        ctx.state.isMuted = false;
+        const pct = Math.round(masterVolume * 100);
+        if (el.volFill?.style) el.volFill.style.height = `${pct}%`;
+        el.volStrip?.setAttribute?.('aria-valuenow', String(pct));
+        if (persist) ctx.library?.savePrefs?.();
+      }
+    }
+
+    /** @param {number} delta */
+    function adjustMasterVolume(delta) {
+      setMasterVolume(masterVolume + (Number(delta) || 0), { syncPlayer: true, persist: true });
+      showToast?.(`Volume: ${Math.round(masterVolume * 100)}%`, 900);
+    }
+
+    /** @param {number} mode */
+    function setSpatialMode(mode) {
+      spatialMode = mode === 1 || mode === 2 ? mode : 0;
+      engine?.setSpatialMode?.(spatialMode);
+      syncTopControlsUI();
+    }
+
+    function cycleSpatialMode() {
+      const next = (spatialMode + 1) % 3;
+      setSpatialMode(next);
+      const label = (jamAudio?.SPATIAL_MODES || []).find((/** @type {any} */ m) => m.id === next)?.label || 'Spatial: Off';
+      showToast?.(label, 1200);
+    }
+
+    function clearBpmFlash() {
+      if (bpmFlashTimer !== undefined) {
+        clearTimeout(bpmFlashTimer);
+        bpmFlashTimer = undefined;
+      }
+      bpmFlashEl?.classList?.remove('show');
+    }
+
+    /** @param {number} [durationMs] */
+    function showBpmFlash(durationMs = BPM_FLASH_MS) {
+      if (bpmFlashTimer !== undefined) {
+        clearTimeout(bpmFlashTimer);
+        bpmFlashTimer = undefined;
+      }
+      if (!bpmFlashEl) return;
+      bpmFlashEl.textContent = String(bpm);
+      bpmFlashEl.classList?.add('show');
+      if (durationMs > 0) {
+        bpmFlashTimer = window.setTimeout(() => {
+          bpmFlashTimer = undefined;
+          bpmFlashEl?.classList?.remove('show');
+        }, durationMs);
+      }
     }
 
     /** @param {number} nextBpm */
     function setBpm(nextBpm) {
       if (typeof nextBpm !== 'number' || !Number.isFinite(nextBpm)) return;
-      const clamped = Math.max(BPM_MIN, Math.min(BPM_MAX, Math.round(nextBpm)));
-      bpm = clamped;
+      bpm = Math.max(BPM_MIN, Math.min(BPM_MAX, Math.round(nextBpm)));
       bpmRevealed = true;
+      showBpmFlash(centerDragging ? 0 : BPM_FLASH_MS);
       syncTopControlsUI();
       syncSequencerConfig();
     }
 
+    /**
+     * Detect rhythmic taps on the same spot of the X/Y pad to set BPM.
+     * @param {number} x
+     * @param {number} y
+     * @param {number} [nowMs]
+     */
+    function recordPadTap(x, y, nowMs = performance.now()) {
+      const sameSpot =
+        padTapTimes.length > 0 &&
+        (nowMs - padTapTimes[padTapTimes.length - 1]) <= PAD_TAP_RESET_MS &&
+        Math.hypot(x - padTapAnchorX, y - padTapAnchorY) <= PAD_TAP_MAX_DIST_PX;
+      if (!sameSpot) {
+        padTapAnchorX = x;
+        padTapAnchorY = y;
+        padTapTimes = [nowMs];
+        return;
+      }
+      padTapTimes.push(nowMs);
+      if (padTapTimes.length > 8) padTapTimes = padTapTimes.slice(-8);
+      if (padTapTimes.length >= PAD_TAP_MIN_TAPS) {
+        const nextBpm = jamAudio?.computeTapTempoBpm?.(padTapTimes, {
+          minBpm: BPM_MIN,
+          maxBpm: BPM_MAX,
+          resetMs: PAD_TAP_RESET_MS
+        });
+        if (typeof nextBpm === 'number') {
+          bpm = nextBpm;
+          bpmRevealed = true;
+          showBpmFlash(BPM_FLASH_MS);
+        }
+      }
+    }
+
     /** @param {number} [nowMs] */
     function tapCenter(nowMs = performance.now()) {
+      padTapTimes = [];
       tapTimes.push(nowMs);
       if (tapTimes.length > 8) tapTimes = tapTimes.slice(-8);
       const nextBpm = jamAudio?.computeTapTempoBpm?.(tapTimes);
@@ -846,14 +1224,13 @@
         if (!tempoAutoStarted) {
           tempoAutoStarted = true;
           if (drumPreset === 'off' && !groovePaused) drumPreset = 'shaker';
-          toolsUnlocked = true;
         }
         syncTopControlsUI();
         renderGridAndStrip();
         syncSequencerConfig();
       }
+      showBpmFlash(BPM_FLASH_MS);
       engine?.playTapPulse?.();
-      pulseBeatRing(true);
     }
 
     function cancelSpaceHold() {
@@ -886,21 +1263,30 @@
         savedDrumPreset = drumPreset;
         savedBassEnabled = bassEnabled;
         savedAccompEnabled = accompEnabled;
+        savedAutoSoloActive = hasActiveAutoSolo();
         drumPreset = 'off';
         bassEnabled = false;
         accompEnabled = false;
+        autoSoloActive = false;
+        soloWasActiveBeforeMute = false;
+        clearSoloHitTimer();
+        soloHitActive = false;
         groovePaused = true;
         currentBar = -1;
         syncPlayingBarUI();
         syncTopControlsUI();
         syncSequencerConfig();
+        drawXyCanvas();
       } else if (groovePaused) {
         drumPreset = savedDrumPreset;
         bassEnabled = savedBassEnabled;
         accompEnabled = savedAccompEnabled;
+        autoSoloActive = savedAutoSoloActive;
+        soloWasActiveBeforeMute = false;
         groovePaused = false;
         syncTopControlsUI();
         syncSequencerConfig();
+        drawXyCanvas();
       }
     }
 
@@ -915,7 +1301,6 @@
 
     /** @param {boolean} [announce] */
     function toggleBass(announce = false) {
-      if (!bassEnabled) toolsUnlocked = true;
       setBassEnabled(!bassEnabled);
       if (announce) showToast?.(bassEnabled ? 'Bass: ON' : 'Bass: OFF', 1200);
     }
@@ -924,21 +1309,95 @@
     function setKey(nextKeyId) {
       const valid = jamAudio?.JAM_KEYS?.some((/** @type {any} */ k) => k.id === nextKeyId);
       if (!valid) return;
-      releaseAllVoices();
       keyId = nextKeyId;
       syncTopControlsUI();
-      syncPetalAndChordLabels();
+      syncChordLabels();
       renderGridAndStrip();
       syncSequencerConfig();
+      drawXyCanvas();
     }
 
     /** @param {string} nextTimbre */
     function setMelodyTimbre(nextTimbre) {
+      if (!nextTimbre) {
+        melodyTimbres = [];
+        soloWasActiveBeforeMute = autoSoloActive;
+        autoSoloActive = false;
+        clearSoloHitTimer();
+        soloHitActive = false;
+        if (!hasActiveGroove()) groovePaused = false;
+        syncTopControlsUI();
+        syncSequencerConfig();
+        drawXyCanvas();
+        return;
+      }
       const valid = jamAudio?.MELODY_TIMBRES?.some((/** @type {any} */ t) => t.id === nextTimbre);
       if (!valid) return;
-      releaseAllVoices();
-      melodyTimbre = nextTimbre;
+      melodyTimbres = [nextTimbre];
+      savedMelodyTimbres = [...melodyTimbres];
+      lastMelodyTimbre = nextTimbre;
+      if (soloWasActiveBeforeMute) {
+        autoSoloActive = true;
+        soloWasActiveBeforeMute = false;
+        groovePaused = false;
+      }
       syncTopControlsUI();
+      syncSequencerConfig();
+      drawXyCanvas();
+    }
+
+    /** @param {string[]} nextList */
+    function setMelodyTimbres(nextList) {
+      const validIds = new Set((jamAudio?.MELODY_TIMBRES || []).map((/** @type {any} */ t) => t.id));
+      const picked = new Set((Array.isArray(nextList) ? nextList : []).filter((id) => validIds.has(id)));
+      const ordered = (jamAudio?.MELODY_TIMBRES || []).map((/** @type {any} */ t) => t.id).filter((/** @type {string} */ id) => picked.has(id));
+      melodyTimbres = ordered;
+      if (ordered.length === 0) {
+        soloWasActiveBeforeMute = autoSoloActive;
+        autoSoloActive = false;
+        clearSoloHitTimer();
+        soloHitActive = false;
+        if (!hasActiveGroove()) groovePaused = false;
+      } else {
+        savedMelodyTimbres = [...ordered];
+        lastMelodyTimbre = ordered[ordered.length - 1];
+        if (soloWasActiveBeforeMute) {
+          autoSoloActive = true;
+          soloWasActiveBeforeMute = false;
+          groovePaused = false;
+        }
+      }
+      syncTopControlsUI();
+      syncSequencerConfig();
+      drawXyCanvas();
+    }
+
+    function toggleMelodyTimbres() {
+      if (melodyTimbres.length > 0) {
+        savedMelodyTimbres = [...melodyTimbres];
+        setMelodyTimbres([]);
+        showToast?.('Solo: Off', 1200);
+      } else {
+        const restore = savedMelodyTimbres.length > 0
+          ? [...savedMelodyTimbres]
+          : [lastMelodyTimbre || 'glucophone'];
+        setMelodyTimbres(restore);
+        const list = jamAudio?.MELODY_TIMBRES || [];
+        const labels = restore.map((id) => list.find((/** @type {any} */ t) => t.id === id)?.label || id);
+        showToast?.(labels.join(' + '), 1200);
+      }
+    }
+
+    /** @param {string} timbreId */
+    function toggleMelodyTimbre(timbreId) {
+      const valid = jamAudio?.MELODY_TIMBRES?.some((/** @type {any} */ t) => t.id === timbreId);
+      if (!valid) return;
+      if (melodyTimbres.includes(timbreId)) {
+        const next = melodyTimbres.filter((id) => id !== timbreId);
+        setMelodyTimbres(next);
+      } else {
+        setMelodyTimbres([...melodyTimbres, timbreId]);
+      }
     }
 
     /** @param {string} nextPreset */
@@ -949,7 +1408,6 @@
       if (nextPreset !== 'off') {
         lastActiveDrumPreset = nextPreset;
         groovePaused = false;
-        toolsUnlocked = true;
       } else if (!hasActiveGroove()) {
         groovePaused = false;
       }
@@ -974,7 +1432,6 @@
       bassPattern = nextPattern;
       bassEnabled = true;
       groovePaused = false;
-      toolsUnlocked = true;
       syncTopControlsUI();
       syncSequencerConfig();
     }
@@ -987,7 +1444,6 @@
       seedDefaultAccompIfNeeded();
       accompEnabled = true;
       groovePaused = false;
-      toolsUnlocked = true;
       syncTopControlsUI();
       renderGridAndStrip();
       syncSequencerConfig();
@@ -997,7 +1453,7 @@
       if (accompDefaultSeeded) return false;
       accompDefaultSeeded = true;
       if (!grid.some(Boolean)) {
-        const def = jamAudio?.CHORD_PRESETS?.[0]?.chords || ['III', 'i', 'VI', 'VII'];
+        const def = jamAudio?.CHORD_PRESETS?.[0]?.chords || ['i', 'VI', 'III', 'VII'];
         grid = def.slice(0, LOOP_BARS);
       }
       return true;
@@ -1012,12 +1468,59 @@
       accompDefaultSeeded = true;
       accompEnabled = true;
       groovePaused = false;
-      toolsUnlocked = true;
       cancelStripHold();
       closeChordPopover();
       syncTopControlsUI();
       renderGridAndStrip();
       syncSequencerConfig();
+    }
+
+    /** @param {string} compId */
+    function applyComposition(compId) {
+      const comp = (jamAudio?.JAM_COMPOSITIONS || []).find((/** @type {any} */ c) => c.id === compId);
+      if (!comp) return;
+      if (comp.keyId && jamAudio?.JAM_KEYS?.some((/** @type {any} */ k) => k.id === comp.keyId)) {
+        keyId = comp.keyId;
+      }
+      if (typeof comp.bpm === 'number' && Number.isFinite(comp.bpm)) {
+        bpm = Math.max(BPM_MIN, Math.min(BPM_MAX, Math.round(comp.bpm)));
+        bpmRevealed = true;
+        showBpmFlash(BPM_FLASH_MS);
+      }
+      beatsPerCell = comp.beatsPerCell === 4 ? 4 : 2;
+      grid = comp.chords.slice(0, LOOP_BARS);
+      while (grid.length < LOOP_BARS) grid.push(null);
+      accompDefaultSeeded = true;
+      accompEnabled = Boolean(comp.accompEnabled);
+      if (comp.accompTimbre) accompTimbre = comp.accompTimbre;
+      if (comp.accompPattern) accompPattern = comp.accompPattern;
+      drumPreset = comp.drumPreset || 'off';
+      if (drumPreset !== 'off') lastActiveDrumPreset = drumPreset;
+      if (comp.rhythmPattern) rhythmPattern = comp.rhythmPattern;
+      bassEnabled = Boolean(comp.bassEnabled);
+      if (comp.bassPattern) bassPattern = comp.bassPattern;
+      const validIds = new Set((jamAudio?.MELODY_TIMBRES || []).map((/** @type {any} */ t) => t.id));
+      const picked = (Array.isArray(comp.melodyTimbres) ? comp.melodyTimbres : []).filter((id) => validIds.has(id));
+      if (picked.length > 0) {
+        melodyTimbres = picked;
+        savedMelodyTimbres = [...picked];
+        lastMelodyTimbre = picked[picked.length - 1];
+      }
+      xyX = clamp01(comp.xyX);
+      xyY = clamp01(comp.xyY);
+      autoSoloActive = true;
+      soloWasActiveBeforeMute = false;
+      groovePaused = false;
+      padTapTimes = [];
+      cancelStripHold();
+      closeChordPopover();
+      syncTopControlsUI();
+      syncChordLabels();
+      renderGridAndStrip();
+      syncSequencerConfig();
+      drawXyCanvas();
+      showToast?.(comp.name, 1400);
+      if (activePanel !== null) resetFlyoutIdleTimer();
     }
 
     /** @param {string} nextTimbre */
@@ -1069,7 +1572,6 @@
     }
 
     /**
-     * Swap (or move) chords between two loop grid cells.
      * @param {number} fromIdx
      * @param {number} toIdx
      */
@@ -1090,11 +1592,33 @@
       notesHidden = force === undefined ? !notesHidden : Boolean(force);
       if (notesHidden) hideTooltip?.();
       syncTopControlsUI();
+      drawXyCanvas();
     }
 
-    /** @param {null | 'drums' | 'bass' | 'accomp'} panel */
+    function getAmbientFlags() {
+      const st = ctx.state;
+      const purr = Boolean(st?.ambient?.purr?.on);
+      const noise = Boolean(st?.bgNoiseOn);
+      const fire = Boolean(st?.ambient?.fire?.on);
+      return { purr, noise, fire, any: purr || noise || fire };
+    }
+
+    function toggleAmbientAll() {
+      ctx.sound?.toggleAllAmbient?.({ fadeMs: 600 });
+      syncTopControlsUI();
+    }
+
+    /** @param {'purr' | 'noise' | 'fire'} kind */
+    function toggleAmbientLayer(kind) {
+      const flags = getAmbientFlags();
+      if (kind === 'noise') ctx.sound?.setBgNoise?.(!flags.noise);
+      else if (kind === 'purr') ctx.sound?.setAmbient?.('purr', !flags.purr);
+      else if (kind === 'fire') ctx.sound?.setAmbient?.('fire', !flags.fire);
+      syncTopControlsUI();
+    }
+
+    /** @param {null | 'drums' | 'bass' | 'accomp' | 'scenes' | 'ambient'} panel */
     function openPanel(panel) {
-      if (!toolsUnlocked && panel !== null) return;
       cancelStripHold();
       closeChordPopover();
       activePanel = activePanel === panel ? null : panel;
@@ -1116,7 +1640,8 @@
     function cycleMelodyTimbre() {
       const list = jamAudio?.MELODY_TIMBRES || [];
       if (!list.length) return;
-      const idx = list.findIndex((/** @type {any} */ t) => t.id === melodyTimbre);
+      const cur = getPrimaryMelodyTimbre() || lastMelodyTimbre;
+      const idx = list.findIndex((/** @type {any} */ t) => t.id === cur);
       const next = list[(idx + 1) % list.length];
       setMelodyTimbre(next.id);
       showToast?.(next.label, 1200);
@@ -1127,7 +1652,6 @@
       if (!list.length) return;
       const idx = list.findIndex((/** @type {any} */ d) => d.id === drumPreset);
       const next = idx === -1 ? list[0] : list[(idx + 1) % list.length];
-      toolsUnlocked = true;
       setDrumPreset(next.id);
       showToast?.(`Drums: ${next.label}`, 1200);
     }
@@ -1137,7 +1661,6 @@
       if (!list.length) return;
       const idx = list.findIndex((/** @type {any} */ d) => d.id === drumPreset);
       const next = list[(idx + 1) % list.length];
-      toolsUnlocked = true;
       setDrumPreset(next.id);
     }
 
@@ -1147,7 +1670,6 @@
     }
 
     function toggleDrums() {
-      toolsUnlocked = true;
       if (drumPreset !== 'off') {
         disableDrums();
       } else {
@@ -1170,7 +1692,6 @@
     function cycleAccompTimbre() {
       const list = jamAudio?.ACCOMP_TIMBRES || [];
       if (!list.length) return;
-      toolsUnlocked = true;
       if (!accompEnabled) {
         const cur = list.find((/** @type {any} */ a) => a.id === accompTimbre) || list[0];
         setAccompTimbre(cur.id);
@@ -1184,7 +1705,6 @@
     }
 
     function cycleAccompTimbreWithOff() {
-      toolsUnlocked = true;
       if (!accompEnabled) {
         setAccompTimbre('hammond');
       } else if (accompTimbre === 'hammond') {
@@ -1200,7 +1720,6 @@
     }
 
     function toggleAccomp() {
-      toolsUnlocked = true;
       if (accompEnabled) {
         disableAccomp();
       } else {
@@ -1237,7 +1756,6 @@
       } catch {}
       flyoutBtnEl?.classList?.remove('holding');
       flyoutPointerId = -1;
-      flyoutKind = null;
       flyoutBtnEl = null;
       flyoutHoldFired = false;
     }
@@ -1250,13 +1768,17 @@
         ? '#jamDrumsBtn'
         : activePanel === 'bass'
           ? '#jamBassBtn'
-          : '#jamAccompBtn';
+          : activePanel === 'scenes'
+            ? '#jamScenesBtn'
+            : activePanel === 'ambient'
+              ? '#jamAmbientBtn'
+              : '#jamAccompBtn';
       return Boolean(closestEl(target, triggerSel));
     }
 
     /** @param {any} target */
     function isBgTarget(target) {
-      return !closestEl(target, '#jamDrumSvg, .jam-side-col, .jam-panel, .jam-flyout, .jam-chord-popover, .jam-hotkeys-modal, #jamExitBtn, #jamHotkeysBtn, button');
+      return !closestEl(target, '.jam-xy-wrap, .jam-top-bar, .jam-side-col, .jam-panel, .jam-flyout, .jam-chord-popover, .jam-timeline-strip, .jam-hotkeys-modal, #jamBottomBar, #jamExitBtn, #jamHotkeysBtn, button, input');
     }
 
     function renderJamHotkeys() {
@@ -1279,16 +1801,19 @@
 
       const sections = mobile
         ? [
-            { title: 'Glucophone & Tempo', keys: [
-              ['Tap / slide', 'Play & glissando'],
-              ['Tap center', 'Tap tempo'],
-              ['Drag center', 'Fine-tune BPM ↕'],
-              ['Hold center', 'Play / Stop'],
-              ['Top arc', 'Key A / C / E'],
-              ['Right side', 'Instrument']
+            { title: 'X/Y Pad & Tempo', keys: [
+              ['Drag Y ↕', 'Pitch center'],
+              ['Drag X ↔', 'Note density'],
+              ['Release', 'Keep auto-solo'],
+              ['Tap BPM', 'Tap tempo'],
+              ['3× tap spot', 'Tap tempo'],
+              ['Drag BPM ↕', 'Fine-tune BPM'],
+              ['Hold BPM', 'Play / Stop']
             ]},
             { title: 'Rhythm & Controls', keys: [
+              ['Right icons', 'Multi-select / mute'],
               ['Left icons', 'Drums · Bass · Acc'],
+              ['Note icon', 'Compositions'],
               ['Hold left', 'Groove / presets'],
               ['Hold chord', 'Replace chord'],
               ['2× tap bg', 'Clean Mode'],
@@ -1297,12 +1822,14 @@
             ]}
           ]
         : [
-            { title: 'Play & Tempo', keys: [
-              ['1–5', 'Left petals'],
-              ['6–0', 'Right petals'],
+            { title: 'Auto-Solo & Tempo', keys: [
+              ['↑ / ↓', 'Pitch center'],
+              ['← / →', 'Note density'],
               ['Space', 'Tap · hold: play'],
               ['P / Enter', 'Play / Pause'],
               ['I', 'Instrument'],
+              ['Shift+I', 'Solo on/off'],
+              ['Click icon', 'Layer / mute solo'],
               ['K', 'Key A / C / E']
             ]},
             { title: 'Rhythm & Backing', keys: [
@@ -1315,12 +1842,16 @@
             ]},
             { title: 'View & Mouse', keys: [
               ['N', 'Clean Mode'],
+              ['Shift+S', 'Spatial mode'],
+              ['Alt+↑ / ↓', 'Jam volume'],
               ['. / /', 'Jam hotkeys'],
               ['Esc', 'Close / Exit'],
               ['Shift+J', 'Exit Jam'],
-              ['Drag center', 'BPM ↕'],
-              ['Hold center', 'Play / Stop'],
+              ['Drag pad', 'Pitch ↕ · Density ↔'],
+              ['3× tap pad', 'Tap tempo'],
+              ['Drag BPM', 'Fine-tune BPM ↕'],
               ['Hover left', 'Groove / presets'],
+              ['Note icon', 'Compositions'],
               ['Hold chord', 'Replace chord'],
               ['RMB / 2× bg', 'Clean Mode']
             ]}
@@ -1362,28 +1893,16 @@
       setHotkeysOpen(false);
     }
 
-    /**
-     * @param {number} x
-     * @param {number} y
-     * @param {any} fallbackTarget
-     * @returns {number}
-     */
-    function findPetalAtPoint(x, y, fallbackTarget) {
-      if (typeof document.elementFromPoint === 'function') {
-        const hit = document.elementFromPoint(x, y);
-        const petal = closestEl(hit, '.jam-petal');
-        if (petal) {
-          const idx = Number(petal.getAttribute('data-petal'));
-          if (Number.isInteger(idx) && idx >= 0) return idx;
-        }
-        return -1;
-      }
-      const petal = closestEl(fallbackTarget, '.jam-petal');
-      if (petal) {
-        const idx = Number(petal.getAttribute('data-petal'));
-        if (Number.isInteger(idx) && idx >= 0) return idx;
-      }
-      return -1;
+    /** @param {PointerEvent} e */
+    function updateXyFromPointer(e, preview) {
+      const canvas = xyCanvasEl;
+      if (!canvas) return;
+      const rect = canvas.getBoundingClientRect?.() || { left: 0, top: 0, width: canvas.width || 320, height: canvas.height || 320 };
+      const w = rect.width > 0 ? rect.width : 320;
+      const h = rect.height > 0 ? rect.height : 320;
+      const nx = clamp01((e.clientX - rect.left) / w);
+      const ny = clamp01(1 - (e.clientY - rect.top) / h);
+      setXy(nx, ny, { activate: true, preview });
     }
 
     function bindDomEvents() {
@@ -1410,6 +1929,7 @@
         if (!isBgTarget(e.target)) lastBgTapMs = 0;
 
         if (closestEl(e.target, '#jamExitBtn')) { close(); return; }
+        if (closestEl(e.target, '#jamSpatialBtn')) { cycleSpatialMode(); return; }
         if (closestEl(e.target, '#jamHotkeysBtn')) { toggleHotkeys(); return; }
         if (closestEl(e.target, '#jamHotkeysCloseBtn')) { closeHotkeys(); return; }
         if (hotkeysOpen && closestEl(e.target, '.jam-hotkeys-modal') && !closestEl(e.target, '.jam-hotkeys-card')) {
@@ -1422,7 +1942,7 @@
         if (keyBtn) { setKey(keyBtn.getAttribute('data-jam-key') || 'Am'); return; }
 
         const timbreBtn = closestEl(e.target, '[data-jam-timbre]');
-        if (timbreBtn) { setMelodyTimbre(timbreBtn.getAttribute('data-jam-timbre') || 'glucophone'); return; }
+        if (timbreBtn) { toggleMelodyTimbre(timbreBtn.getAttribute('data-jam-timbre') || ''); return; }
 
         if (closestEl(e.target, '#jamDrumsBtn')) {
           if (suppressNextActionClick) { suppressNextActionClick = false; return; }
@@ -1443,6 +1963,27 @@
           if (activePanel !== null) resetFlyoutIdleTimer();
           return;
         }
+        if (closestEl(e.target, '#jamScenesBtn')) {
+          openPanel('scenes');
+          return;
+        }
+        if (closestEl(e.target, '#jamAmbientBtn')) {
+          if (suppressNextActionClick) { suppressNextActionClick = false; return; }
+          toggleAmbientAll();
+          if (activePanel !== null) resetFlyoutIdleTimer();
+          return;
+        }
+
+        const ambBtn = closestEl(e.target, '[data-jam-ambient]');
+        if (ambBtn) {
+          const kind = ambBtn.getAttribute('data-jam-ambient');
+          if (kind === 'purr' || kind === 'noise' || kind === 'fire') toggleAmbientLayer(kind);
+          if (activePanel !== null) resetFlyoutIdleTimer();
+          return;
+        }
+
+        const compBtn = closestEl(e.target, '[data-jam-comp]');
+        if (compBtn) { applyComposition(compBtn.getAttribute('data-jam-comp') || ''); return; }
 
         const patBtn = closestEl(e.target, '[data-jam-pattern]');
         if (patBtn) { setRhythmPattern(patBtn.getAttribute('data-jam-pattern') || 'straight'); if (activePanel !== null) resetFlyoutIdleTimer(); return; }
@@ -1453,8 +1994,7 @@
         const accompPatBtn = closestEl(e.target, '[data-jam-accomp-pattern]');
         if (accompPatBtn) { setAccompPattern(accompPatBtn.getAttribute('data-jam-accomp-pattern') || 'pad'); if (activePanel !== null) resetFlyoutIdleTimer(); return; }
 
-        const beatsBtn = closestEl(e.target, '[data-jam-beats]');
-        if (beatsBtn) { setBeatsPerCell(Number(beatsBtn.getAttribute('data-jam-beats')) === 4 ? 4 : 2); if (activePanel !== null) resetFlyoutIdleTimer(); return; }
+        if (closestEl(e.target, '#jamRateBtn')) { setBeatsPerCell(beatsPerCell === 4 ? 2 : 4); return; }
 
         const presetBtn = closestEl(e.target, '[data-jam-preset]');
         if (presetBtn) { applyChordPreset(presetBtn.getAttribute('data-jam-preset') || ''); if (activePanel !== null) resetFlyoutIdleTimer(); return; }
@@ -1472,19 +2012,10 @@
         }
 
         const stripCell = closestEl(e.target, '.jam-strip-cell');
-        if (stripCell && toolsUnlocked) {
-          if (ignoreNextStripOpen) {
-            ignoreNextStripOpen = false;
-            return;
-          }
-          if (suppressNextStripClick) {
-            suppressNextStripClick = false;
-            return;
-          }
-          if (popoverCellIdx !== -1) {
-            closeChordPopover();
-            return;
-          }
+        if (stripCell) {
+          if (ignoreNextStripOpen) { ignoreNextStripOpen = false; return; }
+          if (suppressNextStripClick) { suppressNextStripClick = false; return; }
+          if (popoverCellIdx !== -1) { closeChordPopover(); return; }
           openPanel('accomp');
           return;
         }
@@ -1523,57 +2054,97 @@
         }
       });
 
-      // Glucophone petals (with glissando slide) and center tap-tempo / hold-to-stop
-      drumSvgEl?.addEventListener('pointerdown', (/** @type {Event} */ rawE) => {
-        const e = /** @type {PointerEvent} */ (rawE);
+      /**
+       * @param {PointerEvent} e
+       * @param {boolean} persist
+       */
+      const updateVolFromPointer = (e, persist) => {
+        if (!volSliderEl) return;
+        const rect = volSliderEl.getBoundingClientRect?.() || { left: 0, width: 210 };
+        const w = rect.width > 0 ? rect.width : 210;
+        setMasterVolume(clamp01((e.clientX - rect.left) / w), { syncPlayer: true, persist });
+      };
+
+      volRailEl?.addEventListener('pointerdown', (/** @type {PointerEvent} */ e) => {
         if (e.pointerType === 'mouse' && e.button !== 0) return;
-
-        if (activePanel !== null && !closestEl(e.target, '#jamTimelineStrip')) {
-          openPanel(null);
-        }
-
-        const petal = closestEl(e.target, '.jam-petal');
-        if (petal) {
+        e.preventDefault();
+        volPointerId = e.pointerId;
+        try { volRailEl?.setPointerCapture?.(e.pointerId); } catch {}
+        volSliderEl?.classList?.add('dragging');
+        updateVolFromPointer(e, false);
+      });
+      volRailEl?.addEventListener('wheel', (/** @type {WheelEvent} */ e) => {
+        e.preventDefault();
+        adjustMasterVolume(e.deltaY < 0 ? 0.05 : -0.05);
+      }, { passive: false });
+      volSliderEl?.addEventListener('keydown', (/** @type {KeyboardEvent} */ e) => {
+        if (e.key === 'ArrowRight' || e.key === 'ArrowUp') {
           e.preventDefault();
-          const idx = Number(petal.getAttribute('data-petal'));
-          if (Number.isInteger(idx) && idx >= 0) {
-            pointerPetalMap.set(e.pointerId, idx);
-            pressPetal(idx, `p:${e.pointerId}`);
-          }
-          return;
-        }
-
-        if (closestEl(e.target, '#jamCenter')) {
+          adjustMasterVolume(0.05);
+        } else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') {
           e.preventDefault();
-          cancelCenterHold();
-          centerTempoSnap = snapshotTempoState();
-          tapCenter(performance.now());
-          centerPointerId = e.pointerId;
-          centerStartX = e.clientX;
-          centerStartY = e.clientY;
-          centerDragging = false;
-          if (hasActiveGroove() || groovePaused) {
-            centerHoldTimer = window.setTimeout(() => {
-              centerHoldTimer = undefined;
-              // Restore pre-tap state so the hold gesture doesn't alter tempo or auto-start
-              restoreTempoState(centerTempoSnap);
-              centerTempoSnap = null;
-              toggleGroove();
-            }, CENTER_HOLD_MS);
-          }
+          adjustMasterVolume(-0.05);
         }
       });
 
-      // Desktop mouse hover flyouts & touch long-tap toggle for Drums (groove), Bass (pattern), and Accomp (pattern/beats/presets)
-      /** @type {Array<[HTMLElement | null, HTMLElement | null, 'drums' | 'bass' | 'accomp']>} */
+      // X/Y Auto-Solo touchbar
+      xyCanvasEl?.addEventListener('pointerdown', (/** @type {PointerEvent} */ e) => {
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
+        e.preventDefault();
+        if (activePanel !== null) openPanel(null);
+        const wasActive = autoSoloActive;
+        const px = typeof e.clientX === 'number' ? e.clientX : 0;
+        const py = typeof e.clientY === 'number' ? e.clientY : 0;
+        padPressStartX = px;
+        padPressStartY = py;
+        recordPadTap(px, py, performance.now());
+        if (!padDrumsAutoStarted) {
+          padDrumsAutoStarted = true;
+          if (drumPreset === 'off' && !groovePaused) {
+            drumPreset = 'shaker';
+            lastActiveDrumPreset = 'shaker';
+            tempoAutoStarted = true;
+          }
+        }
+        xyPointerId = e.pointerId;
+        try { xyCanvasEl?.setPointerCapture?.(e.pointerId); } catch {}
+        updateXyFromPointer(e, !wasActive);
+      });
+
+      // BPM button: tap tempo, drag ↕ fine-tune BPM, hold stop/resume
+      centerBtnEl?.addEventListener('pointerdown', (/** @type {PointerEvent} */ e) => {
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
+        e.preventDefault();
+        cancelCenterHold();
+        centerTempoSnap = snapshotTempoState();
+        tapCenter(performance.now());
+        centerPointerId = e.pointerId;
+        centerStartX = e.clientX;
+        centerStartY = e.clientY;
+        centerDragging = false;
+        if (hasActiveGroove() || groovePaused) {
+          centerHoldTimer = window.setTimeout(() => {
+            centerHoldTimer = undefined;
+            restoreTempoState(centerTempoSnap);
+            centerTempoSnap = null;
+            clearBpmFlash();
+            toggleGroove();
+          }, CENTER_HOLD_MS);
+        }
+      });
+
+      // Desktop hover flyouts & touch long-tap toggle
+      /** @type {Array<[HTMLElement | null, HTMLElement | null, 'drums' | 'bass' | 'accomp' | 'scenes' | 'ambient']>} */
       const flyoutPairs = [
         [drumsWrapEl, drumsBtnEl, 'drums'],
         [bassWrapEl, bassBtnEl, 'bass'],
-        [accompWrapEl, accompBtnEl, 'accomp']
+        [accompWrapEl, accompBtnEl, 'accomp'],
+        [scenesWrapEl, scenesBtnEl, 'scenes'],
+        [ambientWrapEl, ambientBtnEl, 'ambient']
       ];
       for (const [wrap, btn, kind] of flyoutPairs) {
         wrap?.addEventListener('pointerenter', (/** @type {PointerEvent} */ e) => {
-          if (e.pointerType !== 'mouse' || !toolsUnlocked) return;
+          if (e.pointerType !== 'mouse') return;
           flyoutMouseHovered = kind;
           clearFlyoutIdleTimer();
           if (hoverCloseTimer !== undefined) { clearTimeout(hoverCloseTimer); hoverCloseTimer = undefined; }
@@ -1594,10 +2165,9 @@
           }, FLYOUT_HOVER_CLOSE_MS);
         });
         btn?.addEventListener('pointerdown', (/** @type {PointerEvent} */ e) => {
-          if ((e.pointerType === 'mouse' && e.button !== 0) || !toolsUnlocked) return;
+          if (e.pointerType === 'mouse' && e.button !== 0) return;
           cancelFlyoutTimers();
           flyoutPointerId = e.pointerId;
-          flyoutKind = kind;
           flyoutBtnEl = btn;
           flyoutHoldFired = false;
           suppressNextActionClick = false;
@@ -1614,7 +2184,6 @@
         btn?.addEventListener('contextmenu', (/** @type {Event} */ e) => e.preventDefault());
       }
 
-      // Long-press on a loop strip cell opens the 6-chord replacement popover
       timelineStripEl?.addEventListener('pointerdown', (/** @type {PointerEvent} */ e) => {
         if (e.pointerType === 'mouse' && e.button !== 0) return;
         const cell = closestEl(e.target, '.jam-strip-cell');
@@ -1635,14 +2204,15 @@
       });
 
       window.addEventListener('pointermove', (/** @type {PointerEvent} */ e) => {
-        if (pointerPetalMap.has(e.pointerId)) {
-          const prevIdx = pointerPetalMap.get(e.pointerId);
-          const nextIdx = findPetalAtPoint(e.clientX, e.clientY, e.target);
-          if (nextIdx !== prevIdx) {
-            pointerPetalMap.set(e.pointerId, nextIdx);
-            if (nextIdx >= 0) pressPetal(nextIdx, `p:${e.pointerId}`);
-            else releaseVoice(`p:${e.pointerId}`);
+        if (volPointerId !== -1 && e.pointerId === volPointerId) {
+          updateVolFromPointer(e, false);
+          return;
+        }
+        if (xyPointerId !== -1 && e.pointerId === xyPointerId) {
+          if (padTapTimes.length > 0 && Math.hypot((e.clientX || 0) - padPressStartX, (e.clientY || 0) - padPressStartY) > PAD_TAP_DRAG_PX) {
+            padTapTimes = [];
           }
+          updateXyFromPointer(e, false);
           return;
         }
         if (centerPointerId !== -1 && e.pointerId === centerPointerId) {
@@ -1660,7 +2230,8 @@
               centerDragOriginY = e.clientY;
               centerDragBaseBpm = bpm;
               bpmRevealed = true;
-              drumSvgEl?.classList?.add('dragging-bpm');
+              centerBtnEl?.classList?.add('dragging-bpm');
+              showBpmFlash(0);
               syncTopControlsUI();
               renderGridAndStrip();
               syncSequencerConfig();
@@ -1685,16 +2256,26 @@
         if (flyoutPointerId === -1 || (e && e.pointerId !== flyoutPointerId)) return;
         const fired = flyoutHoldFired;
         cancelFlyoutTimers();
-        if (fired) {
-          window.setTimeout(() => { suppressNextActionClick = false; }, 0);
-        }
+        if (fired) window.setTimeout(() => { suppressNextActionClick = false; }, 0);
       };
 
       const onWindowPointerUp = (/** @type {PointerEvent} */ e) => {
-        pointerPetalMap.delete(e.pointerId);
-        releaseVoice(`p:${e.pointerId}`);
+        if (volPointerId !== -1 && e.pointerId === volPointerId) {
+          try { if (volRailEl?.hasPointerCapture?.(e.pointerId)) volRailEl.releasePointerCapture(e.pointerId); } catch {}
+          volPointerId = -1;
+          volSliderEl?.classList?.remove('dragging');
+          setMasterVolume(masterVolume, { syncPlayer: true, persist: true });
+        }
+        if (xyPointerId !== -1 && e.pointerId === xyPointerId) {
+          try { if (xyCanvasEl?.hasPointerCapture?.(e.pointerId)) xyCanvasEl.releasePointerCapture(e.pointerId); } catch {}
+          xyPointerId = -1;
+          // Auto-solo keeps running with last (xyX, xyY) after releasing finger/pointer
+        }
         if (centerPointerId !== -1 && e.pointerId === centerPointerId) {
-          if (centerDragging) tapTimes = [];
+          if (centerDragging) {
+            tapTimes = [];
+            showBpmFlash(1000);
+          }
           cancelCenterHold();
         }
         if (stripHoldPointerId !== -1 && e.pointerId === stripHoldPointerId) {
@@ -1703,22 +2284,27 @@
         endFlyoutHold(e);
       };
       const onWindowPointerCancel = (/** @type {PointerEvent} */ e) => {
-        pointerPetalMap.delete(e.pointerId);
-        releaseVoice(`p:${e.pointerId}`);
-        if (centerPointerId !== -1 && e.pointerId === centerPointerId) {
-          cancelCenterHold();
+        if (volPointerId !== -1 && e.pointerId === volPointerId) {
+          try { if (volRailEl?.hasPointerCapture?.(e.pointerId)) volRailEl.releasePointerCapture(e.pointerId); } catch {}
+          volPointerId = -1;
+          volSliderEl?.classList?.remove('dragging');
         }
-        if (stripHoldPointerId !== -1 && e.pointerId === stripHoldPointerId) {
-          cancelStripHold();
+        if (xyPointerId !== -1 && e.pointerId === xyPointerId) {
+          try { if (xyCanvasEl?.hasPointerCapture?.(e.pointerId)) xyCanvasEl.releasePointerCapture(e.pointerId); } catch {}
+          xyPointerId = -1;
+          padTapTimes = [];
         }
-        if (flyoutPointerId !== -1 && e.pointerId === flyoutPointerId) {
-          endFlyoutHold(null);
-        }
+        if (centerPointerId !== -1 && e.pointerId === centerPointerId) cancelCenterHold();
+        if (stripHoldPointerId !== -1 && e.pointerId === stripHoldPointerId) cancelStripHold();
+        if (flyoutPointerId !== -1 && e.pointerId === flyoutPointerId) endFlyoutHold(null);
       };
       window.addEventListener('pointerup', onWindowPointerUp);
       window.addEventListener('pointercancel', onWindowPointerCancel);
       window.addEventListener('blur', () => {
-        pointerPetalMap.clear();
+        volPointerId = -1;
+        volSliderEl?.classList?.remove('dragging');
+        xyPointerId = -1;
+        padTapTimes = [];
         lastBgTapMs = 0;
         clearFlyoutIdleTimer();
         flyoutMouseHovered = null;
@@ -1726,8 +2312,8 @@
         ignoreNextStripOpen = false;
         cancelFlyoutTimers();
         suppressNextActionClick = false;
-        releaseAllVoices();
         cancelSpaceHold();
+        clearBpmFlash();
       });
     }
 
@@ -1737,27 +2323,39 @@
       domReady = true;
       overlay.innerHTML = buildMarkup();
 
-      drumSvgEl = overlay.querySelector?.('#jamDrumSvg') || null;
-      beatRingEl = overlay.querySelector?.('#jamBeatRing') || null;
-      bpmTextEl = overlay.querySelector?.('#jamBpmText') || null;
+      xyCanvasEl = /** @type {HTMLCanvasElement | null} */ (overlay.querySelector?.('#jamXyCanvas') || null);
+      centerBtnEl = /** @type {HTMLElement | null} */ (overlay.querySelector?.('#jamCenter') || null);
+      rateBtnEl = /** @type {HTMLElement | null} */ (overlay.querySelector?.('#jamRateBtn') || null);
+      bpmFlashEl = /** @type {HTMLElement | null} */ (overlay.querySelector?.('#jamBpmFlash') || null);
       unlockBarEl = /** @type {HTMLElement | null} */ (overlay.querySelector?.('#jamUnlockBar') || null);
       drumsBtnEl = /** @type {HTMLElement | null} */ (overlay.querySelector?.('#jamDrumsBtn') || null);
       grooveToggleBtnEl = /** @type {HTMLElement | null} */ (overlay.querySelector?.('#jamGrooveToggleBtn') || null);
       bassBtnEl = /** @type {HTMLElement | null} */ (overlay.querySelector?.('#jamBassBtn') || null);
       accompBtnEl = /** @type {HTMLElement | null} */ (overlay.querySelector?.('#jamAccompBtn') || null);
+      scenesBtnEl = /** @type {HTMLElement | null} */ (overlay.querySelector?.('#jamScenesBtn') || null);
       timelineStripEl = /** @type {HTMLElement | null} */ (overlay.querySelector?.('#jamTimelineStrip') || null);
       drumsWrapEl = /** @type {HTMLElement | null} */ (overlay.querySelector?.('#jamDrumsWrap') || null);
       bassWrapEl = /** @type {HTMLElement | null} */ (overlay.querySelector?.('#jamBassWrap') || null);
       accompWrapEl = /** @type {HTMLElement | null} */ (overlay.querySelector?.('#jamAccompWrap') || null);
+      scenesWrapEl = /** @type {HTMLElement | null} */ (overlay.querySelector?.('#jamScenesWrap') || null);
       drumsPanelEl = /** @type {HTMLElement | null} */ (overlay.querySelector?.('#jamDrumsPanel') || null);
       bassPanelEl = /** @type {HTMLElement | null} */ (overlay.querySelector?.('#jamBassPanel') || null);
       accompPanelEl = /** @type {HTMLElement | null} */ (overlay.querySelector?.('#jamAccompPanel') || null);
+      scenesPanelEl = /** @type {HTMLElement | null} */ (overlay.querySelector?.('#jamScenesPanel') || null);
+      ambientWrapEl = /** @type {HTMLElement | null} */ (overlay.querySelector?.('#jamAmbientWrap') || null);
+      ambientBtnEl = /** @type {HTMLElement | null} */ (overlay.querySelector?.('#jamAmbientBtn') || null);
+      ambientPanelEl = /** @type {HTMLElement | null} */ (overlay.querySelector?.('#jamAmbientPanel') || null);
+      volRailEl = /** @type {HTMLElement | null} */ (overlay.querySelector?.('#jamVolRail') || null);
+      volSliderEl = /** @type {HTMLElement | null} */ (overlay.querySelector?.('#jamVolSlider') || null);
+      volFillEl = /** @type {HTMLElement | null} */ (overlay.querySelector?.('#jamVolFill') || null);
+      spatialBtnEl = /** @type {HTMLElement | null} */ (overlay.querySelector?.('#jamSpatialBtn') || null);
       chordPopoverEl = /** @type {HTMLElement | null} */ (overlay.querySelector?.('#jamChordPopover') || null);
 
       bindDomEvents();
       syncTopControlsUI();
-      syncPetalAndChordLabels();
+      syncChordLabels();
       renderGridAndStrip();
+      drawXyCanvas();
       syncSequencerConfig();
     }
 
@@ -1776,6 +2374,8 @@
       if (openFlag) return;
       openFlag = true;
       cancelMainFade();
+      cachedAccentRgb = getAccentHiRgb();
+      masterVolume = readPlayerVolume();
       openedFromMeditation = Boolean(opts.fromMeditation || ctx.clock?.getState?.().breathOn);
       wasMainPlaying = Boolean(el.audio && el.audio.src && !el.audio.paused);
       const startVol = typeof el.audio?.volume === 'number' ? el.audio.volume : 1;
@@ -1800,9 +2400,10 @@
       el.jamOverlay.setAttribute('aria-hidden', 'false');
       document.body.classList?.add('jam-open');
       syncTopControlsUI();
-      syncPetalAndChordLabels();
+      syncChordLabels();
       renderGridAndStrip();
       renderJamHotkeys();
+      drawXyCanvas();
       syncSequencerConfig();
     }
 
@@ -1814,19 +2415,27 @@
       cancelCenterHold();
       cancelSpaceHold();
       clearFlyoutIdleTimer();
+      clearSoloHitTimer();
+      clearBpmFlash();
+      soloHitActive = false;
+      autoSoloActive = false;
+      soloWasActiveBeforeMute = false;
+      volPointerId = -1;
+      volSliderEl?.classList?.remove('dragging');
+      xyPointerId = -1;
+      padTapTimes = [];
       flyoutMouseHovered = null;
       ignoreNextBgClick = false;
       ignoreNextStripOpen = false;
       cancelFlyoutTimers();
       suppressNextActionClick = false;
       cancelStripHold();
-      pointerPetalMap.clear();
       lastBgTapMs = 0;
       closeChordPopover();
-      releaseAllVoices();
       engine?.stopAll?.();
       currentBar = -1;
       syncPlayingBarUI();
+      drawXyCanvas();
       el.jamOverlay?.classList.remove('open');
       el.jamOverlay?.setAttribute('aria-hidden', 'true');
       document.body.classList?.remove('jam-open');
@@ -1881,8 +2490,8 @@
         open: openFlag,
         hotkeysOpen,
         keyId,
-        melodyTimbre,
-        tapCount,
+        melodyTimbre: getPrimaryMelodyTimbre(),
+        melodyTimbres: [...melodyTimbres],
         toolsUnlocked,
         activePanel,
         drumPreset,
@@ -1892,17 +2501,21 @@
         accompPattern,
         bassEnabled,
         bassPattern,
+        autoSoloActive: hasActiveAutoSolo(),
+        xyX,
+        xyY,
         beatsPerCell,
         loopBars: LOOP_BARS,
         grid: [...grid],
         popoverCellIdx,
         bpm,
         bpmRevealed,
+        masterVolume,
+        spatialMode,
         groovePaused,
         hasActiveGroove: hasActiveGroove(),
         notesHidden,
-        currentBar,
-        activeSustainedCount: heldVoices.size
+        currentBar
       };
     }
 
@@ -1915,16 +2528,26 @@
       isHotkeysOpen: () => hotkeysOpen,
       toggleHotkeys,
       closeHotkeys,
-      playPetal,
-      pressPetal,
-      releasePetal,
+      setXy,
+      nudgeXy,
+      stopAutoSolo,
       tapCenter,
       pressSpaceTempo,
       releaseSpaceTempo,
       setBpm,
+      setMasterVolume,
+      syncVolumeFromPlayer,
+      adjustMasterVolume,
+      setSpatialMode,
+      cycleSpatialMode,
+      toggleAmbientAll,
+      toggleAmbientLayer,
       toggleGroove,
       setKey,
       setMelodyTimbre,
+      setMelodyTimbres,
+      toggleMelodyTimbre,
+      toggleMelodyTimbres,
       setDrumPreset,
       setRhythmPattern,
       setBassPattern,
@@ -1937,6 +2560,7 @@
       setGridCell,
       swapGridCells,
       applyChordPreset,
+      applyComposition,
       openChordPopover,
       closeChordPopover,
       toggleNotesHidden,

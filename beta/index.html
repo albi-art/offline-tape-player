@@ -37,9 +37,14 @@
       <span>Random+</span>
     </button>
   </div>
-  <button type="button" class="launcher-jam-btn" id="launcherJamBtn" aria-label="Jam Mode (Shift+J)" data-tip="Jam Mode (Shift+J)">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.6"/><path d="M12 5.4a6.6 6.6 0 0 1 2.2.4"/><path d="M12 18.6a6.6 6.6 0 0 1-2.2-.4"/><path d="M5.4 12a6.6 6.6 0 0 1 .4-2.2"/><path d="M18.6 12a6.6 6.6 0 0 1-.4 2.2"/></svg>
-  </button>
+  <div class="launcher-quick-bar" id="launcherQuickBar">
+    <button type="button" class="launcher-jam-btn" id="launcherJamBtn" aria-label="Jam Mode (Shift+J)" data-tip="Jam Mode (Shift+J)">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.6"/><path d="M12 5.4a6.6 6.6 0 0 1 2.2.4"/><path d="M12 18.6a6.6 6.6 0 0 1-2.2-.4"/><path d="M5.4 12a6.6 6.6 0 0 1 .4-2.2"/><path d="M18.6 12a6.6 6.6 0 0 1-.4 2.2"/></svg>
+    </button>
+    <button type="button" class="launcher-jam-btn" id="launcherMeditationBtn" aria-label="Meditation (Shift+M)" data-tip="Meditation (Shift+M)" aria-pressed="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke-dasharray="2.5 2.5"/><circle cx="12" cy="12" r="4.2"/></svg>
+    </button>
+  </div>
   <a class="launcher-brand" href="https://github.com/albi-art/offline-tape-player" target="_blank" rel="noopener noreferrer" data-tip="Open GitHub Repository">Offline Tape Player</a>
 </div>
 
@@ -264,9 +269,6 @@
         </button>
         <button type="button" class="info-act-btn" id="infoShareBtn" aria-label="Share QR" data-tip="Share QR">
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14v3M14 20h3M20 20h.01"/></svg>
-        </button>
-        <button type="button" class="info-act-btn" id="infoClipboardBtn" hidden aria-label="Read Clipboard" data-tip="Read Clipboard">
-          <span class="info-act-label">TTS</span>
         </button>
       </div>
       <div class="info-footer">

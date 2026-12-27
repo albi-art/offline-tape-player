@@ -73,7 +73,7 @@
   };
 
   const el = {
-    launcher: $('launcherOverlay'), openBtn: $('fullscreenOpenBtn'), sub: $('launcherSub'), launcherModeBar: $('launcherModeBar'), launcherJamBtn: $('launcherJamBtn'),
+    launcher: $('launcherOverlay'), openBtn: $('fullscreenOpenBtn'), sub: $('launcherSub'), launcherModeBar: $('launcherModeBar'), launcherJamBtn: $('launcherJamBtn'), launcherMeditationBtn: $('launcherMeditationBtn'),
     analogClock: $('analogClock'), purrCat: $('purrCat'), ambientWidgets: $('ambientWidgets'), clockFace: $('clockFace'), clockHandH: $('clockHandH'), clockHandM: $('clockHandM'), clockHandHOffset: $('clockHandHOffset'), clockHandMOffset: $('clockHandMOffset'), clockBreathRing: $('clockBreathRing'), clockBreathGuide: $('clockBreathGuide'), clockTimerDot: $('clockTimerDot'), clockCrown: $('clockCrown'), clockCalArc: $('clockCalArc'), clockCalDay: $('clockCalDay'), clockCalWeekday: $('clockCalWeekday'),
     app: $('appRoot'), playerSheet: $('playerSheet'), playerCard: $('playerCard'), tapeArcSvg: /** @type {SVGSVGElement} */ (/** @type {unknown} */ ($('tapeArcSvg'))),
     aboutBtn: $('aboutToggleBtn'), aboutSheet: $('aboutSheet'), aboutBody: $('aboutBody'),
@@ -98,7 +98,7 @@
     obsNoteInput: /** @type {HTMLInputElement} */ ($('obsNoteInput')), obsHeadingInput: /** @type {HTMLInputElement} */ ($('obsHeadingInput')), obsCancelBtn: $('obsCancelBtn'),
     toast: $('toastEl'), tooltip: $('uiTooltip'), swUpdateBtn: $('swUpdateBtn'),
     hotkeysSheet: $('hotkeysSheet'), hotkeysTitle: $('hotkeysTitle'), hotkeysCloseBtn: $('hotkeysCloseBtn'), hotkeysBody: $('hotkeysBody'), hotkeysGrid: $('hotkeysGrid'),
-    infoSheet: $('infoSheet'), infoCloseBtn: $('infoCloseBtn'), infoJamBtn: $('infoJamBtn'), infoMeditationBtn: $('infoMeditationBtn'), infoShareBtn: $('infoShareBtn'), infoGuideBtn: $('infoGuideBtn'), infoGuideKeysIco: $('infoGuideKeysIco'), infoGuideTouchIco: $('infoGuideTouchIco'), infoClipboardBtn: $('infoClipboardBtn'),
+    infoSheet: $('infoSheet'), infoCloseBtn: $('infoCloseBtn'), infoJamBtn: $('infoJamBtn'), infoMeditationBtn: $('infoMeditationBtn'), infoShareBtn: $('infoShareBtn'), infoGuideBtn: $('infoGuideBtn'), infoGuideKeysIco: $('infoGuideKeysIco'), infoGuideTouchIco: $('infoGuideTouchIco'),
     jamOverlay: $('jamOverlay')
   };
 
@@ -607,9 +607,6 @@
     }
     if (el.infoGuideKeysIco) el.infoGuideKeysIco.hidden = isMobile;
     if (el.infoGuideTouchIco) el.infoGuideTouchIco.hidden = !isMobile;
-    if (el.infoClipboardBtn) {
-      el.infoClipboardBtn.hidden = !isMobile;
-    }
   }
 
   function renderHotkeys() {
@@ -639,12 +636,12 @@
             ['2-finger tap', 'All ambient'],
             ['Swipe bg ↔', 'Accent color']
           ]},
-          { title: 'Info, Jam & TTS', keys: [
+          { title: 'Info & Jam', keys: [
             ['Hold i', 'Player Info'],
-            ['Read Clipboard', 'Speak text'],
-            ['Jam: slide', 'Glissando'],
+            ['Jam: X/Y pad', 'Pitch ↕ · Density ↔'],
             ['Jam: 2× bg', 'Clean Mode'],
-            ['Jam: door', 'Exit Jam']
+            ['Jam: door', 'Exit Jam'],
+            ['Jam: bottom-right', 'Jam Gestures']
           ]}
         ]
       : [

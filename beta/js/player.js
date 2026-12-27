@@ -467,6 +467,7 @@
       el.volFill.style.height = pct + '%';
       el.volStrip.setAttribute('aria-valuenow', String(pct));
       ctx.sound.updateSpatialUI?.();
+      ctx.jam?.syncVolumeFromPlayer?.(s.curVolume);
       if (persist) ctx.library.savePrefs();
     }
 

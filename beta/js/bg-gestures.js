@@ -27,6 +27,7 @@
       && !el.obsPopup?.classList.contains('open')
       && !el.pastePrompt?.classList.contains('open')
       && !el.jamOverlay?.classList.contains('open')
+      && !document.body.classList.contains('launcher-meditation')
       && (e.target === el.launcher || e.target === el.openBtn || Boolean(closestEl(e.target, '#fullscreenOpenBtn')));
 
     const BG_COLOR_RESET_RATIO = 0.07;

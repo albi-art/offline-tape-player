@@ -265,3 +265,13 @@ body.tab-hidden .purr-cat .whiskers {
 @media (max-height: 290px) {
   .ambient-widgets { display: none; }
 }
+
+body.launcher-meditation .ambient-widgets {
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 108;
+  display: grid;
+  align-content: center;
+}

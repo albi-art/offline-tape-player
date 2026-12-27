@@ -177,6 +177,12 @@
       e.stopPropagation();
       ctx.jam?.open?.({ fromMeditation: false });
     });
+    el.launcherMeditationBtn?.addEventListener('click', (/** @type {MouseEvent} */ e) => {
+      e.stopPropagation();
+      const cs = ctx.clock.getState();
+      if (!cs.analogClockOn) ctx.clock.setAnalogClock(true, true);
+      ctx.clock.setClockBreath(!cs.breathOn, true);
+    });
     el.folderIn.onchange = () => {
       s.pickingFolder = false;
       if (el.folderIn.files?.length) ctx.library.applyFiles(el.folderIn.files, { dirHandle: null });
@@ -208,10 +214,6 @@
     el.infoShareBtn?.addEventListener('click', () => {
       ctx.setSheets(false, false, false, false);
       shareIo.openAppQrPopup();
-    });
-    el.infoClipboardBtn?.addEventListener('click', () => {
-      ctx.setSheets(false, false, false, false);
-      shareIo.readClipboardToTts?.();
     });
 
     el.curTime.onpointerenter = () => { s.curTimeHovering = true; ctx.player.renderCurTime(); };
@@ -473,11 +475,10 @@
         closeJamHotkeys: () => ctx.jam?.closeHotkeys?.(),
         toggleJamMode: () => ctx.jam?.toggle?.(),
         toggleJamGroove: () => ctx.jam?.toggleGroove?.(),
-        playJamPetal: (idx) => ctx.jam?.playPetal?.(idx),
-        pressJamPetal: (idx) => ctx.jam?.pressPetal?.(idx),
-        releaseJamPetal: (idx) => ctx.jam?.releasePetal?.(idx),
+        nudgeJamXy: (dx, dy) => ctx.jam?.nudgeXy?.(dx, dy),
         cycleJamKey: () => ctx.jam?.cycleKey?.(),
         cycleJamMelodyTimbre: () => ctx.jam?.cycleMelodyTimbre?.(),
+        toggleJamMelodyTimbres: () => ctx.jam?.toggleMelodyTimbres?.(),
         cycleJamDrumPreset: () => ctx.jam?.cycleDrumPreset?.(),
         disableJamDrums: () => ctx.jam?.disableDrums?.(),
         toggleJamDrums: () => ctx.jam?.toggleDrums?.(),
@@ -486,6 +487,8 @@
         disableJamAccomp: () => ctx.jam?.disableAccomp?.(),
         toggleJamAccomp: () => ctx.jam?.toggleAccomp?.(),
         toggleJamBass: () => ctx.jam?.toggleBass?.(true),
+        cycleJamSpatial: () => ctx.jam?.cycleSpatialMode?.(),
+        adjustJamVolume: (delta) => ctx.jam?.adjustMasterVolume?.(delta),
         toggleJamNotes: () => ctx.jam?.toggleNotesHidden?.(),
         tapJamCenter: () => ctx.jam?.tapCenter?.(),
         pressJamSpace: () => ctx.jam?.pressSpaceTempo?.(),

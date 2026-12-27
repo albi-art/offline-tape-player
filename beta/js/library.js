@@ -385,6 +385,8 @@
         const maskNote = sessionSkipped ? 'Session skipped: folder changed' : sessionMaskNote(maskStatus);
 
         el.launcher.classList.add('hidden');
+        if (ctx.clock?.getState?.().breathOn) ctx.clock.setClockBreath(false, false);
+        else ctx.clock?.syncAmbientClockShell?.();
         ctx.setSheets(false, false);
         ctx.playlist.renderPlaylist();
         probeDurations();

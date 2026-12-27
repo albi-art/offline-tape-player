@@ -221,7 +221,8 @@
       }
       if (breathOn) {
         hideCalDay();
-        if (!getState().uiHidden) ctx.player?.setUiHidden?.(true);
+        const launcherVisible = Boolean(el.launcher && !el.launcher.classList.contains('hidden'));
+        if (!launcherVisible && !getState().uiHidden) ctx.player?.setUiHidden?.(true);
         breathStartedMs = Date.now();
         const audioCap = bgNoiseOn ? 0.1 : 0.2;
         if (curVolume > audioCap) {
@@ -694,6 +695,15 @@
         startAnalogClockLoop();
       }
       if (!showClock && breathOn) setClockBreath(false);
+      const launcherVisible = Boolean(el.launcher && !el.launcher.classList.contains('hidden'));
+      document.body?.classList?.toggle('launcher-meditation', breathOn && launcherVisible);
+      if (el.launcherMeditationBtn) {
+        const medLabel = breathOn ? 'Stop Meditation (Shift+M)' : 'Meditation (Shift+M)';
+        el.launcherMeditationBtn.classList.toggle('active', breathOn);
+        el.launcherMeditationBtn.setAttribute('aria-pressed', String(breathOn));
+        el.launcherMeditationBtn.setAttribute('aria-label', medLabel);
+        el.launcherMeditationBtn.setAttribute('data-tip', medLabel);
+      }
       syncCompactClockSlot();
     }
 
@@ -1294,6 +1304,7 @@
       setCalendarScale,
       setClockBreath,
       showClockCrown,
+      syncAmbientClockShell,
       syncCompactClockSlot,
       onPurrChange,
       stopClockTimerAlarm,

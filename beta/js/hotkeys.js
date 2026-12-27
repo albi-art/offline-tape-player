@@ -5,20 +5,6 @@
   const ns = /** @type {any} */ (window).TapeBeta || (/** @type {any} */ (window).TapeBeta = {});
   const { isEditableEl } = ns.utils;
 
-  /** @type {Record<string, number>} */
-  const JAM_PETAL_CODES = {
-    Digit1: 0,
-    Digit2: 2,
-    Digit3: 4,
-    Digit4: 6,
-    Digit5: 8,
-    Digit6: 9,
-    Digit7: 7,
-    Digit8: 5,
-    Digit9: 3,
-    Digit0: 1
-  };
-
   /**
    * Bind global keyboard shortcuts (layout-independent via e.code).
    * @param {any} deps
@@ -39,6 +25,7 @@
         if (el.pastePrompt?.classList.contains('open')) { e.preventDefault(); actions.closePastePrompt(); return; }
         if (actions.isTtsActive?.()) { e.preventDefault(); actions.stopTts?.(); return; }
         if (el.plSheet.classList.contains('open') || el.aboutSheet.classList.contains('open') || (el.hotkeysSheet && el.hotkeysSheet.classList.contains('open')) || (el.infoSheet && el.infoSheet.classList.contains('open'))) { e.preventDefault(); actions.setSheets(false, false, false, false); return; }
+        if (!el.launcher.classList.contains('hidden') && getState().clock?.breathOn) { e.preventDefault(); actions.setClockBreath?.(false, true); return; }
         if (getState().uiHidden) { e.preventDefault(); actions.setUiHidden?.(false); return; }
       }
       const isMod = (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey;
@@ -59,7 +46,12 @@
       }
       if ((e.altKey || e.metaKey) && !e.ctrlKey && !e.shiftKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
         e.preventDefault();
-        actions.setVolume(getState().curVolume + (e.key === 'ArrowUp' ? 0.05 : -0.05), true);
+        const delta = e.key === 'ArrowUp' ? 0.05 : -0.05;
+        if (el.jamOverlay?.classList.contains('open') && actions.adjustJamVolume) {
+          actions.adjustJamVolume(delta);
+        } else {
+          actions.setVolume(getState().curVolume + delta, true);
+        }
         return;
       }
       if (!e.metaKey && !e.ctrlKey && !e.altKey && e.shiftKey && e.code === 'KeyJ' && !isEditableEl(document.activeElement) && !el.obsPopup?.classList.contains('open')) {
@@ -83,6 +75,12 @@
             e.preventDefault();
             if (actions.toggleJamAccomp) actions.toggleJamAccomp();
             else actions.disableJamAccomp?.();
+          } else if (e.code === 'KeyI') {
+            e.preventDefault();
+            actions.toggleJamMelodyTimbres?.();
+          } else if (e.code === 'KeyS') {
+            e.preventDefault();
+            actions.cycleJamSpatial?.();
           }
         } else if (!e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) {
           if (e.code === 'Space' || e.key === ' ') {
@@ -91,12 +89,12 @@
               if (actions.pressJamSpace) actions.pressJamSpace();
               else actions.tapJamCenter?.();
             }
-          } else if (Object.prototype.hasOwnProperty.call(JAM_PETAL_CODES, e.code)) {
+          } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
             e.preventDefault();
-            if (e.repeat) return;
-            const petalIdx = JAM_PETAL_CODES[e.code];
-            if (actions.pressJamPetal) actions.pressJamPetal(petalIdx);
-            else actions.playJamPetal?.(petalIdx);
+            actions.nudgeJamXy?.(0, e.key === 'ArrowUp' ? 0.1 : -0.1);
+          } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+            e.preventDefault();
+            actions.nudgeJamXy?.(e.key === 'ArrowRight' ? 0.1 : -0.1, 0);
           } else if (e.code === 'KeyK') {
             e.preventDefault();
             actions.cycleJamKey?.();
@@ -126,7 +124,14 @@
         return;
       }
       if (!el.launcher.classList.contains('hidden')) {
-        if (e.key === 'Enter' && document.activeElement !== el.openBtn) { e.preventDefault(); el.openBtn.click(); }
+        if (!e.metaKey && !e.ctrlKey && !e.altKey && e.shiftKey && e.code === 'KeyM' && !isEditableEl(document.activeElement) && !el.obsPopup?.classList.contains('open')) {
+          e.preventDefault();
+          const cs = getState().clock;
+          if (!cs?.analogClockOn) actions.setAnalogClock?.(true, true);
+          actions.setClockBreath?.(!cs?.breathOn, true);
+          return;
+        }
+        if (e.key === 'Enter' && !getState().clock?.breathOn && document.activeElement !== el.openBtn) { e.preventDefault(); el.openBtn.click(); }
         return;
       }
       const ae = document.activeElement;
@@ -204,10 +209,6 @@
       if (!el.jamOverlay?.classList.contains('open')) return;
       if (e.code === 'Space' || e.key === ' ') {
         actions.releaseJamSpace?.();
-        return;
-      }
-      if (!e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && Object.prototype.hasOwnProperty.call(JAM_PETAL_CODES, e.code)) {
-        actions.releaseJamPetal?.(JAM_PETAL_CODES[e.code]);
       }
     });
   }

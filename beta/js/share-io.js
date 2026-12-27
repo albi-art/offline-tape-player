@@ -3,7 +3,7 @@
   'use strict';
 
   const ns = /** @type {any} */ (window).TapeBeta || (/** @type {any} */ (window).TapeBeta = {});
-  const { isEditableEl, formatCompactDuration, copyTextToClipboard } = ns.utils;
+  const { isEditableEl, formatCompactDuration, copyTextToClipboard, isMobileDevice } = ns.utils;
 
   /**
    * Bind session QR/ZIP sharing, drag-and-drop, clipboard paste,
@@ -164,6 +164,7 @@
       if (ns.session?.parseRawStateBase64?.(txt) || ns.tts?.looksLikeSessionHash?.(txt)) {
         return Boolean(ctx.library.openPastePrompt(txt));
       }
+      if (isMobileDevice?.()) return false;
       if (ctx.tts?.speakText) {
         return Boolean(ctx.tts.speakText(txt, { autoStart: true }));
       }
@@ -171,6 +172,7 @@
     }
 
     async function readClipboardToTts() {
+      if (isMobileDevice?.()) return false;
       try {
         if (!navigator.clipboard?.readText) {
           showToast('Clipboard access denied');

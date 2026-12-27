@@ -997,6 +997,7 @@ test('[beta/index.html] purr cat replaces clock slot, clicks to clock, double-cl
   ctx.sound = window.TapeBeta.sound.createSoundController(ctx);
   ctx.clock = window.TapeBeta.clock.createClockController(ctx);
   ctx.clock.bindEvents();
+  api.el.launcher?.classList.add('hidden');
 
   // Case 1: Clock ON -> Purr ON shows cat and hides clock while preserving analogClockOn
   ctx.clock.setAnalogClock(true, false);
@@ -3826,9 +3827,15 @@ test('[beta/index.html] jamAudio transposes petals/chords, computes tap-tempo BP
   assert.equal(ja.getTransposedPetals('C#m')[6].midi, 76);
   assert.equal(ja.getTransposedPetals('F#m')[6].midi, 69);
 
-  assert.deepEqual(Array.from(ja.getTransposedChords('Am').map((c) => c.name)), ['1', '5', '6m', '4', '3\u2077', '2\u2077']);
-  assert.deepEqual(Array.from(ja.getTransposedChords('C#m').map((c) => c.name)), ['1', '5', '6m', '4', '3\u2077', '2\u2077']);
-  assert.deepEqual(Array.from(ja.getTransposedChords('F#m').map((c) => c.name)), ['1', '5', '6m', '4', '3\u2077', '2\u2077']);
+  assert.deepEqual(Array.from(ja.getTransposedChords('Am').map((c) => c.name)), ['1', '5', '6m', '4', '3\u2077', '2\u2077', '4m', '2m']);
+  assert.deepEqual(Array.from(ja.getTransposedChords('C#m').map((c) => c.name)), ['1', '5', '6m', '4', '3\u2077', '2\u2077', '4m', '2m']);
+  assert.deepEqual(Array.from(ja.getTransposedChords('F#m').map((c) => c.name)), ['1', '5', '6m', '4', '3\u2077', '2\u2077', '4m', '2m']);
+  assert.equal(ja.JAM_CHORDS.find((c) => c.id === 'ivm').names.Am, 'Fm');
+  assert.equal(ja.JAM_CHORDS.find((c) => c.id === 'ivm').names['C#m'], 'Am');
+  assert.equal(ja.JAM_CHORDS.find((c) => c.id === 'ivm').names['F#m'], 'Dm');
+  assert.equal(ja.JAM_CHORDS.find((c) => c.id === 'ii').names.Am, 'Dm');
+  assert.equal(ja.JAM_CHORDS.find((c) => c.id === 'ii').names['C#m'], 'F#m');
+  assert.equal(ja.JAM_CHORDS.find((c) => c.id === 'ii').names['F#m'], 'Bm');
   assert.equal(ja.getTransposedChords('C#m')[0].bassMidi, ja.getTransposedChords('Am')[0].bassMidi + 4);
   assert.equal(ja.getTransposedChords('F#m')[0].bassMidi, ja.getTransposedChords('Am')[0].bassMidi - 3);
 
@@ -3865,17 +3872,20 @@ test('[beta/index.html] jamAudio transposes petals/chords, computes tap-tempo BP
     assert.match(c.bg, /var\(--(?:accent|accent-hi|text)-rgb\)/, `Chord ${c.id} bg should derive from app theme vars`);
     assert.match(c.border, /var\(--(?:accent|accent-hi|text)-rgb\)/, `Chord ${c.id} border should derive from app theme vars`);
   }
-  const byDegree = Array.from(ja.getTransposedChords('Am')).sort((a, b) => a.degreeNum - b.degreeNum);
-  assert.deepEqual(byDegree.map((c) => c.degreeNum), [1, 2, 3, 4, 5, 6]);
+  const uniqueDegrees = [];
+  for (const c of Array.from(ja.getTransposedChords('Am')).sort((a, b) => a.degreeNum - b.degreeNum)) {
+    if (!uniqueDegrees.some((u) => u.degreeNum === c.degreeNum)) uniqueDegrees.push(c);
+  }
+  assert.deepEqual(uniqueDegrees.map((c) => c.degreeNum), [1, 2, 3, 4, 5, 6]);
   const extractAlpha = (str) => Number(str.match(/,\s*([0-9.]+)\)$/)?.[1]);
-  for (let i = 1; i < byDegree.length; i++) {
+  for (let i = 1; i < uniqueDegrees.length; i++) {
     assert.ok(
-      extractAlpha(byDegree[i].bg) > extractAlpha(byDegree[i - 1].bg),
-      `Chord degree ${byDegree[i].degreeNum} bg alpha should exceed degree ${byDegree[i - 1].degreeNum}`
+      extractAlpha(uniqueDegrees[i].bg) > extractAlpha(uniqueDegrees[i - 1].bg),
+      `Chord degree ${uniqueDegrees[i].degreeNum} bg alpha should exceed degree ${uniqueDegrees[i - 1].degreeNum}`
     );
     assert.ok(
-      extractAlpha(byDegree[i].border) > extractAlpha(byDegree[i - 1].border),
-      `Chord degree ${byDegree[i].degreeNum} border alpha should exceed degree ${byDegree[i - 1].degreeNum}`
+      extractAlpha(uniqueDegrees[i].border) > extractAlpha(uniqueDegrees[i - 1].border),
+      `Chord degree ${uniqueDegrees[i].degreeNum} border alpha should exceed degree ${uniqueDegrees[i - 1].degreeNum}`
     );
   }
 
@@ -3883,10 +3893,25 @@ test('[beta/index.html] jamAudio transposes petals/chords, computes tap-tempo BP
     Array.from(ja.CHORD_PRESETS.map((p) => p.id)),
     ['circle', 'square', 'diamond', 'oval']
   );
-  assert.deepEqual(Array.from(ja.CHORD_PRESETS[0].chords), ['III', 'i', 'VI', 'VII']);
+  assert.deepEqual(Array.from(ja.CHORD_PRESETS[0].chords), ['i', 'VI', 'III', 'VII']);
   assert.deepEqual(Array.from(ja.CHORD_PRESETS[1].chords), ['III', 'VII', 'i', 'VI']);
   assert.deepEqual(Array.from(ja.CHORD_PRESETS[2].chords), ['VI', 'V7', 'i', 'IV7']);
   assert.deepEqual(Array.from(ja.CHORD_PRESETS[3].chords), ['i', 'VII', 'III', 'i']);
+
+  assert.deepEqual(
+    Array.from(ja.JAM_COMPOSITIONS.map((c) => c.id)),
+    ['standby', 'vinyl', 'sun', 'sunset', 'lofi', 'battery']
+  );
+  const validTimbreIds = new Set(ja.MELODY_TIMBRES.map((t) => t.id));
+  for (const comp of ja.JAM_COMPOSITIONS) {
+    assert.doesNotMatch(comp.label, /[А-Яа-яЁё]/, `Composition label must be English: ${comp.label}`);
+    assert.equal(comp.chords.length, 4);
+    assert.ok(comp.melodyTimbres.length >= 1 && comp.melodyTimbres.every((id) => validTimbreIds.has(id)));
+    assert.equal(ja.findMatchingComposition(comp.chords, 4)?.id, comp.id);
+    for (const cid of comp.chords) {
+      assert.ok(ja.getChordById(comp.keyId, cid), `Missing chord ${cid} in ${comp.id}`);
+    }
+  }
 
   // Steps per bar
   assert.equal(ja.getStepsPerBar('straight'), 16);
@@ -4062,10 +4087,15 @@ test('[beta/index.html] jamAudio transposes petals/chords, computes tap-tempo BP
     assert.ok(oscCount >= 4, `Reggae skank (${timbre}) should synthesize offbeat chops`);
   }
 
-  // Default Space reverb tail (3.8s impulse) attaches cleanly to a single convolver node
+  // Single shared ConvolverNode with compact 1.8s impulse and 3 reusable send buses
   const convolvers = [];
+  let gainCreations = 0;
   const spaceAc = {
     ...mockAc,
+    createGain: () => {
+      gainCreations++;
+      return { ...makeNode(), gain: makeParam() };
+    },
     createConvolver: () => {
       const conv = { ...makeNode(), buffer: null };
       convolvers.push(conv);
@@ -4075,8 +4105,59 @@ test('[beta/index.html] jamAudio transposes petals/chords, computes tap-tempo BP
   const spaceEngine = ja.createJamAudioEngine(() => spaceAc);
   spaceEngine.playMelodyNote(60, 'glucophone');
   assert.equal(convolvers.length, 1);
-  assert.equal(convolvers[0].buffer.length, Math.floor(44100 * 3.8));
+  assert.equal(convolvers[0].buffer.length, Math.floor(44100 * 2.4));
+  const gainsAfterFirstNote = gainCreations;
+  spaceEngine.playMelodyNote(64, 'glucophone');
+  assert.equal(convolvers.length, 1, 'Convolver must be reused across notes');
+  assert.equal(gainCreations - gainsAfterFirstNote, 4, 'Only envelope + 2 harmonics + attack click should allocate GainNodes (zero per-note reverb send nodes)');
   spaceEngine.stopAll();
+
+  // Auto-Solo helpers: scale ordering, density curve, bounded step selection
+  const scaleAm = ja.getScaleNotes('Am');
+  assert.equal(scaleAm.length, 10);
+  for (let i = 1; i < scaleAm.length; i++) assert.ok(scaleAm[i].midi >= scaleAm[i - 1].midi);
+  assert.ok(ja.getAutoSoloDensity(0) >= 0.25 && ja.getAutoSoloDensity(0) <= 0.35);
+  assert.ok(ja.getAutoSoloDensity(1) >= 0.70 && ja.getAutoSoloDensity(1) <= 0.85);
+  for (const prev of [-5, 0, 4, 9, 25]) {
+    for (const y of [0, 0.25, 0.5, 0.75, 1]) {
+      const next = ja.pickNextAutoSoloNote(prev, y, scaleAm.length, () => 0.42);
+      assert.ok(next >= 0 && next < scaleAm.length, `Out-of-bounds note index ${next}`);
+    }
+  }
+
+  // Lookahead Auto-Solo scheduler fires onSoloNote with velocity in [0.55..0.95] and clamps on key change
+  const soloEvents = [];
+  let fakeNow = 0;
+  const origRand = vm.runInContext('Math.random', window);
+  vm.runInContext('Math.random = () => 0.1', window);
+  try {
+    const soloEngine = ja.createJamAudioEngine(() => ({ ...mockAc, currentTime: fakeNow }));
+    soloEngine.setConfig({
+      bpm: 120,
+      keyId: 'Am',
+      melodyTimbre: 'glucophone',
+      autoSoloEnabled: true,
+      autoSoloX: 0.9,
+      autoSoloY: 0.8,
+      drumPreset: 'off',
+      bassEnabled: false,
+      accompEnabled: false,
+      onSoloNote: (info) => soloEvents.push(info)
+    });
+    soloEngine.syncRunning();
+    assert.equal(soloEngine.isRunning(), true);
+    advanceTime(300);
+    assert.ok(soloEvents.length >= 1, 'Expected auto-solo lookahead to schedule notes');
+    for (const ev of soloEvents) {
+      assert.ok(ev.velocity >= 0.55 && ev.velocity <= 0.95, `Expected vel in [0.55, 0.95], got ${ev.velocity}`);
+      assert.ok(ev.noteIdx >= 0 && ev.noteIdx < 10);
+    }
+    soloEngine.setConfig({ keyId: 'F#m' });
+    soloEngine.stopAll();
+    assert.equal(soloEngine.isRunning(), false);
+  } finally {
+    vm.runInContext('(fn) => { Math.random = fn; }', window)(origRand);
+  }
 
   // Ended accompaniment oscillators unregister via onended so activeAccompNodes does not leak
   let stoppedAfterEnd = 0;
@@ -4105,30 +4186,538 @@ test('[beta/index.html] jamAudio transposes petals/chords, computes tap-tempo BP
   assert.equal(stoppedAfterEnd, 0, 'Already-ended oscillators should not remain tracked or be stopped again');
 });
 
-test('[beta/index.html] Jam Mode lifecycle: meditation click, Shift+J, Esc, 10-tap unlock, loop grid, hidden notes, and long-press exit', () => {
+test('[beta/index.html] wind Auto-Solo plays sustained legato phrases with occasional 2-voice polyphony and clean voice tracking', () => {
+  const { window, advanceTime } = loadPlayerModule('beta/index.html');
+  const ja = window.TapeBeta.jamAudio;
+
+  // Harmony picker: valid distinct index across full & small scales
+  assert.equal(ja.pickHarmonyNoteIdx(0, 1), -1);
+  for (const len of [2, 3, 10]) {
+    for (let i = 0; i < len; i++) {
+      for (const r of [0, 0.3, 0.64, 0.66, 0.99]) {
+        const h = ja.pickHarmonyNoteIdx(i, len, () => r);
+        assert.ok(h >= 0 && h < len, `Expected harmony index in [0, ${len - 1}], got ${h}`);
+        assert.notEqual(h, i, `Expected harmony index distinct from primary ${i}`);
+      }
+    }
+  }
+
+  // Phrase timing params: slower/longer on left, faster on right, always continuous with crossfade overlap
+  const slow = ja.getWindPhraseParams(0, 0.7);
+  const fast = ja.getWindPhraseParams(1, 0.7);
+  assert.ok(slow.noteDur > fast.noteDur, 'Left side should produce longer sustained wind notes');
+  assert.ok(slow.noteDur > slow.stepAdvanceSec, 'Slow wind notes must overlap into the next note');
+  assert.ok(fast.noteDur > fast.stepAdvanceSec, 'Fast wind notes must overlap into the next note');
+  assert.equal(slow.entryProb, 1);
+  assert.equal(fast.entryProb, 1);
+  assert.ok(fast.polyProb > slow.polyProb);
+  assert.ok(ja.getWindPhraseParams(0, 5.0).noteDur <= 5.2);
+  assert.ok(ja.getWindPhraseParams(1, 0.25).noteDur >= 0.24);
+
+  const makeMockAc = () => {
+    const oscs = [];
+    const convolvers = [];
+    const gains = [];
+    let gainCreations = 0;
+    let noiseCalls = 0;
+    let now = 0;
+    const mkParam = () => {
+      const events = [];
+      return {
+        value: 0,
+        events,
+        setValueAtTime: (v, t) => events.push({ fn: 'set', v, t }),
+        linearRampToValueAtTime: (v, t) => events.push({ fn: 'linear', v, t }),
+        exponentialRampToValueAtTime: (v, t) => events.push({ fn: 'exp', v, t }),
+        cancelScheduledValues: () => {}
+      };
+    };
+    const mkNode = () => ({ connect: () => {}, disconnect: () => {} });
+    const ac = {
+      sampleRate: 44100,
+      destination: {},
+      get currentTime() { return now; },
+      set currentTime(v) { now = v; },
+      createGain: () => {
+        gainCreations++;
+        const g = { ...mkNode(), gain: mkParam() };
+        gains.push(g);
+        return g;
+      },
+      createOscillator: () => {
+        const osc = {
+          ...mkNode(),
+          type: 'sine',
+          frequency: mkParam(),
+          detune: mkParam(),
+          onended: null,
+          starts: [],
+          stops: [],
+          start: (t) => osc.starts.push(t),
+          stop: (t) => osc.stops.push(t)
+        };
+        oscs.push(osc);
+        return osc;
+      },
+      createBiquadFilter: () => ({ ...mkNode(), type: 'lowpass', frequency: mkParam(), Q: mkParam() }),
+      createBuffer: (_ch, len) => ({ length: len, getChannelData: () => new Float32Array(len) }),
+      createBufferSource: () => {
+        noiseCalls++;
+        return { ...mkNode(), buffer: null, loop: false, start: () => {}, stop: () => {} };
+      },
+      createConvolver: () => {
+        const conv = { ...mkNode(), buffer: null };
+        convolvers.push(conv);
+        return conv;
+      },
+      createDynamicsCompressor: () => ({ ...mkNode(), threshold: mkParam(), knee: mkParam(), ratio: mkParam() })
+    };
+    return { ac, oscs, convolvers, gains, getGainCreations: () => gainCreations, getNoiseCalls: () => noiseCalls };
+  };
+
+  // Legato envelope, single ConvolverNode, no per-note reverb send GainNodes, and stopAll/timbre-switch cleanup
+  for (const timbre of ['flute', 'trumpet', 'saxophone']) {
+    const mock = makeMockAc();
+    const eng = ja.createJamAudioEngine(() => mock.ac);
+    eng.setConfig({ melodyTimbre: timbre });
+    eng.playMelodyNote(69, timbre, 0, 0.8, 1.5, { legato: true });
+    assert.equal(mock.convolvers.length, 1);
+    const gainsAfterFirst = mock.getGainCreations();
+    const oscsAfterFirst = mock.oscs.length;
+    const firstOsc = mock.oscs[0];
+    assert.ok(firstOsc.stops[0] - firstOsc.starts[0] >= 1.4, `${timbre} legato should sustain >= 1.4s`);
+    assert.ok(firstOsc.stops[0] - firstOsc.starts[0] <= 2.6, `${timbre} legato should stay bounded <= 2.6s`);
+    assert.ok(mock.oscs.every((o) => typeof o.onended === 'function'), `${timbre} solo oscillators must track onended`);
+
+    // Verify smooth swell-in attack (>= 0.14s) on the voice envelope gain node
+    const envWithSwell = mock.gains.find((g) => g.gain.events.some((e) => e.fn === 'linear' && e.t >= 0.14));
+    assert.ok(envWithSwell, `${timbre} legato must have smooth swell-in attack >= 0.14s`);
+
+    // Second legato note reuses single ConvolverNode and adds zero reverb send GainNodes
+    const perNoteGainsBefore = gainsAfterFirst;
+    eng.playMelodyNote(72, timbre, 0.5, 0.7, 1.5, { legato: true });
+    assert.equal(mock.convolvers.length, 1);
+    const secondNoteGains = mock.getGainCreations() - perNoteGainsBefore;
+    const expectedGains = timbre === 'flute' ? 3 : timbre === 'trumpet' ? 3 : 6;
+    assert.equal(secondNoteGains, expectedGains, `${timbre} legato should allocate only voice gains (zero reverb send nodes)`);
+
+    // Mark first note's oscillators as ended; timbre switch should only stop still-active second note's oscillators
+    for (let i = 0; i < oscsAfterFirst; i++) mock.oscs[i].onended();
+    eng.setConfig({ melodyTimbre: timbre === 'flute' ? 'xylophone' : 'flute' });
+    const endedFirstStoppedZero = mock.oscs.slice(0, oscsAfterFirst).filter((o) => o.stops.includes(0)).length;
+    const activeSecondStoppedZero = mock.oscs.slice(oscsAfterFirst).filter((o) => o.stops.includes(0)).length;
+    assert.equal(endedFirstStoppedZero, 0);
+    assert.ok(activeSecondStoppedZero > 0, `${timbre} switching timbre should stop active legato solo voices`);
+
+    eng.playMelodyNote(74, timbre, 1.0, 0.8, 1.5, { legato: true });
+    eng.stopAll();
+    const lastOsc = mock.oscs[mock.oscs.length - 1];
+    assert.ok(lastOsc.stops.length >= 2 && lastOsc.stops[lastOsc.stops.length - 1] <= 0.4, `${timbre} stopAll should fade out and stop active legato solo voices cleanly`);
+  }
+
+  // Lookahead Auto-Solo with flute schedules overlapping legato phrases + staggered 2-voice polyphony
+  const seqMock = makeMockAc();
+  const soloEvents = [];
+  const origVmRand = vm.runInContext('Math.random', window);
+  vm.runInContext('Math.random = () => 0.1', window); // Always triggers entry and polyphony inside VM realm
+  try {
+    const seqEng = ja.createJamAudioEngine(() => seqMock.ac);
+    seqEng.setConfig({
+      bpm: 120,
+      keyId: 'Am',
+      melodyTimbre: 'flute',
+      autoSoloEnabled: true,
+      autoSoloX: 0.8,
+      autoSoloY: 0.6,
+      drumPreset: 'off',
+      bassEnabled: false,
+      accompEnabled: false,
+      onSoloNote: (info) => soloEvents.push(info)
+    });
+    seqEng.syncRunning();
+    assert.equal(seqEng.isRunning(), true);
+    seqMock.ac.currentTime = 0.0;
+    advanceTime(350);
+    // Primary flute voice = 3 oscs (osc1, osc2, lfo); with polyphony = 6 oscs (2 staggered voices)
+    assert.equal(soloEvents.length, 1, 'Flute Auto-Solo should hold legato phrase instead of firing rapid staccato hits');
+    assert.equal(seqMock.oscs.length, 6, 'Expected 2-voice polyphony (6 oscillators for 2 flute voices)');
+    const t0 = seqMock.oscs[0].starts[0];
+    const tHarm = seqMock.oscs[3].starts[0];
+    assert.ok(tHarm > t0, 'Harmony voice should enter slightly staggered after primary voice');
+    assert.notEqual(
+      seqMock.oscs[0].frequency.events[0].v,
+      seqMock.oscs[3].frequency.events[0].v,
+      'Harmony voice pitch must differ from primary voice'
+    );
+    const scaleFreqs = ja.getScaleNotes('Am').map((n) => ja.midiToFreq(n.midi));
+    const harmFreq = seqMock.oscs[3].frequency.events[0].v;
+    assert.ok(scaleFreqs.some((f) => Math.abs(f - harmFreq) < 0.05), 'Harmony voice must stay inside current key scale');
+    seqEng.stopAll();
+    assert.equal(seqEng.isRunning(), false);
+
+    // Multi-timbre Auto-Solo: glucophone + flute play together, and removing flute stops only flute voices
+    const multiMock = makeMockAc();
+    const multiEng = ja.createJamAudioEngine(() => multiMock.ac);
+    multiEng.setConfig({
+      bpm: 120,
+      keyId: 'Am',
+      melodyTimbres: ['glucophone', 'flute'],
+      autoSoloEnabled: true,
+      autoSoloX: 0.85,
+      autoSoloY: 0.6,
+      drumPreset: 'off',
+      bassEnabled: false,
+      accompEnabled: false
+    });
+    multiEng.syncRunning();
+    multiMock.ac.currentTime = 0.0;
+    advanceTime(300);
+    const glucoOscs = multiMock.oscs.filter((o) => typeof o.onended !== 'function');
+    const fluteOscs = multiMock.oscs.filter((o) => typeof o.onended === 'function');
+    assert.ok(glucoOscs.length >= 3 && fluteOscs.length >= 3, 'Expected glucophone and flute parts to play simultaneously');
+    multiEng.setConfig({ melodyTimbres: ['glucophone'] });
+    assert.ok(fluteOscs.every((o) => o.stops.includes(0)), 'Removing flute should stop active flute oscillators');
+    assert.equal(multiEng.isRunning(), true, 'Remaining glucophone keeps engine running');
+    multiEng.stopAll();
+
+    // Multi-wind counterpoint: flute + saxophone stagger saxophone entry after beat 0
+    const windMock = makeMockAc();
+    const windEng = ja.createJamAudioEngine(() => windMock.ac);
+    windEng.setConfig({
+      bpm: 120,
+      keyId: 'Am',
+      melodyTimbres: ['flute', 'saxophone'],
+      autoSoloEnabled: true,
+      autoSoloX: 0.8,
+      autoSoloY: 0.55,
+      drumPreset: 'off',
+      bassEnabled: false,
+      accompEnabled: false
+    });
+    windEng.syncRunning();
+    for (const t of [0.0, 0.15, 0.30]) {
+      windMock.ac.currentTime = t;
+      advanceTime(50);
+    }
+    const starts = Array.from(new Set(windMock.oscs.map((o) => Number(o.starts[0].toFixed(3))))).sort((a, b) => a - b);
+    assert.ok(starts.length >= 2 && starts[starts.length - 1] - starts[0] >= 0.2, 'Expected staggered flute + saxophone entries');
+    windEng.stopAll();
+
+    // Battery cover mode: Andalusian harmonic-minor chord-following Auto-Solo (with G# leading tone on V7)
+    assert.equal(ja.isBatteryProgression(['i', 'VII', 'VI', 'V7'], 4), true);
+    assert.equal(ja.isBatteryProgression(['i', 'VI', 'III', 'VII'], 4), false);
+    assert.equal(ja.isBatteryProgression(['i', 'VII', 'VI', 'V7'], 2), false);
+    for (const cid of ['i', 'VII', 'VI', 'V7']) {
+      const scAm = ja.getBatteryCoverScale('Am', cid);
+      const scCm = ja.getBatteryCoverScale('C#m', cid);
+      const scFm = ja.getBatteryCoverScale('F#m', cid);
+      assert.equal(scAm.length, 10);
+      for (let i = 1; i < scAm.length; i++) assert.ok(scAm[i].midi >= scAm[i - 1].midi);
+      assert.equal(scCm[0].midi, scAm[0].midi + 4);
+      assert.equal(scFm[0].midi, scAm[0].midi - 3);
+    }
+    const v7Am = ja.getBatteryCoverScale('Am', 'V7').map((n) => n.midi);
+    assert.ok(v7Am.includes(68), 'Expected harmonic-minor G# leading tone (MIDI 68) on Am V7 chord');
+
+    // Descending Andalusian motif guide-tone line (A4 -> G4 -> F4 -> E4) and transposition
+    const anchorsAm = ['i', 'VII', 'VI', 'V7'].map((cid) => ja.pickBatteryCoverNote('Am', cid, 0, 0.5, () => 0.1).midi);
+    assert.deepEqual(anchorsAm, [69, 67, 65, 64]);
+    assert.equal(ja.pickBatteryCoverNote('Am', 'V7', 1, 0.5, () => 0.1).midi, 68);
+    assert.equal(ja.pickBatteryCoverNote('C#m', 'i', 0, 0.5, () => 0.1).midi, 73);
+    assert.equal(ja.pickBatteryCoverNote('F#m', 'i', 0, 0.5, () => 0.1).midi, 66);
+    // Sunset borrowed minor-iv (4m) hits Ab4 (68 in Am, transposed to F4 65 in F#m)
+    assert.equal(ja.pickCompositionSoloNote('sunset', 'Am', 'ivm', 0, 0.5, () => 0.1).midi, 68);
+    assert.equal(ja.pickCompositionSoloNote('sunset', 'F#m', 'ivm', 0, 0.5, () => 0.1).midi, 65);
+
+    // Wind Auto-Solo in Battery mode locks onto each chord change without silence gaps
+    const batWindEvents = [];
+    const batWindMock = makeMockAc();
+    const batWindEng = ja.createJamAudioEngine(() => batWindMock.ac);
+    vm.runInContext('Math.random = () => 0.1', window);
+    batWindEng.setConfig({
+      bpm: 120,
+      keyId: 'Am',
+      melodyTimbres: ['flute'],
+      autoSoloEnabled: true,
+      autoSoloX: 0.2,
+      autoSoloY: 0.5,
+      drumPreset: 'off',
+      bassEnabled: false,
+      accompEnabled: true,
+      beatsPerCell: 2,
+      loopBars: 4,
+      grid: ['i', 'VII', 'VI', 'V7'],
+      onSoloNote: (info) => batWindEvents.push(info)
+    });
+    batWindEng.syncRunning();
+    for (let i = 0; i < 45; i++) {
+      batWindMock.ac.currentTime = i * 0.1;
+      advanceTime(50);
+    }
+    batWindEng.stopAll();
+    assert.ok(batWindEvents.length >= 4, 'Expected wind Auto-Solo to hit every chord downbeat in Battery mode');
+    const windNotes = [];
+    for (let i = 0; i < batWindMock.oscs.length; i += 3) {
+      windNotes.push({ start: batWindMock.oscs[i].starts[0], stop: batWindMock.oscs[i].stops[0] });
+    }
+    assert.ok(windNotes.length >= 3, 'Expected >= 3 consecutive flute notes');
+    for (let i = 1; i < windNotes.length; i++) {
+      assert.ok(windNotes[i - 1].stop > windNotes[i].start, 'Expected zero silence gaps across Battery chord changes');
+    }
+
+    // Zero-CPU humanization: breathing dynamics, micro-timing bounds, velocity brightness, and micro-detune
+    const dStart = ja.getHumanizeDynamics(0, 0, 8, 4, () => 0.5);
+    const dMid = ja.getHumanizeDynamics(2, 0, 8, 4, () => 0.5);
+    assert.ok(dStart.breath >= 0.90 && dStart.breath <= 1.06);
+    assert.ok(dMid.breath > dStart.breath, '4-bar breathing wave should peak mid-phrase relative to bar 0');
+    assert.ok(dStart.velMul >= 0.75 && dStart.velMul <= 1.18);
+    assert.equal(ja.getHumanizeTimeOffset(0, 16, 'solo', () => 1), 0, 'Downbeats must stay anchored at 0ms');
+    assert.ok(ja.getHumanizeTimeOffset(3, 16, 'solo', () => 1) <= 0.012);
+    assert.ok(ja.getHumanizeTimeOffset(3, 16, 'solo-wind', () => 1) <= 0.005);
+
+    const briMock = makeMockAc();
+    const briEng = ja.createJamAudioEngine(() => briMock.ac);
+    briEng.playMelodyNote(69, 'glucophone', 0, 0.25);
+    const quietHarm = briMock.gains[briMock.gains.length - 2].gain.events[0].v;
+    const detuneEvs = briMock.oscs[0].detune.events;
+    assert.ok(detuneEvs.length === 1 && Math.abs(detuneEvs[0].v) <= 3.5, 'Micro-detune must stay within ±3.5 cents');
+    assert.ok(Math.abs(briMock.oscs[0].frequency.events[0].v - ja.midiToFreq(69)) < 0.001, 'Oscillator frequency must stay exact');
+    briEng.playMelodyNote(69, 'glucophone', 0.2, 0.95);
+    const loudHarm = briMock.gains[briMock.gains.length - 2].gain.events[0].v;
+    assert.ok(loudHarm > quietHarm, 'Louder notes should carry brighter harmonic overtones');
+    briEng.stopAll();
+
+    // Static stereo panner stage: 4 shared StereoPannerNodes reused across all notes/instruments
+    const panners = [];
+    const panAc = {
+      ...makeMockAc().ac,
+      createStereoPanner: () => {
+        const p = {
+          pan: { value: 0, setValueAtTime(v) { this.value = v; } },
+          connections: [],
+          connect(dest) { this.connections.push(dest); },
+          disconnect() {}
+        };
+        panners.push(p);
+        return p;
+      }
+    };
+    const panGainTargets = [];
+    const origPanCreateGain = panAc.createGain.bind(panAc);
+    panAc.createGain = () => {
+      const g = origPanCreateGain();
+      g.connections = [];
+      g.connect = (dest) => { g.connections.push(dest); panGainTargets.push({ g, dest }); };
+      return g;
+    };
+    const panEng = ja.createJamAudioEngine(() => panAc);
+    panEng.playMelodyNote(69, 'flute', 0, 0.8, 1.0, { legato: true });
+    assert.equal(panners.length, 4, 'Expected exactly 4 pre-allocated static StereoPannerNodes');
+    assert.deepEqual(panners.map((p) => p.pan.value), [-0.22, -0.14, 0.16, 0.22]);
+    assert.ok(panGainTargets.some((x) => x.dest === panners[0]), 'Flute should route to left panner (-0.22)');
+    panEng.playMelodyNote(69, 'trumpet', 0.1, 0.8, 1.0, { legato: true });
+    panEng.playMelodyNote(69, 'xylophone', 0.2, 0.8);
+    panEng.playMelodyNote(69, 'glucophone', 0.3, 0.8);
+    assert.equal(panners.length, 4, 'Stereo panners must be reused with zero per-note allocations');
+    assert.ok(panGainTargets.some((x) => x.dest === panners[3]), 'Trumpet/xylophone should route to right panner (+0.22)');
+
+    // Lazy master Spatial Audio (Off -> Speakers -> Headphones) & master volume control
+    const spPanners = [];
+    const spGains = [];
+    const spOscs = [];
+    const spAc = {
+      ...makeMockAc().ac,
+      createStereoPanner: () => {
+        const p = {
+          pan: { value: 0, setValueAtTime(v) { this.value = v; } },
+          connect() {},
+          disconnect() {}
+        };
+        spPanners.push(p);
+        return p;
+      },
+      createGain: () => {
+        const g = {
+          gain: {
+            value: 0,
+            events: [],
+            setValueAtTime(v, t) { this.value = v; this.events.push({ fn: 'set', v, t }); },
+            linearRampToValueAtTime(v, t) { this.value = v; this.events.push({ fn: 'linear', v, t }); },
+            exponentialRampToValueAtTime(v, t) { this.value = v; this.events.push({ fn: 'exp', v, t }); },
+            cancelScheduledValues() {}
+          },
+          connect() {},
+          disconnect() {}
+        };
+        spGains.push(g);
+        return g;
+      },
+      createOscillator: () => {
+        const o = {
+          type: 'sine',
+          frequency: { value: 0, setValueAtTime(v) { this.value = v; } },
+          detune: { value: 0, setValueAtTime(v) { this.value = v; } },
+          connect() {},
+          start() {},
+          stop() {},
+          setPeriodicWave() {}
+        };
+        spOscs.push(o);
+        return o;
+      }
+    };
+    const spEng = ja.createJamAudioEngine(() => spAc);
+    spEng.playMelodyNote(69, 'glucophone', 0, 0.8);
+    assert.equal(spPanners.length, 4, 'When Spatial is Off, no spatial LFO/panner nodes should be created');
+    spEng.setMasterVolume(0.4);
+    assert.ok(Math.abs(spGains[0].gain.value - 0.4) < 0.001, 'setMasterVolume should update master gain');
+    spEng.setSpatialMode(1);
+    assert.equal(spPanners.length, 6, 'Speakers + Headphones panners should attach lazily once');
+    spEng.setSpatialMode(2);
+    assert.equal(spPanners.length, 6, 'Switching Spatial modes must reuse attached bus');
+    spEng.setSpatialMode(0);
+    assert.equal(spPanners.length, 6);
+    spEng.playMelodyNote(69, 'flute', 0, 0.8, 1.5, { legato: true });
+    const dyingOsc = spOscs[spOscs.length - 1];
+    const dyingStops = [];
+    dyingOsc.stop = (t) => dyingStops.push(t);
+    spEng.stopAll();
+    const masterEvs = spGains[0].gain.events;
+    assert.ok(masterEvs.some((e) => e.fn === 'exp' && e.v === 0.0001 && e.t >= 0.30 && e.t <= 0.35), 'stopAll should schedule slower 320ms exponential fade-out');
+    assert.ok(dyingStops.some((t) => t > 0.31 && t <= 0.4), 'Active oscillators should stop right after fade-out');
+    spEng.playMelodyNote(72, 'glucophone', 0.01, 0.8);
+    assert.ok(dyingStops.includes(0), 'Resuming playback cancels dying fade-out voices immediately');
+    assert.ok(masterEvs.some((e) => e.fn === 'linear' && Math.abs(e.v - 0.4) < 0.001), 'Resuming should ramp masterGain back to masterVolume');
+    spEng.stopAll();
+    panEng.stopAll();
+
+    const batEvents = [];
+    const batMock = makeMockAc();
+    const batEng = ja.createJamAudioEngine(() => batMock.ac);
+    vm.runInContext('Math.random = () => 0.1', window);
+    batEng.setConfig({
+      bpm: 120,
+      keyId: 'Am',
+      melodyTimbres: ['glucophone'],
+      autoSoloEnabled: true,
+      autoSoloX: 0.9,
+      autoSoloY: 0.5,
+      drumPreset: 'off',
+      bassEnabled: false,
+      accompEnabled: true,
+      beatsPerCell: 2,
+      loopBars: 4,
+      grid: ['i', 'VII', 'VI', 'V7'],
+      onSoloNote: (info) => batEvents.push(info)
+    });
+    batEng.syncRunning();
+    for (let i = 0; i < 45; i++) {
+      batMock.ac.currentTime = i * 0.1;
+      advanceTime(50);
+    }
+    batEng.stopAll();
+    const v7Set = new Set(v7Am);
+    assert.ok(batEvents.length >= 4, 'Expected Auto-Solo events across the 4-bar Battery loop');
+    assert.ok(
+      batEvents.some((ev) => v7Set.has(ev.midi) && (ev.midi === 56 || ev.midi === 68 || ev.midi === 80)),
+      'Expected Battery Auto-Solo to hit E7 harmonic-minor leading tone (G#) during the V7 bar'
+    );
+
+    // Turning accompaniment off reverts Auto-Solo back to standard Am pentatonic (no G#)
+    const stdEvents = [];
+    const stdMock = makeMockAc();
+    const stdEng = ja.createJamAudioEngine(() => stdMock.ac);
+    stdEng.setConfig({
+      bpm: 120,
+      keyId: 'Am',
+      melodyTimbres: ['glucophone'],
+      autoSoloEnabled: true,
+      autoSoloX: 0.9,
+      autoSoloY: 0.5,
+      drumPreset: 'off',
+      bassEnabled: false,
+      accompEnabled: false,
+      beatsPerCell: 2,
+      loopBars: 4,
+      grid: ['i', 'VII', 'VI', 'V7'],
+      onSoloNote: (info) => stdEvents.push(info)
+    });
+    stdEng.syncRunning();
+    for (let i = 0; i < 45; i++) {
+      stdMock.ac.currentTime = i * 0.1;
+      advanceTime(50);
+    }
+    stdEng.stopAll();
+    const stdSet = new Set(ja.getScaleNotes('Am').map((n) => n.midi));
+    assert.ok(stdEvents.length >= 4 && stdEvents.every((ev) => stdSet.has(ev.midi)), 'Expected standard pentatonic when accompaniment is off');
+
+    // Gap-free continuous wind phrasing at both slow (60 BPM, x=0) and fast (160 BPM, x=1) speeds even when random=0.99
+    vm.runInContext('Math.random = () => 0.99', window);
+    for (const { bpm, x, stepCount, stepSec } of [
+      { bpm: 60, x: 0, stepCount: 60, stepSec: 0.15 },
+      { bpm: 160, x: 1, stepCount: 14, stepSec: 0.1 }
+    ]) {
+      const gapMock = makeMockAc();
+      const gapEng = ja.createJamAudioEngine(() => gapMock.ac);
+      gapEng.setConfig({
+        bpm,
+        keyId: 'Am',
+        melodyTimbres: ['flute'],
+        autoSoloEnabled: true,
+        autoSoloX: x,
+        autoSoloY: 0.5,
+        drumPreset: 'off',
+        bassEnabled: false,
+        accompEnabled: false
+      });
+      gapEng.syncRunning();
+      for (let i = 0; i < stepCount; i++) {
+        gapMock.ac.currentTime = i * stepSec;
+        advanceTime(50);
+      }
+      // Flute allocates 3 oscs per voice (osc1, osc2, lfo); pick primary osc of each consecutive note
+      const notes = [];
+      for (let i = 0; i < gapMock.oscs.length; i += 3) {
+        notes.push({ start: gapMock.oscs[i].starts[0], stop: gapMock.oscs[i].stops[0] });
+      }
+      assert.ok(notes.length >= 3, `Expected >= 3 consecutive flute notes at bpm=${bpm}, x=${x}, got ${notes.length}`);
+      for (let i = 1; i < notes.length; i++) {
+        assert.ok(
+          notes[i - 1].stop > notes[i].start,
+          `Expected zero gap between notes at bpm=${bpm}, x=${x}: prev stop ${notes[i - 1].stop} <= next start ${notes[i].start}`
+        );
+      }
+      gapEng.stopAll();
+    }
+  } finally {
+    vm.runInContext('(fn) => { Math.random = fn; }', window)(origVmRand);
+  }
+});
+
+test('[beta/index.html] Jam Mode lifecycle: X/Y Auto-Solo pad, event-driven canvas, no blur/rAF, rhythm/chords, hotkeys modal, and exit', () => {
   const { api, window, advanceTime } = loadPlayerModule('beta/index.html');
   window.Element = class Element {};
   window.HTMLElement = class HTMLElement extends window.Element {};
+
+  // Static audit: zero requestAnimationFrame / shadowBlur / blur() in Jam files
+  const jamSrc = readRepoFile('beta/js/jam.js');
+  const jamAudioSrc = readRepoFile('beta/js/jam-audio.js');
+  const jamCssSrc = readRepoFile('beta/css/jam.css');
+  assert.doesNotMatch(jamSrc, /requestAnimationFrame|shadowBlur/);
+  assert.doesNotMatch(jamAudioSrc, /requestAnimationFrame/);
+  assert.doesNotMatch(jamCssSrc, /backdrop-filter:\s*blur|filter:\s*drop-shadow/);
+
   const overlayListeners = new Map();
-  const drumListeners = new Map();
-  const clockListeners = new Map();
+  const canvasListeners = new Map();
+  const winListeners = new Map();
   const keyListeners = [];
-  const keyupListeners = [];
-  const winMoveListeners = [];
-  const winUpListeners = [];
-  const winCancelListeners = [];
-
   const origAddWin = window.addEventListener.bind(window);
-  window.addEventListener = (type, fn, opts) => {
-    if (type === 'keydown') keyListeners.push(fn);
-    else if (type === 'keyup') keyupListeners.push(fn);
-    else if (type === 'pointermove') winMoveListeners.push(fn);
-    else if (type === 'pointerup') winUpListeners.push(fn);
-    else if (type === 'pointercancel') winCancelListeners.push(fn);
-    return origAddWin(type, fn, opts);
+  window.addEventListener = (t, fn, opts) => {
+    if (t === 'keydown') keyListeners.push(fn);
+    if (!winListeners.has(t)) winListeners.set(t, []);
+    winListeners.get(t).push(fn);
+    return origAddWin(t, fn, opts);
   };
-
-  // Wire lightweight listener capture for overlay, drumSvg, and analogClock
   const makeCls = () => {
     const set = new Set();
     return {
@@ -4138,59 +4727,47 @@ test('[beta/index.html] Jam Mode lifecycle: meditation click, Shift+J, Esc, 10-t
       contains: (c) => set.has(c)
     };
   };
-  const drumSvgStub = {
-    classList: makeCls(),
+  let canvasDraws = 0;
+  const fakeCtx2d = {
+    clearRect: () => { canvasDraws++; },
+    fillRect: () => {},
+    strokeRect: () => {},
+    beginPath: () => {},
+    moveTo: () => {},
+    lineTo: () => {},
+    arc: () => {},
+    stroke: () => {},
+    fill: () => {},
+    fillText: () => {}
+  };
+  const xyCanvasStub = Object.assign(new window.Element(), {
+    width: 320,
+    height: 320,
+    getContext: () => fakeCtx2d,
+    getBoundingClientRect: () => ({ left: 0, top: 0, width: 320, height: 320 }),
+    setPointerCapture: () => {},
+    hasPointerCapture: () => false,
+    releasePointerCapture: () => {},
     addEventListener: (t, fn) => {
-      if (!drumListeners.has(t)) drumListeners.set(t, []);
-      drumListeners.get(t).push(fn);
+      if (!canvasListeners.has(t)) canvasListeners.set(t, []);
+      canvasListeners.get(t).push(fn);
     }
-  };
-  const bodyRingStub = Object.assign(new window.Element(), { id: 'jamBodyRing', closest: (sel) => (sel === '#jamBodyRing' ? bodyRingStub : null) });
-  const centerStub = Object.assign(new window.Element(), { id: 'jamCenter', closest: (sel) => (sel === '#jamCenter' ? centerStub : null) });
-  const makeActionBtnStub = (id) => {
-    const listeners = new Map();
-    const attrs = new Map();
-    const cls = makeCls();
-    const stub = Object.assign(new window.Element(), {
-      id,
-      classList: cls,
-      getAttribute: (k) => (attrs.has(k) ? attrs.get(k) : null),
-      setAttribute: (k, v) => { attrs.set(k, String(v)); },
-      addEventListener: (t, fn) => {
-        if (!listeners.has(t)) listeners.set(t, []);
-        listeners.get(t).push(fn);
-      },
-      _emit: (t, ev) => {
-        for (const fn of listeners.get(t) || []) fn(ev);
-      },
-      setPointerCapture: () => {},
-      hasPointerCapture: () => false,
-      releasePointerCapture: () => {},
-      closest: (sel) => (sel.includes(`#${id}`) ? stub : null)
-    });
-    return stub;
-  };
-  const drumsBtnStub = makeActionBtnStub('jamDrumsBtn');
-  const bassBtnStub = makeActionBtnStub('jamBassBtn');
+  });
+  const modalStub = Object.assign(new window.Element(), { classList: makeCls(), setAttribute: () => {} });
+  const hkBtnStub = Object.assign(new window.Element(), { classList: makeCls(), setAttribute: () => {} });
   api.el.jamOverlay.addEventListener = (t, fn) => {
     if (!overlayListeners.has(t)) overlayListeners.set(t, []);
     overlayListeners.get(t).push(fn);
   };
   api.el.jamOverlay.querySelector = (sel) => {
-    if (sel === '#jamDrumSvg') return drumSvgStub;
-    if (sel === '#jamDrumsBtn') return drumsBtnStub;
-    if (sel === '#jamBassBtn') return bassBtnStub;
+    if (sel === '#jamXyCanvas') return xyCanvasStub;
+    if (sel === '#jamHotkeysModal') return modalStub;
+    if (sel === '#jamHotkeysBtn') return hkBtnStub;
     return null;
   };
   api.el.jamOverlay.querySelectorAll = () => [];
-  api.el.analogClock.addEventListener = (t, fn) => {
-    if (!clockListeners.has(t)) clockListeners.set(t, []);
-    clockListeners.get(t).push(fn);
-  };
 
-  const toasts = [];
   let breathOn = false;
-  let breathCalls = [];
   let mainPaused = false;
   let mainPlayCalls = 0;
   api.el.audio.src = 'blob:song';
@@ -4198,20 +4775,25 @@ test('[beta/index.html] Jam Mode lifecycle: meditation click, Shift+J, Esc, 10-t
   api.el.audio.pause = () => { mainPaused = true; api.el.audio.paused = true; };
   api.el.audio.play = () => { mainPaused = false; api.el.audio.paused = false; mainPlayCalls++; return Promise.resolve(); };
 
+  const ambientCalls = [];
   const ctx = {
     el: api.el,
     state: api.getState(),
-    ui: { showToast: (m) => toasts.push(m), hideTooltip: () => {} },
-    sound: { getSharedAudioCtx: () => null },
+    ui: { showToast: () => {}, hideTooltip: () => {} },
+    sound: {
+      getSharedAudioCtx: () => null,
+      toggleAllAmbient: (opts) => { ambientCalls.push(['all', opts?.fadeMs]); },
+      setBgNoise: (on) => { ambientCalls.push(['noise', on]); ctx.state.bgNoiseOn = Boolean(on); },
+      setAmbient: (kind, on) => { ambientCalls.push([kind, on]); if (ctx.state.ambient?.[kind]) ctx.state.ambient[kind].on = Boolean(on); }
+    },
     clock: {
       getState: () => ({ analogClockOn: true, calendarOn: false, breathOn }),
-      setClockBreath: (v, ann) => { breathOn = Boolean(v); breathCalls.push([breathOn, ann]); }
+      setClockBreath: (v) => { breathOn = Boolean(v); }
     }
   };
   ctx.jam = window.TapeBeta.jam.createJamController(ctx);
   ctx.jam.init();
 
-  // Bind hotkeys
   window.TapeBeta.hotkeys.bindHotkeys({
     el: api.el,
     getState: () => ({ curVolume: 1, shuffleOn: false, loopOn: false, bgNoiseOn: false, uiHidden: false, minimalView: false, clock: ctx.clock.getState() }),
@@ -4226,11 +4808,10 @@ test('[beta/index.html] Jam Mode lifecycle: meditation click, Shift+J, Esc, 10-t
       closeJamHotkeys: () => ctx.jam.closeHotkeys(),
       toggleJamMode: () => ctx.jam.toggle(),
       toggleJamGroove: () => ctx.jam.toggleGroove(),
-      playJamPetal: (idx) => ctx.jam.playPetal(idx),
-      pressJamPetal: (idx) => ctx.jam.pressPetal(idx),
-      releaseJamPetal: (idx) => ctx.jam.releasePetal(idx),
+      nudgeJamXy: (dx, dy) => ctx.jam.nudgeXy(dx, dy),
       cycleJamKey: () => ctx.jam.cycleKey(),
       cycleJamMelodyTimbre: () => ctx.jam.cycleMelodyTimbre(),
+      toggleJamMelodyTimbres: () => ctx.jam.toggleMelodyTimbres(),
       cycleJamDrumPreset: () => ctx.jam.cycleDrumPreset(),
       disableJamDrums: () => ctx.jam.disableDrums(),
       toggleJamDrums: () => ctx.jam.toggleDrums(),
@@ -4239,6 +4820,8 @@ test('[beta/index.html] Jam Mode lifecycle: meditation click, Shift+J, Esc, 10-t
       disableJamAccomp: () => ctx.jam.disableAccomp(),
       toggleJamAccomp: () => ctx.jam.toggleAccomp(),
       toggleJamBass: () => ctx.jam.toggleBass(true),
+      cycleJamSpatial: () => ctx.jam.cycleSpatialMode(),
+      adjustJamVolume: (d) => ctx.jam.adjustMasterVolume(d),
       toggleJamNotes: () => ctx.jam.toggleNotesHidden(),
       tapJamCenter: () => ctx.jam.tapCenter(),
       pressJamSpace: () => ctx.jam.pressSpaceTempo(),
@@ -4246,516 +4829,213 @@ test('[beta/index.html] Jam Mode lifecycle: meditation click, Shift+J, Esc, 10-t
     }
   });
 
-  // 0. Entering Meditation announces Jam hint
-  const medToasts = [];
-  const clockCtrl = window.TapeBeta.clock.createClockController({
-    el: api.el,
-    state: { curVolume: 0.5, bgNoiseOn: false, bgNoiseVol: 0, fadingToPause: false, uiHidden: false, ambient: { purr: { on: false } } },
-    ui: { showToast: (m) => medToasts.push(m), syncBgColor: () => {} },
-    sound: { getSharedAudioCtx: () => null, rampAudioVolume: () => {}, syncBgNoiseVolume: () => {} },
-    player: { setUiHidden: () => {}, getTargetAudioVolume: () => 0.5 },
-    library: { savePrefs: () => {} }
-  });
-  clockCtrl.setAnalogClock(true, false);
-  clockCtrl.setClockBreath(true, true);
-  assert.equal(medToasts[0], 'Meditation · Click circle for Jam');
-
-  // 1. Launcher Jam button exists; Shift+J opens even while launcher is visible, pausing main audio
-  assert.ok(api.el.launcherJamBtn, 'Expected #launcherJamBtn in beta/index.html');
+  // 1. Open Jam via Shift+J: X/Y canvas replaces circular glucophone petals
   api.el.launcher.classList.remove('hidden');
   keyListeners[0]({ key: 'J', code: 'KeyJ', shiftKey: true, ctrlKey: false, metaKey: false, altKey: false, preventDefault: () => {} });
   assert.equal(ctx.jam.isOpen(), true);
-  assert.equal(api.el.jamOverlay.classList.contains('open'), true);
   assert.equal(mainPaused, true);
-  assert.equal(ctx.jam.getState().bpmRevealed, false);
-  assert.equal(ctx.jam.getState().drumPreset, 'off');
-  assert.equal(ctx.jam.getState().toolsUnlocked, false);
-  assert.equal(ctx.jam.getState().notesHidden, true);
-  assert.equal(api.el.jamOverlay.classList.contains('notes-hidden'), true);
-  for (const label of ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0']) {
-    assert.match(api.el.jamOverlay.innerHTML, new RegExp(`class="jam-petal-num"[^>]*>${label}</text>`));
-  }
-  assert.match(api.el.jamOverlay.innerHTML, /class="jam-petal is-root"/);
-  assert.match(api.el.jamOverlay.innerHTML, /class="jam-petal-root-dot"/);
-  assert.equal((api.el.jamOverlay.innerHTML.match(/class="jam-petal-oct-dot"/g) || []).length, 5);
-  assert.match(api.el.jamOverlay.innerHTML, /class="jam-petal-wave"/);
-
-  // 2. Escape closes Jam Mode and resumes main audio
-  keyListeners[0]({ key: 'Escape', code: 'Escape', shiftKey: false, ctrlKey: false, metaKey: false, altKey: false, preventDefault: () => {} });
-  assert.equal(ctx.jam.isOpen(), false);
-  assert.equal(mainPlayCalls, 1);
-
-  // 3. Single click on analogClock during Meditation opens Jam Mode
-  breathOn = true;
-  ctx.jam.open({ fromMeditation: true });
-  assert.equal(ctx.jam.isOpen(), true);
-  assert.equal(breathOn, false); // visually paused meditation while jamming
-
-  // Holding outer body (700 ms) no longer exits Jam Mode; explicit #jamExitBtn exits and restores meditation
+  assert.match(api.el.jamOverlay.innerHTML, /id="jamXyCanvas"/);
   assert.match(api.el.jamOverlay.innerHTML, /id="jamExitBtn"/);
+  assert.match(api.el.jamOverlay.innerHTML, /id="jamAmbientBtn"/);
+  assert.match(api.el.jamOverlay.innerHTML, /id="jamAmbientPanel"/);
+  assert.match(api.el.jamOverlay.innerHTML, /id="jamVolSlider"/);
+  assert.match(api.el.jamOverlay.innerHTML, /id="jamSpatialBtn"/);
+  ctx.jam.toggleAmbientLayer('fire');
+  ctx.jam.toggleAmbientLayer('noise');
+  ctx.jam.toggleAmbientAll();
+  assert.deepEqual(ambientCalls, [['fire', true], ['noise', true], ['all', 600]]);
+  ctx.state.bgNoiseOn = false;
+  if (ctx.state.ambient?.fire) ctx.state.ambient.fire.on = false;
   assert.match(api.el.jamOverlay.innerHTML, /id="jamHotkeysBtn"/);
   assert.match(api.el.jamOverlay.innerHTML, /id="jamHotkeysModal"/);
-  assert.doesNotMatch(api.el.jamOverlay.innerHTML, /class="jam-exit-ring"/);
-  // '.' toggles Jam hotkeys modal; first Escape closes modal without exiting Jam, second Escape exits Jam
-  assert.equal(ctx.jam.isHotkeysOpen(), false);
+  assert.doesNotMatch(api.el.jamOverlay.innerHTML, /class="jam-petal/);
+  assert.match(api.el.jamOverlay.innerHTML, /class="jam-pill jam-key-pill"[^>]*aria-label="A \(F#m\)"[^>]*><\/button>/);
+  assert.match(api.el.jamOverlay.innerHTML, /class="jam-pill jam-key-pill"[^>]*aria-label="C \(Am\)"[^>]*><\/button>/);
+  assert.match(api.el.jamOverlay.innerHTML, /class="jam-pill jam-key-pill"[^>]*aria-label="E \(C#m\)"[^>]*><\/button>/);
+  assert.match(api.el.jamOverlay.innerHTML, /id="jamScenesBtn"/);
+  for (const cid of ['battery', 'standby', 'vinyl', 'sun', 'sunset', 'lofi']) {
+    assert.match(api.el.jamOverlay.innerHTML, new RegExp(`data-jam-comp="${cid}"`));
+  }
+  assert.equal(ctx.jam.getState().autoSoloActive, false);
+
+  // Applying a composition scene sets chords, tempo, key, backing, curated solo timbres, and X/Y pad
+  ctx.jam.applyComposition('sunset');
+  let cs = ctx.jam.getState();
+  assert.equal(cs.keyId, 'F#m');
+  assert.equal(cs.bpm, 78);
+  assert.equal(cs.accompTimbre, 'choir');
+  assert.deepEqual(Array.from(cs.grid), ['III', 'VI', 'ivm', 'III']);
+  assert.deepEqual(Array.from(cs.melodyTimbres), ['flute', 'saxophone']);
+  assert.equal(cs.autoSoloActive, true);
+  ctx.jam.applyComposition('vinyl');
+  cs = ctx.jam.getState();
+  assert.equal(cs.keyId, 'Am');
+  assert.equal(cs.bpm, 92);
+  assert.equal(cs.accompPattern, 'arp');
+  assert.equal(cs.bassPattern, 'octave');
+  assert.deepEqual(Array.from(cs.grid), ['III', 'i', 'ii', 'VII']);
+  assert.deepEqual(Array.from(cs.melodyTimbres), ['xylophone', 'trumpet']);
+  ctx.jam.setDrumPreset('off');
+  ctx.jam.setBassEnabled(false);
+  ctx.jam.setAccompEnabled(false);
+  ctx.jam.setMelodyTimbre('glucophone');
+  ctx.jam.stopAutoSolo();
+
+  // Master volume syncs bidirectionally with player volume & 3-mode Spatial Audio cycling (Shift+S & Alt+ArrowUp/Down)
+  ctx.jam.setMasterVolume(0.5);
+  assert.equal(ctx.jam.getState().masterVolume, 0.5);
+  assert.equal(ctx.state.curVolume, 0.5, 'Jam volume should sync to player state.curVolume');
+  keyListeners[0]({ key: 'ArrowUp', code: 'ArrowUp', shiftKey: false, ctrlKey: false, metaKey: false, altKey: true, preventDefault: () => {} });
+  assert.ok(Math.abs(ctx.jam.getState().masterVolume - 0.55) < 0.001);
+  assert.ok(Math.abs(ctx.state.curVolume - 0.55) < 0.001);
+  ctx.jam.syncVolumeFromPlayer(0.72);
+  assert.equal(ctx.jam.getState().masterVolume, 0.72);
+  assert.equal(ctx.jam.getState().spatialMode, 0);
+  keyListeners[0]({ key: 'S', code: 'KeyS', shiftKey: true, ctrlKey: false, metaKey: false, altKey: false, preventDefault: () => {} });
+  assert.equal(ctx.jam.getState().spatialMode, 1);
+  keyListeners[0]({ key: 'S', code: 'KeyS', shiftKey: true, ctrlKey: false, metaKey: false, altKey: false, preventDefault: () => {} });
+  assert.equal(ctx.jam.getState().spatialMode, 2);
+  keyListeners[0]({ key: 'S', code: 'KeyS', shiftKey: true, ctrlKey: false, metaKey: false, altKey: false, preventDefault: () => {} });
+  assert.equal(ctx.jam.getState().spatialMode, 0);
+
+  // Instrument multi-select and toggle-off solo without stopping backing
+  ctx.jam.setDrumPreset('shaker');
+  ctx.jam.setXy(0.5, 0.5, { activate: true, preview: false });
+  assert.deepEqual(Array.from(ctx.jam.getState().melodyTimbres), ['glucophone']);
+  assert.equal(ctx.jam.getState().autoSoloActive, true);
+  ctx.jam.toggleMelodyTimbre('flute');
+  assert.deepEqual(Array.from(ctx.jam.getState().melodyTimbres), ['glucophone', 'flute']);
+  assert.equal(ctx.jam.getState().autoSoloActive, true);
+  ctx.jam.toggleMelodyTimbre('glucophone');
+  assert.deepEqual(Array.from(ctx.jam.getState().melodyTimbres), ['flute']);
+  assert.equal(ctx.jam.getState().autoSoloActive, true);
+  ctx.jam.toggleMelodyTimbre('flute');
+  assert.deepEqual(Array.from(ctx.jam.getState().melodyTimbres), []);
+  assert.equal(ctx.jam.getState().autoSoloActive, false, 'Deselecting last instrument mutes solo');
+  assert.equal(ctx.jam.getState().drumPreset, 'shaker', 'Drums stay active when solo is muted');
+  ctx.jam.toggleMelodyTimbre('trumpet');
+  assert.deepEqual(Array.from(ctx.jam.getState().melodyTimbres), ['trumpet']);
+  assert.equal(ctx.jam.getState().autoSoloActive, true, 'Selecting an instrument restores solo');
+
+  // Shift+I mutes all active instruments and restores the exact previously active set
+  ctx.jam.setMelodyTimbres(['glucophone', 'flute']);
+  assert.deepEqual(Array.from(ctx.jam.getState().melodyTimbres), ['glucophone', 'flute']);
+  keyListeners[0]({ key: 'I', code: 'KeyI', shiftKey: true, ctrlKey: false, metaKey: false, altKey: false, preventDefault: () => {} });
+  assert.deepEqual(Array.from(ctx.jam.getState().melodyTimbres), []);
+  assert.equal(ctx.jam.getState().autoSoloActive, false, 'Shift+I should mute all solo instruments');
+  assert.equal(ctx.jam.getState().drumPreset, 'shaker', 'Shift+I should keep drums active');
+  keyListeners[0]({ key: 'I', code: 'KeyI', shiftKey: true, ctrlKey: false, metaKey: false, altKey: false, preventDefault: () => {} });
+  assert.deepEqual(Array.from(ctx.jam.getState().melodyTimbres), ['glucophone', 'flute']);
+  assert.equal(ctx.jam.getState().autoSoloActive, true, 'Second Shift+I should restore previously active instruments');
+
+  ctx.jam.setMelodyTimbre('glucophone');
+  ctx.jam.setDrumPreset('off');
+  ctx.jam.stopAutoSolo();
+
+  // 2. X/Y touchbar sets density (X) & pitch center (Y), keeps auto-solo active after release, and redraws on demand
+  const drawsBefore = canvasDraws;
+  canvasListeners.get('pointerdown')[0]({ pointerType: 'touch', button: 0, pointerId: 1, clientX: 256, clientY: 64, preventDefault: () => {} });
+  assert.equal(ctx.jam.getState().autoSoloActive, true);
+  assert.equal(ctx.jam.getState().drumPreset, 'shaker', 'First pad click enables shaker drums');
+  assert.ok(Math.abs(ctx.jam.getState().xyX - 0.8) < 0.01);
+  assert.ok(Math.abs(ctx.jam.getState().xyY - 0.8) < 0.01);
+  assert.ok(canvasDraws > drawsBefore);
+  for (const fn of winListeners.get('pointermove') || []) fn({ pointerId: 1, clientX: 64, clientY: 256 });
+  assert.ok(Math.abs(ctx.jam.getState().xyX - 0.2) < 0.01);
+  assert.ok(Math.abs(ctx.jam.getState().xyY - 0.2) < 0.01);
+  for (const fn of winListeners.get('pointerup') || []) fn({ pointerId: 1, clientX: 64, clientY: 256 });
+  assert.equal(ctx.jam.getState().autoSoloActive, true, 'Auto-solo keeps playing after releasing finger');
+
+  // Subsequent pad clicks do not re-enable drums after manual off
+  ctx.jam.setDrumPreset('off');
+  canvasListeners.get('pointerdown')[0]({ pointerType: 'touch', button: 0, pointerId: 2, clientX: 64, clientY: 256, preventDefault: () => {} });
+  for (const fn of winListeners.get('pointerup') || []) fn({ pointerId: 2, clientX: 64, clientY: 256 });
+  assert.equal(ctx.jam.getState().drumPreset, 'off', 'Subsequent pad clicks keep drums off');
+
+  // Same-spot tap tempo directly on the X/Y pad (3+ rhythmic taps within 26px)
+  advanceTime(2500);
+  const initialBpm = ctx.jam.getState().bpm;
+  canvasListeners.get('pointerdown')[0]({ pointerType: 'touch', button: 0, pointerId: 10, clientX: 64, clientY: 256, preventDefault: () => {} });
+  for (const fn of winListeners.get('pointerup') || []) fn({ pointerId: 10, clientX: 64, clientY: 256 });
+  advanceTime(500);
+  canvasListeners.get('pointerdown')[0]({ pointerType: 'touch', button: 0, pointerId: 11, clientX: 68, clientY: 252, preventDefault: () => {} });
+  for (const fn of winListeners.get('pointerup') || []) fn({ pointerId: 11, clientX: 68, clientY: 252 });
+  assert.equal(ctx.jam.getState().bpm, initialBpm, 'Two taps on same spot must not change BPM yet');
+  advanceTime(500);
+  canvasListeners.get('pointerdown')[0]({ pointerType: 'touch', button: 0, pointerId: 12, clientX: 64, clientY: 256, preventDefault: () => {} });
+  for (const fn of winListeners.get('pointerup') || []) fn({ pointerId: 12, clientX: 64, clientY: 256 });
+  assert.equal(ctx.jam.getState().bpm, 120, 'Third tap on same spot sets BPM to 120');
+  advanceTime(500);
+  canvasListeners.get('pointerdown')[0]({ pointerType: 'touch', button: 0, pointerId: 13, clientX: 64, clientY: 256, preventDefault: () => {} });
+  for (const fn of winListeners.get('pointerup') || []) fn({ pointerId: 13, clientX: 64, clientY: 256 });
+  assert.equal(ctx.jam.getState().bpm, 120, 'Fourth tap on same spot keeps BPM at 120');
+
+  // Distant taps across the pad must not alter BPM
+  advanceTime(2500);
+  for (const [id, tx, ty] of [[14, 64, 256], [15, 220, 120], [16, 64, 256]]) {
+    canvasListeners.get('pointerdown')[0]({ pointerType: 'touch', button: 0, pointerId: id, clientX: tx, clientY: ty, preventDefault: () => {} });
+    for (const fn of winListeners.get('pointerup') || []) fn({ pointerId: id, clientX: tx, clientY: ty });
+    advanceTime(400);
+  }
+  assert.equal(ctx.jam.getState().bpm, 120, 'Moving around the pad must not trigger tap tempo');
+
+  // Dragging past threshold cancels pad tap tempo sequence
+  advanceTime(2500);
+  for (let i = 0; i < 3; i++) {
+    const id = 20 + i;
+    canvasListeners.get('pointerdown')[0]({ pointerType: 'touch', button: 0, pointerId: id, clientX: 64, clientY: 256, preventDefault: () => {} });
+    for (const fn of winListeners.get('pointermove') || []) fn({ pointerId: id, clientX: 90, clientY: 256 });
+    for (const fn of winListeners.get('pointerup') || []) fn({ pointerId: id, clientX: 90, clientY: 256 });
+    advanceTime(300);
+  }
+  assert.equal(ctx.jam.getState().bpm, 120, 'Dragging on pad must not trigger tap tempo');
+  ctx.jam.setXy(0.2, 0.2, { activate: true, preview: false });
+
+  // Arrow keys nudge X/Y coordinates
+  keyListeners[0]({ key: 'ArrowRight', code: 'ArrowRight', shiftKey: false, ctrlKey: false, metaKey: false, altKey: false, preventDefault: () => {} });
+  keyListeners[0]({ key: 'ArrowUp', code: 'ArrowUp', shiftKey: false, ctrlKey: false, metaKey: false, altKey: false, preventDefault: () => {} });
+  assert.ok(Math.abs(ctx.jam.getState().xyX - 0.3) < 0.01);
+  assert.ok(Math.abs(ctx.jam.getState().xyY - 0.3) < 0.01);
+
+  // Stopping groove stops auto-solo too; resuming restores it
+  ctx.jam.toggleGroove();
+  assert.equal(ctx.jam.getState().autoSoloActive, false);
+  ctx.jam.toggleGroove();
+  assert.equal(ctx.jam.getState().autoSoloActive, true);
+
+  // 3. Hotkeys modal (.) opens and first Escape closes modal before second Escape exits Jam
   keyListeners[0]({ key: '.', code: 'Period', shiftKey: false, metaKey: false, ctrlKey: false, altKey: false, preventDefault: () => {} });
   assert.equal(ctx.jam.isHotkeysOpen(), true);
   keyListeners[0]({ key: 'Escape', code: 'Escape', shiftKey: false, metaKey: false, ctrlKey: false, altKey: false, preventDefault: () => {} });
   assert.equal(ctx.jam.isHotkeysOpen(), false);
   assert.equal(ctx.jam.isOpen(), true);
-  ctx.jam.toggleHotkeys();
-  assert.equal(ctx.jam.isHotkeysOpen(), true);
-  ctx.jam.toggleHotkeys();
-  assert.equal(ctx.jam.isHotkeysOpen(), false);
-  drumListeners.get('pointerdown')[0]({ pointerType: 'mouse', button: 0, pointerId: 1, clientX: 20, clientY: 20, target: bodyRingStub });
-  advanceTime(700);
-  assert.equal(ctx.jam.isOpen(), true);
+
+  // 4. Rhythm, bass, accomp presets, and Clean Mode work cleanly without 10-tap gating
+  ctx.jam.setDrumPreset('beat');
+  ctx.jam.setRhythmPattern('reggae');
+  ctx.jam.setBassPattern('octave');
+  ctx.jam.applyChordPreset('square');
+  assert.deepEqual(Array.from(ctx.jam.getState().grid), ['III', 'VII', 'i', 'VI']);
+  ctx.jam.toggleNotesHidden(false);
+  assert.equal(ctx.jam.getState().notesHidden, false);
+  ctx.jam.setKey('C#m');
+  assert.equal(ctx.jam.getState().keyId, 'C#m');
+
+  // 5. Exiting Jam stops auto-solo and resumes main audio
+  keyListeners[0]({ key: 'Escape', code: 'Escape', shiftKey: false, metaKey: false, ctrlKey: false, altKey: false, preventDefault: () => {} });
+  assert.equal(ctx.jam.isOpen(), false);
+  assert.equal(ctx.jam.getState().autoSoloActive, false);
+  assert.equal(mainPlayCalls, 1);
+
+  // 6. Meditation return via #jamExitBtn
+  breathOn = true;
+  ctx.jam.open({ fromMeditation: true });
   assert.equal(breathOn, false);
   const exitBtnStub = Object.assign(new window.Element(), { id: 'jamExitBtn', closest: (sel) => (sel.includes('#jamExitBtn') ? exitBtnStub : null) });
   overlayListeners.get('click')[0]({ target: exitBtnStub });
   assert.equal(ctx.jam.isOpen(), false);
   assert.equal(breathOn, true);
-
-  // 4. Progressive disclosure: 9 taps keep tools locked, 10th tap unlocks both buttons
-  ctx.jam.open();
-  for (let i = 0; i < 9; i++) ctx.jam.playPetal(i % 10);
-  assert.equal(ctx.jam.getState().toolsUnlocked, false);
-  ctx.jam.openPanel('drums');
-  assert.equal(ctx.jam.getState().activePanel, null);
-  ctx.jam.playPetal(0);
-  assert.equal(ctx.jam.getState().toolsUnlocked, true);
-  assert.ok(toasts.some((m) => m.includes('Drums & Accompaniment unlocked')));
-
-  // 5. Tap-tempo reveals BPM, auto-starts Shaker, and unlocks tools
-  const tapCtx = {
-    el: { ...api.el, jamOverlay: { ...api.el.jamOverlay, classList: makeCls(), innerHTML: '', querySelector: () => null, querySelectorAll: () => [], addEventListener: () => {} } },
-    state: { appClean: true },
-    ui: { showToast: () => {}, hideTooltip: () => {} },
-    sound: { getSharedAudioCtx: () => null },
-    clock: { getState: () => ({ breathOn: false }), setClockBreath: () => {} }
-  };
-  const tapJam = window.TapeBeta.jam.createJamController(tapCtx);
-  tapJam.open();
-  // Clean Mode starts Jam Mode with notes, chords & keys hidden
-  assert.equal(tapJam.getState().notesHidden, true);
-  assert.equal(tapCtx.el.jamOverlay.classList.contains('notes-hidden'), true);
-  assert.equal(tapJam.getState().bpmRevealed, false);
-  assert.equal(tapJam.getState().drumPreset, 'off');
-  assert.equal(tapJam.getState().toolsUnlocked, false);
-  tapJam.tapCenter(1000);
-  assert.equal(tapJam.getState().bpmRevealed, false);
-  tapJam.tapCenter(1500);
-  assert.equal(tapJam.getState().bpmRevealed, true);
-  assert.equal(tapJam.getState().bpm, 120);
-  assert.equal(tapJam.getState().drumPreset, 'shaker');
-  assert.equal(tapJam.getState().toolsUnlocked, true);
-  assert.equal(tapJam.getState().activePanel, null);
-
-  // 6. Drums & Accompaniment cycle directly via button clicks and expose right-extending flyouts
-  assert.equal(ctx.jam.getState().accompEnabled, false);
-  assert.deepEqual(Array.from(ctx.jam.getState().grid), [null, null, null, null]);
-  ctx.jam.setDrumPreset('off');
-  ctx.jam.cycleDrumPresetWithOff();
-  assert.equal(ctx.jam.getState().drumPreset, 'shaker');
-  ctx.jam.cycleDrumPresetWithOff();
-  assert.equal(ctx.jam.getState().drumPreset, 'kick-shaker');
-  ctx.jam.cycleDrumPresetWithOff();
-  assert.equal(ctx.jam.getState().drumPreset, 'beat');
-  ctx.jam.cycleDrumPresetWithOff();
-  assert.equal(ctx.jam.getState().drumPreset, 'off');
-  ctx.jam.openPanel('drums');
-  assert.equal(ctx.jam.getState().activePanel, 'drums');
-  ctx.jam.setDrumPreset('beat');
-  ctx.jam.setRhythmPattern('triplet');
-  assert.equal(ctx.jam.getState().drumPreset, 'beat');
-  assert.equal(ctx.jam.getState().rhythmPattern, 'triplet');
-
-  // Hovering/opening the accomp flyout before clicking MUST NOT start accompaniment playback
-  ctx.jam.openPanel('accomp');
-  assert.equal(ctx.jam.getState().activePanel, 'accomp');
-  assert.equal(ctx.jam.getState().accompEnabled, false);
-  assert.deepEqual(Array.from(ctx.jam.getState().grid), [null, null, null, null]);
-  ctx.jam.openPanel(null);
-
-  ctx.jam.cycleAccompTimbreWithOff();
-  assert.equal(ctx.jam.getState().accompEnabled, true);
-  assert.equal(ctx.jam.getState().accompTimbre, 'hammond');
-  assert.deepEqual(Array.from(ctx.jam.getState().grid), ['III', 'i', 'VI', 'VII']);
-  ctx.jam.cycleAccompTimbreWithOff();
-  assert.equal(ctx.jam.getState().accompTimbre, 'choir');
-  ctx.jam.cycleAccompTimbreWithOff();
-  assert.equal(ctx.jam.getState().accompEnabled, false);
-  ctx.jam.openPanel('accomp');
-  assert.equal(ctx.jam.getState().accompEnabled, false);
-  ctx.jam.applyChordPreset('circle');
-  assert.equal(ctx.jam.getState().accompEnabled, true);
-  assert.deepEqual(Array.from(ctx.jam.getState().grid), ['III', 'i', 'VI', 'VII']);
-  assert.doesNotMatch(api.el.jamOverlay.innerHTML, /class="jam-controls-dock"/);
-  assert.equal((api.el.jamOverlay.innerHTML.match(/class="jam-panel jam-flyout"/g) || []).length, 3);
-  assert.equal((api.el.jamOverlay.innerHTML.match(/data-jam-preset="/g) || []).length, 4);
-  assert.match(api.el.jamOverlay.innerHTML, /data-jam-bass-pattern="drone"[^>]*><svg /);
-  assert.match(api.el.jamOverlay.innerHTML, /data-jam-bass-pattern="groove"[^>]*><svg /);
-  assert.match(api.el.jamOverlay.innerHTML, /data-jam-bass-pattern="octave"[^>]*><svg /);
-  assert.match(api.el.jamOverlay.innerHTML, /data-jam-accomp-pattern="pad"[^>]*><svg /);
-  assert.match(api.el.jamOverlay.innerHTML, /data-jam-accomp-pattern="pulse"[^>]*><svg /);
-  assert.match(api.el.jamOverlay.innerHTML, /data-jam-accomp-pattern="arp"[^>]*><svg /);
-  // Opening bass flyout does not auto-enable bass; choosing a pattern enables it
-  assert.equal(ctx.jam.getState().bassEnabled, false);
-  ctx.jam.openPanel('bass');
-  assert.equal(ctx.jam.getState().activePanel, 'bass');
-  assert.equal(ctx.jam.getState().bassEnabled, false);
-  ctx.jam.setBassPattern('octave');
-  assert.equal(ctx.jam.getState().bassPattern, 'octave');
-  assert.equal(ctx.jam.getState().bassEnabled, true);
-  ctx.jam.setBassEnabled(false);
-  ctx.jam.setAccompPattern('arp');
-  assert.equal(ctx.jam.getState().accompPattern, 'arp');
-  assert.equal(ctx.jam.getState().accompEnabled, true);
-  ctx.jam.openPanel('accomp');
-  assert.match(api.el.jamOverlay.innerHTML, /viewBox="0 -22 360 430"/);
-  assert.equal((api.el.jamOverlay.innerHTML.match(/class="jam-key-shape"/g) || []).length, 3);
-  assert.match(api.el.jamOverlay.innerHTML, /data-quality="m"/);
-  assert.match(api.el.jamOverlay.innerHTML, /data-quality="7"/);
-  assert.doesNotMatch(api.el.jamOverlay.innerHTML, /id="jamGrid"/);
-  assert.match(api.el.jamOverlay.innerHTML, /id="jamChordPopover"/);
-  assert.match(api.el.jamOverlay.innerHTML, /id="jamTimelineStrip"/);
-  // Groove buttons render SVG icons only (no text labels)
-  assert.match(api.el.jamOverlay.innerHTML, /data-jam-pattern="straight"[^>]*><svg /);
-  assert.match(api.el.jamOverlay.innerHTML, /data-jam-pattern="syncopated"[^>]*><svg /);
-  assert.match(api.el.jamOverlay.innerHTML, /data-jam-pattern="triplet"[^>]*><svg /);
-  assert.match(api.el.jamOverlay.innerHTML, /data-jam-pattern="reggae"[^>]*><svg /);
-  assert.doesNotMatch(api.el.jamOverlay.innerHTML, /data-jam-pattern="straight"[^>]*>Straight</);
-  assert.doesNotMatch(api.el.jamOverlay.innerHTML, /class="jam-(?:key-pill|strip-cell)[^"]*"[^>]*tabindex=/);
-  // Long-press / popover replaces a single cell in the 4-bar strip and closes cleanly
-  ctx.jam.openChordPopover(1);
-  assert.equal(ctx.jam.getState().popoverCellIdx, 1);
-  const chipStub = Object.assign(new window.Element(), {
-    getAttribute: (k) => (k === 'data-chord' ? 'V7' : null),
-    closest: (sel) => (sel.includes('.jam-chord-chip') ? chipStub : null)
-  });
-  overlayListeners.get('click')[0]({ target: chipStub });
-  assert.equal(ctx.jam.getState().grid[1], 'V7');
-  assert.equal(ctx.jam.getState().popoverCellIdx, -1);
-  // Tapping inside .jam-panel keeps panel open; tapping empty background collapses it
-  const panelStub = Object.assign(new window.Element(), { closest: (sel) => (sel.includes('.jam-panel') ? panelStub : null) });
-  const bgStub = Object.assign(new window.Element(), { closest: () => null });
-  overlayListeners.get('click')[0]({ target: panelStub });
-  assert.equal(ctx.jam.getState().activePanel, 'accomp');
-  overlayListeners.get('click')[0]({ target: bgStub });
-  assert.equal(ctx.jam.getState().activePanel, null);
-  assert.equal(api.el.jamOverlay.classList.contains('has-panel'), false);
-  ctx.jam.openPanel('accomp');
-  ctx.jam.applyChordPreset('square');
-  assert.deepEqual(Array.from(ctx.jam.getState().grid), ['III', 'VII', 'i', 'VI']);
-  ctx.jam.applyChordPreset('diamond');
-  assert.deepEqual(Array.from(ctx.jam.getState().grid), ['VI', 'V7', 'i', 'IV7']);
-  ctx.jam.applyChordPreset('oval');
-  assert.deepEqual(Array.from(ctx.jam.getState().grid), ['i', 'VII', 'III', 'i']);
-  assert.equal(api.el.jamOverlay.classList.contains('has-panel'), true);
-  assert.equal(ctx.jam.getState().loopBars, 4);
-  assert.equal(ctx.jam.getState().beatsPerCell, 2);
-  assert.match(api.el.jamOverlay.innerHTML, /data-jam-beats="2"/);
-  assert.match(api.el.jamOverlay.innerHTML, /data-jam-beats="4"/);
-  ctx.jam.setBeatsPerCell(4);
-  assert.equal(ctx.jam.getState().beatsPerCell, 4);
-  ctx.jam.setBeatsPerCell(2);
-  assert.equal(ctx.jam.getState().beatsPerCell, 2);
-  assert.doesNotMatch(api.el.jamOverlay.innerHTML, /data-jam-loop/);
-  assert.match(api.el.jamOverlay.innerHTML, /id="jamBassBtn"/);
-  ctx.jam.setGridCell(0, 'i');
-  ctx.jam.setGridCell(1, null);
-  ctx.jam.setGridCell(2, 'V7');
-  assert.equal(ctx.jam.getState().grid[0], 'i');
-  assert.equal(ctx.jam.getState().grid[2], 'V7');
-  // Swapping two filled cells exchanges their chords; swapping with empty cell moves it
-  ctx.jam.swapGridCells(0, 2);
-  assert.equal(ctx.jam.getState().grid[0], 'V7');
-  assert.equal(ctx.jam.getState().grid[2], 'i');
-  ctx.jam.swapGridCells(0, 1);
-  assert.equal(ctx.jam.getState().grid[0], null);
-  assert.equal(ctx.jam.getState().grid[1], 'V7');
-  ctx.jam.swapGridCells(1, 0);
-  ctx.jam.swapGridCells(0, 2);
-  assert.equal(ctx.jam.getState().grid[0], 'i');
-  assert.equal(ctx.jam.getState().grid[2], 'V7');
-  ctx.jam.setKey('C#m');
-  assert.equal(ctx.jam.getState().keyId, 'C#m');
-  assert.equal(ctx.jam.getState().grid[0], 'i');
-
-  // 7. Independent Bass toggle + Enter / P stop & restore Drums, Bass, and Accompaniment; Space taps tempo
-  ctx.jam.toggleBass();
-  assert.equal(ctx.jam.getState().bassEnabled, true);
-  keyListeners[0]({ key: 'Enter', code: 'Enter', shiftKey: false, ctrlKey: false, metaKey: false, altKey: false, repeat: false, preventDefault: () => {} });
-  assert.equal(ctx.jam.getState().drumPreset, 'off');
-  assert.equal(ctx.jam.getState().bassEnabled, false);
-  assert.equal(ctx.jam.getState().accompEnabled, false);
-  assert.equal(ctx.jam.getState().groovePaused, true);
-  keyListeners[0]({ key: 'p', code: 'KeyP', shiftKey: false, ctrlKey: false, metaKey: false, altKey: false, repeat: false, preventDefault: () => {} });
-  assert.equal(ctx.jam.getState().drumPreset, 'beat');
-  assert.equal(ctx.jam.getState().bassEnabled, true);
-  assert.equal(ctx.jam.getState().accompEnabled, true);
-  assert.equal(ctx.jam.getState().groovePaused, false);
-  // Space short-tap taps tempo without pausing groove; holding Space 450ms pauses/resumes groove
-  keyListeners[0]({ key: ' ', code: 'Space', shiftKey: false, ctrlKey: false, metaKey: false, altKey: false, repeat: false, preventDefault: () => {} });
-  advanceTime(120);
-  keyupListeners[0]({ key: ' ', code: 'Space', shiftKey: false, ctrlKey: false, metaKey: false, altKey: false });
-  assert.equal(ctx.jam.getState().groovePaused, false);
-  assert.equal(ctx.jam.getState().drumPreset, 'beat');
-  keyListeners[0]({ key: ' ', code: 'Space', shiftKey: false, ctrlKey: false, metaKey: false, altKey: false, repeat: true, preventDefault: () => {} });
-  assert.equal(ctx.jam.getState().groovePaused, false);
-  keyListeners[0]({ key: ' ', code: 'Space', shiftKey: false, ctrlKey: false, metaKey: false, altKey: false, repeat: false, preventDefault: () => {} });
-  advanceTime(460);
-  assert.equal(ctx.jam.getState().groovePaused, true);
-  keyupListeners[0]({ key: ' ', code: 'Space', shiftKey: false, ctrlKey: false, metaKey: false, altKey: false });
-  keyListeners[0]({ key: ' ', code: 'Space', shiftKey: false, ctrlKey: false, metaKey: false, altKey: false, repeat: false, preventDefault: () => {} });
-  advanceTime(460);
-  assert.equal(ctx.jam.getState().groovePaused, false);
-  assert.equal(ctx.jam.getState().drumPreset, 'beat');
-  keyupListeners[0]({ key: ' ', code: 'Space', shiftKey: false, ctrlKey: false, metaKey: false, altKey: false });
-
-  // 8. Right-click & double-tap toggle notesHidden ONLY on empty background (never on drum)
-  const drumCtxTarget = Object.assign(new window.Element(), { closest: (sel) => (sel.includes('#jamDrumSvg') ? drumCtxTarget : null) });
-  const bgCtxTarget = Object.assign(new window.Element(), { closest: () => null });
-  overlayListeners.get('contextmenu')[0]({ preventDefault: () => {}, target: drumCtxTarget });
-  assert.equal(ctx.jam.getState().notesHidden, true);
-  overlayListeners.get('contextmenu')[0]({ preventDefault: () => {}, target: bgCtxTarget });
-  assert.equal(ctx.jam.getState().notesHidden, false);
-  assert.equal(api.el.jamOverlay.classList.contains('notes-hidden'), false);
-
-  // Double-tap on drum must NOT toggle notesHidden
-  overlayListeners.get('click')[0]({ target: drumCtxTarget, clientX: 100, clientY: 100 });
-  overlayListeners.get('click')[0]({ target: drumCtxTarget, clientX: 100, clientY: 100 });
-  assert.equal(ctx.jam.getState().notesHidden, false);
-
-  // Double-tap on empty background toggles notesHidden back on (once any open panel is closed)
-  ctx.jam.openPanel(null);
-  overlayListeners.get('click')[0]({ target: bgCtxTarget, clientX: 20, clientY: 20 });
-  overlayListeners.get('click')[0]({ target: bgCtxTarget, clientX: 24, clientY: 22 });
-  assert.equal(ctx.jam.getState().notesHidden, true);
-  assert.equal(api.el.jamOverlay.classList.contains('notes-hidden'), true);
-
-  // 8b. Touch/mouse glissando slide across petals triggers each newly entered petal and hands off sustain cleanly
-  const makePetalStub = (idx) => {
-    const stub = Object.assign(new window.Element(), {
-      getAttribute: (k) => (k === 'data-petal' ? String(idx) : null),
-      closest: (sel) => (sel === '.jam-petal' ? stub : null)
-    });
-    return stub;
-  };
-  const petal0 = makePetalStub(0);
-  const petal2 = makePetalStub(2);
-  const petal4 = makePetalStub(4);
-  const origElemFromPoint = window.document.elementFromPoint;
-  let currentHit = petal0;
-  window.document.elementFromPoint = () => currentHit;
-  try {
-    ctx.jam.setMelodyTimbre('glucophone');
-    const tapsBeforeSlide = ctx.jam.getState().tapCount;
-    drumListeners.get('pointerdown')[0]({ pointerType: 'touch', button: 0, pointerId: 42, clientX: 10, clientY: 10, target: petal0, preventDefault: () => {} });
-    currentHit = petal2;
-    for (const fn of winMoveListeners) fn({ pointerType: 'touch', pointerId: 42, clientX: 40, clientY: 20, target: petal0 });
-    currentHit = petal4;
-    for (const fn of winMoveListeners) fn({ pointerType: 'touch', pointerId: 42, clientX: 70, clientY: 30, target: petal0 });
-    for (const fn of winUpListeners) fn({ pointerType: 'touch', pointerId: 42, clientX: 70, clientY: 30, target: petal0 });
-    assert.equal(ctx.jam.getState().tapCount, tapsBeforeSlide + 3, 'Glissando should play all 3 petals entered during slide');
-
-    ctx.jam.setMelodyTimbre('flute');
-    currentHit = petal0;
-    drumListeners.get('pointerdown')[0]({ pointerType: 'touch', button: 0, pointerId: 43, clientX: 10, clientY: 10, target: petal0, preventDefault: () => {} });
-    assert.equal(ctx.jam.getState().activeSustainedCount, 1);
-    currentHit = petal2;
-    for (const fn of winMoveListeners) fn({ pointerType: 'touch', pointerId: 43, clientX: 40, clientY: 20, target: petal0 });
-    assert.equal(ctx.jam.getState().activeSustainedCount, 1, 'Flute glissando should hand off single sustained voice');
-    currentHit = bgCtxTarget;
-    for (const fn of winMoveListeners) fn({ pointerType: 'touch', pointerId: 43, clientX: 2, clientY: 2, target: petal0 });
-    assert.equal(ctx.jam.getState().activeSustainedCount, 0, 'Sliding off petals should release sustained voice');
-    for (const fn of winUpListeners) fn({ pointerType: 'touch', pointerId: 43, clientX: 2, clientY: 2, target: petal0 });
-  } finally {
-    window.document.elementFromPoint = origElemFromPoint;
-  }
-
-  // 9. Key buttons render with no visible text labels; solo & action buttons sit in curved left/right side columns with flyouts
-  assert.doesNotMatch(api.el.jamOverlay.innerHTML, /<button[^>]*data-jam-key="[^"]+"[^>]*>[^<]+<\/button>/);
-  assert.match(api.el.jamOverlay.innerHTML, /class="jam-stage-row"/);
-  assert.match(api.el.jamOverlay.innerHTML, /class="jam-side-col/);
-  assert.match(api.el.jamOverlay.innerHTML, /class="jam-timbre-sep"/);
-  assert.match(api.el.jamOverlay.innerHTML, /class="jam-panel jam-flyout"/);
-
-  // 10. Sustain mode: flute/trumpet/saxophone hold via pressPetal/releasePetal & Digit1 keydown/keyup; glucophone/xylophone stay one-shot
-  ctx.jam.setMelodyTimbre('glucophone');
-  ctx.jam.pressPetal(0, 'k:0');
-  assert.equal(ctx.jam.getState().activeSustainedCount, 0);
-  ctx.jam.setMelodyTimbre('xylophone');
-  ctx.jam.pressPetal(0, 'k:0');
-  assert.equal(ctx.jam.getState().activeSustainedCount, 0);
-
-  // KeyV no longer triggers a petal; digits 1-0 sustain wind/brass
-  ctx.jam.setMelodyTimbre('flute');
-  keyListeners[0]({ key: 'v', code: 'KeyV', shiftKey: false, ctrlKey: false, metaKey: false, altKey: false, repeat: false, preventDefault: () => {} });
-  assert.equal(ctx.jam.getState().activeSustainedCount, 0, 'KeyV should no longer trigger a petal');
-
-  for (const timbre of ['flute', 'trumpet', 'saxophone']) {
-    ctx.jam.setMelodyTimbre(timbre);
-    keyListeners[0]({ key: '1', code: 'Digit1', shiftKey: false, ctrlKey: false, metaKey: false, altKey: false, repeat: false, preventDefault: () => {} });
-    assert.equal(ctx.jam.getState().activeSustainedCount, 1, `${timbre} should sustain on keydown`);
-    // Key repeat must not create duplicate sustained voice
-    keyListeners[0]({ key: '1', code: 'Digit1', shiftKey: false, ctrlKey: false, metaKey: false, altKey: false, repeat: true, preventDefault: () => {} });
-    assert.equal(ctx.jam.getState().activeSustainedCount, 1);
-    keyupListeners[0]({ key: '1', code: 'Digit1', shiftKey: false, ctrlKey: false, metaKey: false, altKey: false });
-    assert.equal(ctx.jam.getState().activeSustainedCount, 0, `${timbre} should release on keyup`);
-  }
-
-  // 11. Jam cycle hotkeys: K (key), I (instrument), D/Shift+D (drums), G (groove), A/Shift+A (accompaniment), S (bass), N (notes)
-  const fireKey = (code, shiftKey = false) => keyListeners[0]({ key: code, code, shiftKey, ctrlKey: false, metaKey: false, altKey: false, repeat: false, preventDefault: () => {} });
-  const prevKey = ctx.jam.getState().keyId;
-  fireKey('KeyK');
-  assert.notEqual(ctx.jam.getState().keyId, prevKey);
-  const prevTimbre = ctx.jam.getState().melodyTimbre;
-  fireKey('KeyI');
-  assert.notEqual(ctx.jam.getState().melodyTimbre, prevTimbre);
-  // D cycles active drum presets only (never off); Shift+D toggles drums off/on without opening flyout
-  ctx.jam.openPanel('accomp');
-  ctx.jam.setDrumPreset('beat');
-  fireKey('KeyD');
-  assert.equal(ctx.jam.getState().drumPreset, 'shaker');
-  fireKey('KeyD');
-  assert.equal(ctx.jam.getState().drumPreset, 'kick-shaker');
-  fireKey('KeyD');
-  assert.equal(ctx.jam.getState().drumPreset, 'beat');
-  fireKey('KeyD', true);
-  assert.equal(ctx.jam.getState().drumPreset, 'off');
-  fireKey('KeyD', true);
-  assert.equal(ctx.jam.getState().drumPreset, 'beat');
-  fireKey('KeyD');
-  assert.equal(ctx.jam.getState().drumPreset, 'shaker');
-  const prevPat = ctx.jam.getState().rhythmPattern;
-  fireKey('KeyG');
-  assert.notEqual(ctx.jam.getState().rhythmPattern, prevPat);
-  // A cycles active pads (never off); Shift+A toggles accomp off/on without opening flyout
-  const prevAccomp = ctx.jam.getState().accompTimbre;
-  fireKey('KeyA');
-  assert.notEqual(ctx.jam.getState().accompTimbre, prevAccomp);
-  const activePad = ctx.jam.getState().accompTimbre;
-  fireKey('KeyA');
-  assert.equal(ctx.jam.getState().accompEnabled, true);
-  assert.notEqual(ctx.jam.getState().accompTimbre, activePad);
-  fireKey('KeyA', true);
-  assert.equal(ctx.jam.getState().accompEnabled, false);
-  fireKey('KeyA', true);
-  assert.equal(ctx.jam.getState().accompEnabled, true);
-  const prevBass = ctx.jam.getState().bassEnabled;
-  fireKey('KeyS');
-  assert.equal(ctx.jam.getState().bassEnabled, !prevBass);
-  assert.match(api.el.jamOverlay.innerHTML, /id="jamGrooveSep"/);
-  assert.doesNotMatch(api.el.jamOverlay.innerHTML, /id="jamSpaceBtn"/);
-  const prevNotesHidden = ctx.jam.getState().notesHidden;
-  fireKey('KeyN');
-  assert.equal(ctx.jam.getState().notesHidden, !prevNotesHidden);
-  assert.doesNotThrow(() => {
-    fireKey('Space');
-    keyupListeners[0]({ key: ' ', code: 'Space', shiftKey: false, ctrlKey: false, metaKey: false, altKey: false });
-  });
-  assert.doesNotThrow(() => fireKey('KeyP'));
-  assert.doesNotThrow(() => fireKey('KeyP'));
-
-  // 12. Center circle vertical drag fine-tunes BPM (1 BPM / 6 px, clamped 55..160) without triggering hold-to-stop
-  ctx.jam.setBpm(20);
-  assert.equal(ctx.jam.getState().bpm, 55);
-  ctx.jam.setBpm(999);
-  assert.equal(ctx.jam.getState().bpm, 160);
-  ctx.jam.setBpm(75);
-  assert.equal(ctx.jam.getState().bpm, 75);
-  assert.equal(ctx.jam.getState().bpmRevealed, true);
-  assert.equal(ctx.jam.getState().groovePaused, false);
-
-  drumListeners.get('pointerdown')[0]({ pointerType: 'mouse', button: 0, pointerId: 42, clientX: 180, clientY: 200, target: centerStub, preventDefault: () => {} });
-  for (const fn of winMoveListeners) fn({ pointerType: 'mouse', pointerId: 42, clientX: 180, clientY: 188 });
-  assert.equal(drumSvgStub.classList.contains('dragging-bpm'), true);
-  assert.equal(ctx.jam.getState().bpm, 75);
-  advanceTime(500);
-  assert.equal(ctx.jam.getState().groovePaused, false, 'Vertical drag must cancel hold-to-stop groove timer');
-  for (const fn of winMoveListeners) fn({ pointerType: 'mouse', pointerId: 42, clientX: 180, clientY: 170 });
-  assert.equal(ctx.jam.getState().bpm, 78);
-  for (const fn of winMoveListeners) fn({ pointerType: 'mouse', pointerId: 42, clientX: 180, clientY: 200 });
-  assert.equal(ctx.jam.getState().bpm, 73);
-  for (const fn of winUpListeners) fn({ pointerType: 'mouse', pointerId: 42, clientX: 180, clientY: 200 });
-  assert.equal(drumSvgStub.classList.contains('dragging-bpm'), false);
-  assert.equal(ctx.jam.getState().bpm, 73);
-  // 13. Jam Mode inherits accent color directly from the main player theme (no Jam-only color swipe strip or inline overrides)
-  assert.doesNotMatch(api.el.jamOverlay.innerHTML, /id="jamColorPop"/);
-  const jamBgStub = Object.assign(new window.Element(), { closest: () => null });
-  for (const fn of overlayListeners.get('pointerdown') || []) fn({ pointerType: 'mouse', button: 0, pointerId: 77, clientX: 200, clientY: 300, target: jamBgStub });
-  for (const fn of winMoveListeners) fn({ pointerType: 'mouse', pointerId: 77, clientX: 280, clientY: 302 });
-  assert.equal(api.el.jamOverlay.style.getPropertyValue('--accent'), '');
-  for (const fn of winUpListeners) fn({ pointerType: 'mouse', pointerId: 77, clientX: 280, clientY: 302 });
-
-  // 14. Left-arc flyouts: long-tap toggles open/closed, 10s inactivity auto-hide (reset on interaction), tap outside closes immediately
-  // 14a. Hold drums past 650ms and release -> stays open, removes .holding, suppresses synthetic click
-  ctx.jam.openPanel(null);
-  ctx.jam.setDrumPreset('beat');
-  ctx.jam.setRhythmPattern('straight');
-  drumsBtnStub._emit('pointerdown', { pointerType: 'touch', button: 0, pointerId: 91, clientX: 40, clientY: 200 });
-  advanceTime(280);
-  assert.equal(ctx.jam.getState().activePanel, 'drums');
-  assert.equal(drumsBtnStub.classList.contains('holding'), true);
-  advanceTime(650);
-  for (const fn of winUpListeners) fn({ pointerType: 'touch', pointerId: 91, clientX: 40, clientY: 200 });
-  assert.equal(ctx.jam.getState().activePanel, 'drums');
-  assert.equal(drumsBtnStub.classList.contains('holding'), false);
-  overlayListeners.get('click')[0]({ target: drumsBtnStub });
-  assert.equal(ctx.jam.getState().drumPreset, 'beat');
-  advanceTime(10);
-
-  // 14b. Repeat long-tap on #jamDrumsBtn closes the flyout and suppresses synthetic click
-  drumsBtnStub._emit('pointerdown', { pointerType: 'touch', button: 0, pointerId: 92, clientX: 40, clientY: 200 });
-  advanceTime(280);
-  assert.equal(ctx.jam.getState().activePanel, null);
-  for (const fn of winUpListeners) fn({ pointerType: 'touch', pointerId: 92, clientX: 40, clientY: 200 });
-  overlayListeners.get('click')[0]({ target: drumsBtnStub });
-  assert.equal(ctx.jam.getState().drumPreset, 'beat');
-  advanceTime(10);
-
-  // 14c. Auto-hide after 10s inactivity; clicking a bass pattern inside resets the timer
-  bassBtnStub._emit('pointerdown', { pointerType: 'touch', button: 0, pointerId: 93, clientX: 40, clientY: 240 });
-  advanceTime(280);
-  assert.equal(ctx.jam.getState().activePanel, 'bass');
-  for (const fn of winUpListeners) fn({ pointerType: 'touch', pointerId: 93, clientX: 40, clientY: 240 });
-  advanceTime(9000);
-  assert.equal(ctx.jam.getState().activePanel, 'bass');
-  const bassOctaveBtn = Object.assign(new window.Element(), {
-    getAttribute: (k) => (k === 'data-jam-bass-pattern' ? 'octave' : null),
-    closest: (sel) => (sel.includes('[data-jam-bass-pattern]') || sel.includes('.jam-flyout') ? bassOctaveBtn : null)
-  });
-  overlayListeners.get('click')[0]({ target: bassOctaveBtn });
-  assert.equal(ctx.jam.getState().bassPattern, 'octave');
-  advanceTime(5000); // 14s total since open, 5s since click -> still open
-  assert.equal(ctx.jam.getState().activePanel, 'bass');
-  advanceTime(5100); // >10s since last interaction -> auto-closed
-  assert.equal(ctx.jam.getState().activePanel, null);
-
-  // 14d. Tapping outside closes immediately (petal still plays; bg tap does not arm Clean Mode double-tap)
-  ctx.jam.openPanel('drums');
-  assert.equal(ctx.jam.getState().activePanel, 'drums');
-  const tapPetalStub = Object.assign(new window.Element(), {
-    getAttribute: (k) => (k === 'data-petal' ? '0' : null),
-    closest: (sel) => (sel === '.jam-petal' || sel.includes('#jamDrumSvg') ? tapPetalStub : null)
-  });
-  const tapsBeforeOutside = ctx.jam.getState().tapCount;
-  drumListeners.get('pointerdown')[0]({ pointerType: 'touch', button: 0, pointerId: 94, clientX: 180, clientY: 180, target: tapPetalStub, preventDefault: () => {} });
-  for (const fn of winUpListeners) fn({ pointerType: 'touch', pointerId: 94, clientX: 180, clientY: 180 });
-  assert.equal(ctx.jam.getState().activePanel, null);
-  assert.equal(ctx.jam.getState().tapCount, tapsBeforeOutside + 1);
-
-  ctx.jam.openPanel('drums');
-  const notesBeforeOutside = ctx.jam.getState().notesHidden;
-  for (const fn of overlayListeners.get('pointerdown') || []) fn({ pointerType: 'touch', pointerId: 95, clientX: 15, clientY: 15, target: jamBgStub });
-  overlayListeners.get('click')[0]({ target: jamBgStub, clientX: 15, clientY: 15 });
-  assert.equal(ctx.jam.getState().activePanel, null);
-  assert.equal(ctx.jam.getState().notesHidden, notesBeforeOutside);
-  // Single follow-up tap on empty bg must NOT trigger Clean Mode double-tap
-  for (const fn of overlayListeners.get('pointerdown') || []) fn({ pointerType: 'touch', pointerId: 96, clientX: 15, clientY: 15, target: jamBgStub });
-  overlayListeners.get('click')[0]({ target: jamBgStub, clientX: 15, clientY: 15 });
-  assert.equal(ctx.jam.getState().notesHidden, notesBeforeOutside);
+  void advanceTime;
 });
 
 test('[beta/index.html] Jam Mode fades main music out smoothly on enter and fades back in on exit (including Meditation return)', async () => {
@@ -5589,6 +5869,22 @@ test('[beta/index.html] TTS paste & clipboard reader: no share_target, preserves
   assert.equal(await shareIo.readClipboardToTts(), false);
   assert.equal(toastEl.textContent, 'Clipboard access denied');
 
+  // Mobile (pointer: coarse) disables plain-text paste & clipboard TTS while preserving session paste
+  const origMatchMedia = window.matchMedia;
+  window.matchMedia = (q) => ({ matches: q === '(pointer: coarse)' });
+  try {
+    pastedSessions.length = 0;
+    assert.equal(shareIo.handlePastedText('Обычный текст на мобилке.'), false);
+    assert.equal(ctx.tts.getState().active, false);
+    assert.equal(shareIo.handlePastedText(`https://example.com/#s=${validB64}`), true);
+    assert.equal(pastedSessions.length, 1);
+    clipMode = 'text';
+    assert.equal(await shareIo.readClipboardToTts(), false);
+    assert.equal(ctx.tts.getState().active, false);
+  } finally {
+    window.matchMedia = origMatchMedia;
+  }
+
   // 8. Half-hour chime suspends TTS and auto-resumes on the exact same sentence, restoring music to ducked target
   const soundCtrl = window.TapeBeta.sound.createSoundController({
     el: ctx.el,
@@ -5706,29 +6002,28 @@ test('[beta/index.html] Player Info modal opens on hold of i / Shift+I and branc
     };
   };
 
-  // Verify markup contains Player Info modal without any QR code and with required controls
+  // Verify markup contains Player Info modal without any QR code or mobile TTS button
   const html = readRepoFile('beta/index.html');
   const infoSectionMatch = html.match(/id="infoSheet"[\s\S]*?<\/div>\s*<\/div>\s*<\/div>/);
   assert.ok(infoSectionMatch, 'Expected #infoSheet in beta/index.html');
   const infoHtml = infoSectionMatch[0];
   assert.doesNotMatch(infoHtml, /qrCanvas|Session QR/i, 'Player Info modal must not include QR code');
+  assert.doesNotMatch(infoHtml, /id="infoClipboardBtn"/, 'Mobile TTS button must be removed');
   assert.match(infoHtml, /github\.com\/albi-art\/offline-tape-player/);
   const idxGuide = infoHtml.indexOf('id="infoGuideBtn"');
   const idxShare = infoHtml.indexOf('id="infoShareBtn"');
-  const idxClip = infoHtml.indexOf('id="infoClipboardBtn"');
   const idxFooterLeft = infoHtml.indexOf('class="info-footer-left"');
   const idxJam = infoHtml.indexOf('id="infoJamBtn"');
   const idxMed = infoHtml.indexOf('id="infoMeditationBtn"');
   const idxGh = infoHtml.indexOf('class="info-gh-link"');
-  assert.ok(idxGuide > 0 && idxGuide < idxShare && idxShare < idxClip, 'Expected top actions: Hotkeys/Gestures -> Share QR -> Clipboard');
-  assert.ok(idxClip < idxFooterLeft && idxFooterLeft < idxJam && idxJam < idxMed && idxMed < idxGh, 'Expected footer: Jam & Meditation on left, GitHub on right');
+  assert.ok(idxGuide > 0 && idxGuide < idxShare && idxShare < idxFooterLeft, 'Expected top actions: Hotkeys/Gestures -> Share QR');
+  assert.ok(idxFooterLeft < idxJam && idxJam < idxMed && idxMed < idxGh, 'Expected footer: Jam & Meditation on left, GitHub on right');
   assert.match(infoHtml, /id="infoGuideKeysIco"><svg/);
   assert.match(infoHtml, /id="infoGuideTouchIco" hidden><svg/);
-  assert.match(infoHtml, />TTS</);
   const sheetsCss = readRepoFile('beta/css/sheets.css');
   assert.match(sheetsCss, /grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)/);
 
-  // Desktop branch: hotkeys icon + Read Clipboard hidden
+  // Desktop branch: hotkeys icon visible
   assert.equal(window.TapeBeta.utils.isMobileDevice(), false);
   api.setSheets(false, false, false, true);
   assert.equal(api.el.infoSheet.classList.contains('open'), true);
@@ -5738,7 +6033,6 @@ test('[beta/index.html] Player Info modal opens on hold of i / Shift+I and branc
   assert.equal(api.el.infoMeditationBtn.getAttribute('aria-pressed'), 'false');
   assert.equal(api.el.infoGuideKeysIco.hidden, false);
   assert.equal(api.el.infoGuideTouchIco.hidden, true);
-  assert.equal(api.el.infoClipboardBtn.hidden, true);
   api.setSheets(false, false, true, false);
   assert.equal(api.el.hotkeysSheet.classList.contains('open'), true);
   assert.equal(api.el.hotkeysTitle.textContent, 'Hotkeys');
@@ -5747,7 +6041,7 @@ test('[beta/index.html] Player Info modal opens on hold of i / Shift+I and branc
   assert.match(api.el.hotkeysGrid.innerHTML, /Mouse & Gestures/);
   assert.match(api.el.hotkeysGrid.innerHTML, /RMB \/ bg ↔/);
 
-  // Mobile branch: gestures icon + Read Clipboard visible
+  // Mobile branch: gestures icon visible, no TTS / Read Clipboard entries
   coarse = true;
   assert.equal(window.TapeBeta.utils.isMobileDevice(), true);
   api.setSheets(false, false, false, true);
@@ -5755,11 +6049,11 @@ test('[beta/index.html] Player Info modal opens on hold of i / Shift+I and branc
   assert.equal(api.el.infoGuideBtn.getAttribute('data-tip'), 'Gestures');
   assert.equal(api.el.infoGuideKeysIco.hidden, true);
   assert.equal(api.el.infoGuideTouchIco.hidden, false);
-  assert.equal(api.el.infoClipboardBtn.hidden, false);
   api.setSheets(false, false, true, false);
   assert.equal(api.el.hotkeysTitle.textContent, 'Gestures');
   assert.match(api.el.hotkeysGrid.innerHTML, /Hold i/);
-  assert.match(api.el.hotkeysGrid.innerHTML, /Read Clipboard/);
+  assert.doesNotMatch(api.el.hotkeysGrid.innerHTML, /Read Clipboard|TTS/i);
+  assert.match(api.el.hotkeysGrid.innerHTML, /Jam: X\/Y pad/);
   assert.match(api.el.hotkeysGrid.innerHTML, /Tap clock \(Med\.\)/);
 
   // Shift+I toggles Player Info, Escape closes it
@@ -5841,4 +6135,140 @@ test('[beta/index.html] Player Info modal opens on hold of i / Shift+I and branc
   assert.equal(qrSessionStub.style.display, 'none');
   assert.equal(qrZipStub.style.display, '');
   void advanceTime;
+});
+
+test('[beta/index.html] Launcher quick bar places Meditation right of Jam and supports launcher Meditation state + hotkeys', () => {
+  const html = readRepoFile('beta/index.html');
+  const quickMatch = html.match(/id="launcherQuickBar"[\s\S]*?<\/div>/);
+  assert.ok(quickMatch, 'Expected #launcherQuickBar in beta/index.html');
+  const quickHtml = quickMatch[0];
+  const idxJam = quickHtml.indexOf('id="launcherJamBtn"');
+  const idxMed = quickHtml.indexOf('id="launcherMeditationBtn"');
+  assert.ok(idxJam > 0 && idxMed > idxJam, 'Expected #launcherMeditationBtn immediately to the right of #launcherJamBtn');
+  assert.match(quickHtml, /stroke-dasharray="2\.5 2\.5"/);
+
+  const baseCss = readRepoFile('beta/css/base.css');
+  assert.match(baseCss, /\.launcher-quick-bar\s*\{/);
+  assert.match(baseCss, /body\.launcher-meditation\s+\.fullscreen-open-btn/);
+  assert.match(baseCss, /body\.meditation-bg\s+\.fullscreen-launcher\s*\{\s*background-color:\s*#000000;/);
+
+  const clockCss = readRepoFile('beta/css/clock.css');
+  const idxMaxH = clockCss.indexOf('@media (max-height: 290px)');
+  const idxLauncherMed = clockCss.indexOf('body.launcher-meditation .ambient-widgets');
+  assert.ok(idxMaxH >= 0 && idxLauncherMed > idxMaxH, 'body.launcher-meditation .ambient-widgets must follow @media (max-height: 290px)');
+
+  const { api, window } = loadPlayerModule('beta/index.html');
+  window.HTMLElement = class HTMLElement {};
+  const makeStub = () => {
+    const classes = new Set();
+    const attrs = new Map();
+    const listeners = new Map();
+    return {
+      style: {},
+      classList: {
+        add: (...cs) => cs.forEach((c) => classes.add(c)),
+        remove: (...cs) => cs.forEach((c) => classes.delete(c)),
+        toggle: (c, f) => (f === undefined ? (classes.has(c) ? classes.delete(c) : classes.add(c)) : (f ? classes.add(c) : classes.delete(c))),
+        contains: (c) => classes.has(c)
+      },
+      setAttribute: (k, v) => attrs.set(k, String(v)),
+      getAttribute: (k) => attrs.get(k) ?? null,
+      addEventListener: (t, fn) => {
+        if (!listeners.has(t)) listeners.set(t, []);
+        listeners.get(t).push(fn);
+      },
+      emit: (t, ev = {}) => {
+        for (const fn of listeners.get(t) || []) fn({ preventDefault: () => {}, stopPropagation: () => {}, ...ev });
+      }
+    };
+  };
+
+  const launcher = makeStub();
+  const medBtn = makeStub();
+  api.el.launcher = launcher;
+  api.el.launcherMeditationBtn = medBtn;
+  api.el.openBtn = { click: () => { openClicked += 1; } };
+  let openClicked = 0;
+
+  const state = {
+    curVolume: 0.5,
+    bgNoiseOn: false,
+    bgNoiseVol: 0.35,
+    fadingToPause: false,
+    minimalView: false,
+    uiHidden: false,
+    ambient: { purr: { on: false, vol: 0.35 }, fire: { on: false, vol: 0.35 } }
+  };
+  const noop = () => {};
+  const ctx = {
+    el: api.el,
+    ICONS: {},
+    state,
+    ui: { showToast: noop },
+    library: { savePrefs: noop },
+    timers: { formatStopwatch: (sec) => `${sec}s` },
+    player: {
+      getTargetAudioVolume: () => state.curVolume,
+      setMinimalView: (v) => { state.minimalView = v; },
+      setUiHidden: (v) => { state.uiHidden = Boolean(v); }
+    }
+  };
+  ctx.sound = window.TapeBeta.sound.createSoundController(ctx);
+  ctx.clock = window.TapeBeta.clock.createClockController(ctx);
+
+  // Start Meditation while launcher is visible
+  ctx.clock.setAnalogClock(true, false);
+  ctx.clock.setClockBreath(true, false);
+  assert.equal(window.document.body.classList.contains('launcher-meditation'), true);
+  assert.equal(state.uiHidden, false, 'Launcher meditation must not hide player UI');
+  assert.equal(medBtn.classList.contains('active'), true);
+  assert.equal(medBtn.getAttribute('aria-pressed'), 'true');
+  assert.equal(medBtn.getAttribute('aria-label'), 'Stop Meditation (Shift+M)');
+  assert.equal(medBtn.getAttribute('data-tip'), 'Stop Meditation (Shift+M)');
+
+  // Hotkeys on launcher: Enter is ignored during Meditation, Escape exits, Shift+M toggles
+  const winListeners = new Map();
+  const prevAdd = window.addEventListener;
+  window.addEventListener = (t, fn) => {
+    if (!winListeners.has(t)) winListeners.set(t, []);
+    winListeners.get(t).push(fn);
+  };
+  const fireKey = (ev) => {
+    for (const fn of winListeners.get('keydown') || []) fn({ preventDefault: () => {}, ...ev });
+  };
+  window.TapeBeta.hotkeys.bindHotkeys({
+    el: api.el,
+    getState: () => ({ ...state, clock: ctx.clock.getState() }),
+    actions: {
+      setAnalogClock: (v, p) => ctx.clock.setAnalogClock(v, p),
+      setClockBreath: (v, p) => ctx.clock.setClockBreath(v, p),
+      setUiHidden: (v) => { state.uiHidden = Boolean(v); },
+      setSheets: noop
+    }
+  });
+  window.addEventListener = prevAdd;
+
+  fireKey({ key: 'Enter', code: 'Enter' });
+  assert.equal(openClicked, 0, 'Enter on launcher must be ignored during Meditation');
+
+  fireKey({ key: 'Escape', code: 'Escape' });
+  assert.equal(ctx.clock.getState().breathOn, false);
+  assert.equal(window.document.body.classList.contains('launcher-meditation'), false);
+  assert.equal(medBtn.classList.contains('active'), false);
+  assert.equal(medBtn.getAttribute('aria-pressed'), 'false');
+
+  fireKey({ key: 'M', code: 'KeyM', shiftKey: true });
+  assert.equal(ctx.clock.getState().breathOn, true);
+  assert.equal(window.document.body.classList.contains('launcher-meditation'), true);
+
+  fireKey({ key: 'M', code: 'KeyM', shiftKey: true });
+  assert.equal(ctx.clock.getState().breathOn, false);
+  assert.equal(window.document.body.classList.contains('launcher-meditation'), false);
+
+  // Hiding launcher clears launcher-meditation class on syncAmbientClockShell
+  ctx.clock.setClockBreath(true, false);
+  assert.equal(window.document.body.classList.contains('launcher-meditation'), true);
+  launcher.classList.add('hidden');
+  ctx.clock.syncAmbientClockShell();
+  assert.equal(window.document.body.classList.contains('launcher-meditation'), false);
 });

@@ -27,7 +27,7 @@ Zero-build offline PWA audio player for long mixes, podcasts, and local folders.
 | **Duration** | Toggle `1h20m` ↔ `01:20:00` | Toggle track **Loop (`↻`)** |
 | **Outer Tape Arc** | Switch track *(re-click in Random+: random seek)* · **Swipe up**: full-height playlist · **Swipe down**: toggle Minimal view | Open compact playlist |
 | **Background** | Close open playlist / Show clock *(10 rhythmic taps → `♥ BPM` pulse meter, ~±1–2 BPM)* · **Right-click / 2-finger tap**: toggle all ambient sounds off/on *(restores last mix or white noise)* · **Swipe left/right** *(also on start screen)*: dynamic app color scheme for the session *(luminance-matched hue spectrum, interactive grayscale dimming scale, last color & OLED black mode saved in `tape_prefs`, plus custom/folder image swatches; left edge resets; smoothly fades to black during Meditation)* | Toggle ambient sound *(soft fade; drag up/down: volume)*. Left third purr *(shows animated cat in clock slot; click cat → clock, double-click clock → cat)*, center white noise, right third fire *(synthesized locally, can play together)*. |
-| **About (`i`)** | Toggle `_about.md` | Open **Player Info** *(center icon buttons: **Hotkeys/Gestures** 4-column guide, **App QR** with **Share session** button, **Read Clipboard** on mobile; bottom-left: **Jam Mode** & **Meditation**; bottom-right: **GitHub**)* |
+| **About (`i`)** | Toggle `_about.md` | Open **Player Info** *(center icon buttons: **Hotkeys/Gestures** 4-column guide, **App QR** with **Share session** button; bottom-left: **Jam Mode** & **Meditation**; bottom-right: **GitHub**)* |
 | **Folder** | Pick folder | Save `_state.b64` |
 | **Bottom Bar** | Toggle **Cassette ↔ Minimal view** *(closes open sheet first)* · **Double-click**: hide player & buttons *(click to show)* | Hold center: toggle chime *(half-hour clock + 3/5-note fade chime + `Away` toast after 15m+)* · Hold edge: Stopwatch · Drag ↔: Sleep Timer `15m / 30m / End` · **Swipe ↑/↓**: show / hide clock & cat *(remembers cat on restore; ↑ again: toggle calendar)* |
 | **Shuffle** | Toggle shuffle | — |
@@ -40,9 +40,11 @@ Zero-build offline PWA audio player for long mixes, podcasts, and local folders.
 
 **Mobile Bluetooth ambient:** on mobile with ambient sound active, pausing from UI or headset/lockscreen keeps ambient running smoothly via a silent keepalive stream (2nd **Pause** pauses ambient too); **Next/Previous track** stops keepalive and resumes the current music track without skipping (if ambient was also paused, keeps ambient off). Enabling **Chime** also keeps this silent stream active on pause even with ambient off (so half-hour chimes don't sleep in background), and headset **Play/Pause** toggles your last ambient mix (or white noise by default) on/off.
 
-## TTS Reader
+## TTS Reader *(desktop only)*
 
-Paste plain/Markdown text (`Cmd/Ctrl+V` on desktop) or tap **Read Clipboard** inside **Player Info** (hold `i`) on mobile.
+> **Desktop only:** TTS Reader UI and paste-to-speech are disabled on mobile/touch devices (`pointer: coarse`), because Android Chrome suspends `speechSynthesis` in the background.
+
+Paste plain/Markdown text (`Cmd/Ctrl+V`).
 
 - **Text Cleanup:** Markdown formatting, bare URLs, and long code blocks are stripped; sentences are split safely for browser `speechSynthesis`.
 - **Smooth Audio Crossfade:** TTS starts immediately inside the music; music ducks softly after a short lead-in and swells back immediately on pause/stop while speech finishes its current word boundary.
@@ -51,16 +53,16 @@ Paste plain/Markdown text (`Cmd/Ctrl+V` on desktop) or tap **Read Clipboard** in
 
 ## Jam Mode
 
-Procedural Web Audio play-along mode built around a 10-petal pentatonic glucophone (`2` octaves) with built-in **Space** reverb (`3.8s`).
+Procedural Web Audio play-along mode built around an event-driven circular **X/Y Auto-Solo** pad styled after the EQ dotted trackball sphere (`Canvas`, no `requestAnimationFrame` loop, no blur/shadow filters) with a single shared `ConvolverNode` reverb bus, subtle default stereo stage, and a `35ms / 0.18s` lookahead scheduler.
 
-- **Open / Exit:** click the circle during **Meditation**, tap the glucophone icon on the start screen, click **Jam Mode** in **Player Info**, or press `Shift+J` *(smoothly fades main audio out/in)*. Click the bottom-left exit door button or press `Esc` to exit.
-- **Instrument:** curved top arcs switch key register (`A (F#m)` · `C (Am)` · `E (C#m)`); right arc switches solo timbre (**Glucophone**, **Xylophone** · sustained **Flute**, **Trumpet**, **Saxophone**). Slide across petals to play glissandos *(works with touch and mouse; multi-touch chords play freely)*.
-- **Tempo & Rhythm Section:** tap center or press `Space` to set BPM (`55–160`, auto-starts **Shaker**); drag center ↑/↓ to fine-tune; hold center (`450ms`) or `Space` to stop/resume the groove. After 10 taps (or tap-tempo), the left arc unlocks:
-  - **Drums** — click cycles `Off → Shaker → Kick+Shaker → Beat`; hover / hold toggles groove (`Straight`, `Syncopated`, `Triplet`, `Reggae` — One Drop + offbeat skank; auto-hides after `10s`, tap outside, or repeat hold).
-  - **Bass** — toggle; hover / hold toggles pattern (`Drone`, `Groove`, `Octave`).
-  - **Accompaniment** — click cycles `Off → Hammond → Choir`; hover / hold toggles pattern (`Pad`, `Pulse`, `Arp`), chord length (`½` / `1` bar), and 4 presets (`○ □ ◇ ⬭`).
-- **Chord Loop & Clean Mode:** bottom curved 4-bar arc uses degree notation (`1, 5, 6m, 4, 3⁷, 2⁷`; hold any cell to replace its chord). Double-tap or right-click the empty background to toggle Clean Mode (hides degree labels, shows digit key hints and chord-quality border cues).
-- **Jam Hotkeys / Gestures Modal:** bottom-right button (or `.` / `/`) opens a centered 4-column modal listing Jam shortcuts on desktop and touch gestures on mobile (`Esc` closes modal first, then exits Jam Mode).
+- **Open / Exit:** click the circle during **Meditation**, tap the Jam icon on the start screen, click **Jam Mode** in **Player Info**, or press `Shift+J` *(smoothly fades main audio out/in)*. Click the bottom-left exit door button or press `Esc` to exit *(stops auto-solo and backing immediately)*.
+- **X/Y Auto-Solo Pad:**
+  - **Y (vertical):** melodic pitch center (lower at bottom, higher at top).
+  - **X (horizontal):** note density (`~28%` sparse left → `~82%` dense right).
+  - After lifting your finger/mouse, auto-solo keeps playing around the last coordinates (stepping `±1..±2` scale degrees, `velocity` `0.55–0.95`, strictly clamped on key changes). The first tap on the pad also starts **Shaker** drums automatically, and tapping the same spot on the pad (3+ times) sets the tempo (BPM).
+- **Instrument & Key:** orbital ring places 3 minimal unlabeled key pills at the top (`A (F#m)` · `C (Am)` · `E (C#m)`), a metronome tempo icon at the bottom (`55–160` BPM, tap / drag ↑↓ / hold to stop/resume, flashes large translucent BPM in the pad center), 5 backing controls on the left, and 5 melody timbres on the right (**Glucophone**, **Xylophone**, **Flute**, **Trumpet**, **Saxophone**), each playing its own part — clicking the last active instrument deactivates Auto-Solo. Wind timbres (**Flute**, **Trumpet**, **Saxophone**) play smooth sustained legato phrases with occasional 2-voice polyphony. Jam master volume stays synced with the player volume.
+- **Rhythm Section, Chords & Compositions:** left column controls **Drums** (`Off → Shaker → Kick+Shaker → Beat`; hover/hold: groove `Straight / Syncopated / Triplet / Reggae`), **Bass** (`Drone / Groove / Octave`), **Accompaniment** (`Off → Hammond → Choir`; hover/hold: `Pad / Pulse / Arp`, 4 presets `○ □ ◇ ⬭`), and **Compositions** *(music note icon — 6 full scenes: Doo-Wop, Vinyl Jazz, Sunny Drive, Sunset, Lo-Fi, Andalusian; each sets its own chords, groove, bass, accompaniment, BPM, key, curated solo instruments, and chord-following Auto-Solo motif)*. A 4-segment arc along the outer bottom rim of the pad shows the chord loop (hold any segment to replace from 8 chords: `1, 5, 6m, 4, 3⁷, 2⁷, 4m, 2m`), and a quiet `½ / 1` bar toggle appears beside the tempo icon while chords are active. Bottom bar mirrors the main player with an **Ambient** button *(click: toggle all; hover/hold: **Purr / White Noise / Fire**)*, a horizontal **Volume** rail *(drag/scroll)*, and a 3-mode **Spatial** button (`Off → Speakers → Headphones`). Double-tap or right-click background toggles Clean Mode.
+- **Jam Hotkeys / Gestures Modal:** bottom-right button (or `.` / `/`) opens a centered 4-column modal (`Esc` closes modal first, then exits Jam Mode).
 
 ## Shortcuts
 
@@ -79,7 +81,7 @@ Procedural Web Audio play-along mode built around a 10-petal pentatonic glucopho
 | `A` / `Shift+A` | Cycle **Spatial Audio** (`Off → Speakers → Headphones → Vocal Cut`) / Toggle **Vocal Cut** |
 | `E` | Toggle **EQ** *(Flat ↔ last non-zero)* |
 | `C` / `Shift+C` | Toggle analog clock / current-week arc |
-| `Shift+M` | Start / End **Meditation** |
+| `Shift+M` | Start / End **Meditation** *(also on start screen)* |
 | `Shift+J` | Toggle **Jam Mode** |
 | `Shift+T` / `Shift+W` | Toggle chime / **Stopwatch** |
 | `P` / `I` | Toggle **Playlist** / `_about.md` |
@@ -91,7 +93,7 @@ Procedural Web Audio play-along mode built around a 10-petal pentatonic glucopho
 | `.` / `/` | Show 4-column Hotkeys / Gestures modal |
 | `Esc` | Close popups & sheets / Show hidden player |
 
-> **Inside Jam Mode:** `1–0` petals (`1–5` left bottom→top, `6–0` right top→bottom) · `Space` tap tempo / hold groove · `Enter` / `P` stop/resume groove · `K` key · `I` instrument · `D` / `Shift+D` drums · `G` groove · `S` bass · `A` / `Shift+A` accompaniment · `N` Clean Mode · `.` / `/` Jam hotkeys · `Esc` close modal / exit Jam.
+> **Inside Jam Mode:** `↑ / ↓` pitch center · `← / →` note density · `Alt+↑ / ↓` Jam volume · `Space` tap tempo / hold stop-resume · `Enter` / `P` stop/resume · `K` key · `I` / `Shift+I` instrument / solo on-off *(restores active set)* · `D` / `Shift+D` drums · `G` groove · `S` bass · `Shift+S` Spatial · `A` / `Shift+A` accompaniment · `N` Clean Mode · `.` / `/` Jam hotkeys · `Esc` close modal / exit Jam.
 
 ## Folder Files (Optional)
 
