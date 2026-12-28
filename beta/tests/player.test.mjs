@@ -4192,13 +4192,15 @@ test('[beta/index.html] Jam Mode lifecycle: radio solo motif, 5-min rotation, 1-
   window.Element = class Element {};
   window.HTMLElement = class HTMLElement extends window.Element {};
 
-  // Static audit: zero requestAnimationFrame / shadowBlur / blur() in Jam files
+  // Static audit: zero requestAnimationFrame / shadowBlur / drop-shadow in Jam files; blur only on .jam-zen-backdrop
   const jamSrc = readRepoFile('beta/js/jam.js');
   const jamAudioSrc = readRepoFile('beta/js/jam-audio.js');
   const jamCssSrc = readRepoFile('beta/css/jam.css');
   assert.doesNotMatch(jamSrc, /requestAnimationFrame|shadowBlur/);
   assert.doesNotMatch(jamAudioSrc, /requestAnimationFrame/);
-  assert.doesNotMatch(jamCssSrc, /backdrop-filter:\s*blur|filter:\s*drop-shadow/);
+  assert.doesNotMatch(jamCssSrc, /filter:\s*drop-shadow/);
+  const jamCssWithoutZenBackdrop = jamCssSrc.replace(/\.jam-zen-backdrop\s*\{[^}]*\}/, '');
+  assert.doesNotMatch(jamCssWithoutZenBackdrop, /backdrop-filter:\s*blur/);
 
   const overlayListeners = new Map();
   const canvasListeners = new Map();
@@ -6553,4 +6555,208 @@ test('[beta/index.html] launcher-to-Jam stashes unstarted ambient prefs, keeps b
   assert.equal(state.ambient.fire.on, true);
   assert.equal(ambBtnStub.classList.contains('active'), true);
   ctx.jam.close();
+});
+
+test('[beta/index.html] Zen Mode: meditative audio profile, breathing LP filter, button placement, wakeLock, and long-press exit', async () => {
+  const { api, window, advanceTime } = loadPlayerModule('beta/index.html');
+  window.Element = class Element {};
+  const ja = window.TapeBeta.jamAudio;
+
+  // 1. Zen motif resolution adds organic rests & gentle rubato while keeping anchor notes
+  const motif = ja.buildCuratedMotif(1, { stepsPerBar: 16, loopBars: 4, beatsPerCell: 2, rhythmPattern: 'straight' });
+  const regularEvs = ja.resolveMotifEvents(motif, { keyId: 'Am', x: 1.0, y: 0.5 });
+  const zenEvs = ja.resolveMotifEvents(motif, { keyId: 'Am', x: 1.0, y: 0.5, zenMode: true, zenSeed: 42 });
+  assert.ok(zenEvs.length >= 3 && zenEvs.length < regularEvs.length, 'Zen mode drops non-anchor notes for organic silence');
+  assert.ok(zenEvs.some((e) => (e.rubatoSec || 0) > 0), 'Zen mode adds gentle positive rubato drift');
+
+  // 2. Live 28s breathing low-pass filter (AudioContext LFO, zero rAF) and Zen OfflineAudioContext render
+  const makeAudioBuffer = (channels, length, sampleRate) => {
+    const chData = Array.from({ length: channels }, () => new Float32Array(length));
+    return { numberOfChannels: channels, length, sampleRate, getChannelData: (c) => chData[c] };
+  };
+  const makeParam = (val = 0) => ({
+    value: val,
+    setValueAtTime(v) { this.value = v; },
+    linearRampToValueAtTime(v) { this.value = v; },
+    exponentialRampToValueAtTime(v) { this.value = v; },
+    cancelScheduledValues() {}
+  });
+  const makeNode = () => ({ connect() {}, disconnect() {}, start() {}, stop() {} });
+  window.OfflineAudioContext = class FakeOfflineCtx {
+    constructor(channels, length, sampleRate) {
+      this.channels = channels;
+      this.length = length;
+      this.sampleRate = sampleRate;
+      this.currentTime = 0;
+      this.destination = {};
+    }
+    createBuffer(c, l, sr) { return makeAudioBuffer(c, l, sr); }
+    createGain() { return { ...makeNode(), gain: makeParam(1) }; }
+    createOscillator() { return { ...makeNode(), type: 'sine', frequency: makeParam(440) }; }
+    createBiquadFilter() { return { ...makeNode(), type: 'lowpass', frequency: makeParam(1200), Q: makeParam(1) }; }
+    createStereoPanner() { return { ...makeNode(), pan: makeParam(0) }; }
+    createDelay() { return { ...makeNode(), delayTime: makeParam(0.38) }; }
+    createConvolver() { return { ...makeNode(), buffer: null }; }
+    createDynamicsCompressor() { return { ...makeNode(), threshold: makeParam(-10), knee: makeParam(18), ratio: makeParam(4) }; }
+    createBufferSource() { return { ...makeNode(), buffer: null, loop: false }; }
+    async startRendering() { return makeAudioBuffer(2, this.length, this.sampleRate); }
+  };
+  const liveAc = {
+    sampleRate: 8000,
+    currentTime: 0,
+    destination: {},
+    createBuffer: (c, l, sr) => makeAudioBuffer(c, l, sr),
+    createGain: () => ({ ...makeNode(), gain: makeParam(1) }),
+    createOscillator: () => ({ ...makeNode(), type: 'sine', frequency: makeParam(440) }),
+    createBiquadFilter: () => ({ ...makeNode(), type: 'lowpass', frequency: makeParam(18000), Q: makeParam(0.7) }),
+    createStereoPanner: () => ({ ...makeNode(), pan: makeParam(0) }),
+    createDynamicsCompressor: () => ({ ...makeNode(), threshold: makeParam(-10), knee: makeParam(18), ratio: makeParam(4) }),
+    createBufferSource: () => ({ ...makeNode(), buffer: null, loop: false })
+  };
+  const eng = ja.createJamAudioEngine(() => liveAc);
+  eng.setConfig({ bpm: 44, keyId: 'Am', beatsPerCell: 4, loopBars: 4, drumPreset: 'off', bassEnabled: true, bassPattern: 'drone', accompEnabled: true, accompPattern: 'pad', grid: ['i', 'VI', 'III', 'VII'], autoSoloEnabled: true, melodyTimbre: 'glucophone', soloMotif: motif, zenMode: true, zenSeed: 7 });
+  const renderedZen = await eng.renderLoopBuffer(eng.getConfig());
+  assert.ok(renderedZen && renderedZen.buffer, 'Zen OfflineAudioContext render completes cleanly');
+  const zOn = eng.getZenFilterState();
+  assert.equal(zOn.enabled, true);
+  assert.ok(zOn.frequency < 3000, 'Zen engages warm low-pass filter');
+  assert.ok(zOn.lfoFrequency > 0.025 && zOn.lfoFrequency < 0.05, 'Zen LFO breathes with ~20-40s period');
+  assert.ok(zOn.lfoDepth > 0, 'Zen LFO depth is active');
+  eng.setConfig({ zenMode: false });
+  const zOff = eng.getZenFilterState();
+  assert.equal(zOff.enabled, false);
+  assert.equal(zOff.frequency, 18000);
+  assert.equal(zOff.lfoDepth, 0);
+
+  // 3. UI placement, WakeLock, accidental tap immunity, gentle swipe, 1.65s long-press exit, and Escape exit
+  let wlRequested = 0;
+  let wlReleased = 0;
+  Object.defineProperty(window.navigator, 'wakeLock', {
+    configurable: true,
+    value: {
+      request: async () => {
+        wlRequested += 1;
+        return { addEventListener() {}, release: async () => { wlReleased += 1; } };
+      }
+    }
+  });
+  const makeCls = () => {
+    const set = new Set();
+    return {
+      add: (...cs) => cs.forEach((c) => set.add(c)),
+      remove: (...cs) => cs.forEach((c) => set.delete(c)),
+      toggle: (c, f) => (f === undefined ? (set.has(c) ? set.delete(c) : set.add(c)) : (f ? set.add(c) : set.delete(c))),
+      contains: (c) => set.has(c)
+    };
+  };
+  const makeStub = () => {
+    const attrs = new Map();
+    const listeners = new Map();
+    return {
+      width: 320,
+      height: 320,
+      style: {},
+      classList: makeCls(),
+      setAttribute: (k, v) => attrs.set(k, String(v)),
+      getAttribute: (k) => attrs.get(k) ?? null,
+      getBoundingClientRect: () => ({ left: 0, top: 0, width: 320, height: 320 }),
+      getContext: () => ({ clearRect() {}, beginPath() {}, moveTo() {}, lineTo() {}, arc() {}, fill() {}, stroke() {}, save() {}, restore() {}, clip() {}, fillText() {} }),
+      addEventListener: (t, fn) => {
+        if (!listeners.has(t)) listeners.set(t, []);
+        listeners.get(t).push(fn);
+      },
+      listeners
+    };
+  };
+  const winListeners = new Map();
+  const origAddWin = window.addEventListener.bind(window);
+  window.addEventListener = (t, fn, opts) => {
+    if (!winListeners.has(t)) winListeners.set(t, []);
+    winListeners.get(t).push(fn);
+    return origAddWin(t, fn, opts);
+  };
+  const xyWrapStub = makeStub();
+  const canvasStub = makeStub();
+  const zenBtnStub = makeStub();
+  const overlayStub = makeStub();
+  overlayStub.innerHTML = '';
+  overlayStub.querySelector = (sel) => {
+    if (sel === '#jamXyWrap') return xyWrapStub;
+    if (sel === '#jamXyCanvas') return canvasStub;
+    if (sel === '#jamZenBtn') return zenBtnStub;
+    return null;
+  };
+  overlayStub.querySelectorAll = () => [];
+  api.el.jamOverlay = overlayStub;
+
+  const ctx = {
+    el: api.el,
+    state: { curVolume: 0.8, isMuted: false, bgNoiseOn: false, ambient: { purr: { on: false }, fire: { on: false } } },
+    ui: { showToast() {}, hideTooltip() {} },
+    sound: { getSharedAudioCtx: () => null, syncJamKeepalive() {} }
+  };
+  const jam = ja ? window.TapeBeta.jam.createJamController(ctx) : null;
+  assert.ok(jam);
+  jam.open();
+
+  // Button sits strictly between #jamAmbientWrap and #jamSpatialWrap with Russian aria-label
+  const ambIdx = overlayStub.innerHTML.indexOf('id="jamAmbientWrap"');
+  const zenIdx = overlayStub.innerHTML.indexOf('id="jamZenBtn"');
+  const spIdx = overlayStub.innerHTML.indexOf('id="jamSpatialWrap"');
+  assert.ok(ambIdx > 0 && zenIdx > ambIdx && spIdx > zenIdx, '#jamZenBtn sits between Ambient and Spatial');
+  assert.match(overlayStub.innerHTML, /id="jamZenBtn"[^>]*aria-label="Дзен-режим"/);
+  assert.match(overlayStub.innerHTML, /id="jamZenBackdrop"/);
+  assert.match(overlayStub.innerHTML, /id="jamZenExitRing"/);
+
+  // Set upbeat starting state, then enter Zen Mode via button click
+  jam.setBpm(72);
+  jam.setDrumPreset('beat');
+  jam.setBassEnabled(true);
+  jam.setBassPattern('octave');
+  jam.setAccompPattern('arp');
+  jam.setPadFloat(false);
+  const zenClickTarget = Object.assign(new window.Element(), { closest: (sel) => (sel.includes('#jamZenBtn') ? zenClickTarget : null) });
+  overlayStub.listeners.get('click')[0]({ target: zenClickTarget });
+  await Promise.resolve();
+  assert.equal(jam.isZenMode(), true);
+  assert.equal(overlayStub.classList.contains('zen-mode'), true);
+  assert.equal(jam.getState().padFloatActive, true);
+  assert.equal(jam.getState().bpm, 46);
+  assert.equal(jam.getState().drumPreset, 'off');
+  assert.equal(jam.getState().bassPattern, 'drone');
+  assert.equal(jam.getState().accompPattern, 'pad');
+  assert.equal(wlRequested, 1, 'Requests Wake Lock on Zen entry');
+
+  // Background tap and short pad tap do NOT exit Zen Mode
+  const bgTarget = Object.assign(new window.Element(), { closest: () => null });
+  overlayStub.listeners.get('click')[0]({ target: bgTarget, clientX: 20, clientY: 20 });
+  assert.equal(jam.isZenMode(), true);
+  canvasStub.listeners.get('pointerdown')[0]({ pointerType: 'touch', button: 0, pointerId: 1, clientX: 160, clientY: 160, preventDefault() {} });
+  advanceTime(400);
+  assert.equal(xyWrapStub.classList.contains('zen-holding'), true, 'Hold shows progress ring');
+  for (const fn of winListeners.get('pointerup') || []) fn({ pointerId: 1 });
+  assert.equal(xyWrapStub.classList.contains('zen-holding'), false, 'Early release cancels progress ring');
+  assert.equal(jam.isZenMode(), true, 'Short hold does not exit Zen Mode');
+
+  // Gentle swipe on pad adjusts (xyX, xyY) softly without exiting Zen or stopping autopilot
+  canvasStub.listeners.get('pointerdown')[0]({ pointerType: 'touch', button: 0, pointerId: 2, clientX: 160, clientY: 160, preventDefault() {} });
+  for (const fn of winListeners.get('pointermove') || []) fn({ pointerId: 2, clientX: 240, clientY: 100 });
+  assert.equal(xyWrapStub.classList.contains('zen-holding'), false);
+  for (const fn of winListeners.get('pointerup') || []) fn({ pointerId: 2 });
+  assert.equal(jam.isZenMode(), true);
+  assert.equal(jam.getState().padFloatActive, true);
+  assert.ok(jam.getState().xyX > 0.65 && jam.getState().xyY > 0.6);
+
+  // Full 1.65s long-press exits Zen Mode, releases Wake Lock, and restores previous Jam state
+  canvasStub.listeners.get('pointerdown')[0]({ pointerType: 'touch', button: 0, pointerId: 3, clientX: 160, clientY: 160, preventDefault() {} });
+  advanceTime(1700);
+  assert.equal(jam.isZenMode(), false);
+  assert.equal(overlayStub.classList.contains('zen-mode'), false);
+  assert.equal(wlReleased, 1, 'Releases Wake Lock on Zen exit');
+  assert.equal(jam.getState().bpm, 72);
+  assert.equal(jam.getState().drumPreset, 'beat');
+  assert.equal(jam.getState().bassPattern, 'octave');
+  assert.equal(jam.getState().accompPattern, 'arp');
+  assert.equal(jam.getState().padFloatActive, false);
+  jam.close();
 });

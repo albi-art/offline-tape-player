@@ -17,6 +17,7 @@
         if (el.jamOverlay?.classList.contains('open')) {
           e.preventDefault();
           if (actions.isJamHotkeysOpen?.()) actions.closeJamHotkeys?.();
+          else if (actions.isJamZenMode?.()) actions.exitJamZenMode?.();
           else actions.closeJamMode?.();
           return;
         }

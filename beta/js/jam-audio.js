@@ -744,9 +744,15 @@
     const span = Math.max(0, scale.length - 3);
     const baseIdx = Math.round(1 + cy * span);
     const maxIdx = scale.length - 1;
+    const zenMode = Boolean(opts.zenMode);
+    let zenRngState = (Math.floor(Number(opts.zenSeed)) || 1) >>> 0;
+    const zenRand = () => {
+      zenRngState = (Math.imul(zenRngState, 1664525) + 1013904223) >>> 0;
+      return zenRngState / 4294967296;
+    };
 
-    /** @type {Array<{ step: number, noteIdx: number, midi: number, velocity: number, durSteps: number }>} */
-    const out = [];
+    /** @type {Array<{ step: number, noteIdx: number, midi: number, velocity: number, durSteps: number, rubatoSec?: number }>} */
+    const candidates = [];
     for (const ev of motif.events) {
       if (ev.priority > threshold) continue;
       // Gently taper notes that just crossed the X density threshold
@@ -754,13 +760,45 @@
       const edgeMul = edgeDist < 0.1 ? 0.72 + (edgeDist / 0.1) * 0.28 : 1;
       const noteIdx = Math.max(0, Math.min(maxIdx, baseIdx + ev.degOffset));
       const velocity = Math.max(0.25, Math.min(1, ev.vel * edgeMul));
-      out.push({
+      candidates.push({
         step: ev.step,
         noteIdx,
         midi: scale[noteIdx].midi,
         velocity: Number(velocity.toFixed(3)),
-        durSteps: ev.durSteps || 2
+        durSteps: ev.durSteps || 2,
+        priority: ev.priority
       });
+    }
+    if (!zenMode) return candidates;
+    const minKeep = Math.min(3, candidates.length);
+    const out = [];
+    for (const c of candidates) {
+      const isAnchor = (c.priority ?? 0) <= 0.22;
+      if (!isAnchor && zenRand() < 0.35) continue;
+      out.push({
+        step: c.step,
+        noteIdx: c.noteIdx,
+        midi: c.midi,
+        velocity: Number((c.velocity * 0.9).toFixed(3)),
+        durSteps: c.durSteps,
+        rubatoSec: Number((zenRand() * 0.032).toFixed(4))
+      });
+    }
+    if (out.length < minKeep) {
+      const sorted = [...candidates].sort((a, b) => (a.priority ?? 0) - (b.priority ?? 0));
+      for (const c of sorted) {
+        if (out.length >= minKeep) break;
+        if (out.some((o) => o.step === c.step && o.midi === c.midi)) continue;
+        out.push({
+          step: c.step,
+          noteIdx: c.noteIdx,
+          midi: c.midi,
+          velocity: Number((c.velocity * 0.9).toFixed(3)),
+          durSteps: c.durSteps,
+          rubatoSec: Number((zenRand() * 0.032).toFixed(4))
+        });
+      }
+      out.sort((a, b) => a.step - b.step);
     }
     return out;
   }
@@ -862,7 +900,7 @@
    * Build a mix bus inside any AudioContext or OfflineAudioContext.
    * @param {any} ac
    * @param {any} outTarget
-   * @param {{ withReverb?: boolean, reverbDurSec?: number, masterVol?: number }} [opts]
+   * @param {{ withReverb?: boolean, reverbDurSec?: number, zenMode?: boolean, masterVol?: number }} [opts]
    */
   function createMixBus(ac, outTarget, opts = {}) {
     const master = ac.createGain();
@@ -906,24 +944,61 @@
     let wetHigh = null;
     if (opts.withReverb && typeof ac.createConvolver === 'function') {
       try {
-        const impulse = createReverbImpulse(ac, opts.reverbDurSec ?? 1.6, 1.95);
+        const isZenBus = Boolean(opts.zenMode);
+        const impulse = createReverbImpulse(ac, opts.reverbDurSec ?? (isZenBus ? 3.4 : 1.6), isZenBus ? 2.3 : 1.95);
         if (impulse) {
           const send = ac.createGain();
-          safeSet(send.gain, 0.9, ac.currentTime || 0);
+          safeSet(send.gain, isZenBus ? 1.05 : 0.9, ac.currentTime || 0);
           const conv = ac.createConvolver();
           conv.buffer = impulse;
           send.connect(conv);
           conv.connect(master);
           reverb = send;
+          if (isZenBus && typeof ac.createDelay === 'function') {
+            try {
+              const mkDelay = (/** @type {number} */ delaySec, /** @type {number} */ panVal) => {
+                const d = ac.createDelay(1.0);
+                safeSet(d.delayTime, delaySec, ac.currentTime || 0);
+                const fb = ac.createGain();
+                safeSet(fb.gain, 0.26, ac.currentTime || 0);
+                const dOut = ac.createGain();
+                safeSet(dOut.gain, 0.34, ac.currentTime || 0);
+                /** @type {any} */
+                let tap = d;
+                if (typeof ac.createBiquadFilter === 'function') {
+                  const lp = ac.createBiquadFilter();
+                  lp.type = 'lowpass';
+                  safeSet(lp.frequency, 2200, ac.currentTime || 0);
+                  d.connect(lp);
+                  tap = lp;
+                }
+                tap.connect(fb);
+                fb.connect(d);
+                tap.connect(dOut);
+                if (panVal && typeof ac.createStereoPanner === 'function') {
+                  const p = ac.createStereoPanner();
+                  safeSet(p.pan, panVal, ac.currentTime || 0);
+                  dOut.connect(p);
+                  p.connect(master);
+                } else {
+                  dOut.connect(master);
+                }
+                dOut.connect(conv);
+                send.connect(d);
+              };
+              mkDelay(0.38, -0.32);
+              mkDelay(0.57, 0.32);
+            } catch {}
+          }
           const mkSend = (/** @type {number} */ level) => {
             const g = ac.createGain();
             safeSet(g.gain, level, ac.currentTime || 0);
             g.connect(send);
             return g;
           };
-          wetLow = mkSend(0.28);
-          wetMid = mkSend(0.48);
-          wetHigh = mkSend(0.68);
+          wetLow = mkSend(isZenBus ? 0.42 : 0.28);
+          wetMid = mkSend(isZenBus ? 0.64 : 0.48);
+          wetHigh = mkSend(isZenBus ? 0.84 : 0.68);
         }
       } catch {}
     }
@@ -999,17 +1074,21 @@
    * @param {number} vel
    * @param {any} [customTimbre]
    */
-  function synthPercNote(bus, midi, timbre, t, vel, customTimbre) {
+  function synthPercNote(bus, midi, timbre, t, vel, customTimbre, zenMode = false) {
     const { ac, master } = bus;
     const freq = midiToFreq(midi);
     const v = Math.max(0.15, Math.min(1, Number.isFinite(Number(vel)) ? Number(vel) : 1));
+    const overtoneMul = zenMode ? 0.45 : 1;
+    const noiseMul = zenMode ? 0.15 : 1;
 
     if (timbre === 'random') {
       const p = customTimbre && typeof customTimbre === 'object' ? customTimbre : DEFAULT_RANDOM_TIMBRE;
+      const atk = zenMode ? Math.max(0.055, (p.attack || 0.006) * 4) : (p.attack || 0.006);
+      const dec = zenMode ? (p.decay || 0.62) * 2.1 : (p.decay || 0.62);
       const env = ac.createGain();
       safeSet(env.gain, 0.0001, t);
-      safeLinear(env.gain, 0.34 * v, t + (p.attack || 0.006));
-      safeExp(env.gain, 0.0001, t + (p.decay || 0.62));
+      safeLinear(env.gain, 0.34 * v, t + atk);
+      safeExp(env.gain, 0.0001, t + dec);
 
       const osc1 = ac.createOscillator();
       osc1.type = p.wave === 'triangle' ? 'triangle' : 'sine';
@@ -1031,7 +1110,7 @@
       const ov1g = ac.createGain();
       ov1.type = 'sine';
       safeSet(ov1.frequency, freq * (p.ov1Ratio || 2.0), t);
-      safeSet(ov1g.gain, (p.ov1Gain || 0.14) * (0.65 + v * 0.5), t);
+      safeSet(ov1g.gain, (p.ov1Gain || 0.14) * overtoneMul * (0.65 + v * 0.5), t);
       safeExp(ov1g.gain, 0.0001, t + (p.ov1Decay || 0.18));
       ov1.connect(ov1g);
       ov1g.connect(carrierOut);
@@ -1040,28 +1119,30 @@
       const ov2g = ac.createGain();
       ov2.type = 'sine';
       safeSet(ov2.frequency, freq * (p.ov2Ratio || 3.0), t);
-      safeSet(ov2g.gain, (p.ov2Gain || 0.06) * (0.55 + v * 0.65), t);
+      safeSet(ov2g.gain, (p.ov2Gain || 0.06) * overtoneMul * (0.55 + v * 0.65), t);
       safeExp(ov2g.gain, 0.0001, t + (p.ov2Decay || 0.06));
       ov2.connect(ov2g);
       ov2g.connect(carrierOut);
 
-      if ((p.noiseGain || 0) > 0) {
-        playNoiseBurst(bus, 'bandpass', Math.min(4800, p.noiseFreq || 2100), 1.4, t, 0.013, (p.noiseGain || 0.04) * v, p.pan || 0);
+      if ((p.noiseGain || 0) > 0 && noiseMul > 0) {
+        playNoiseBurst(bus, 'bandpass', Math.min(4800, p.noiseFreq || 2100), 1.4, t, 0.013, (p.noiseGain || 0.04) * noiseMul * v, p.pan || 0);
       }
       routeDry(bus, env, p.pan || 0);
-      routeWet(bus, env, p.reverbSend ?? 0.30);
+      routeWet(bus, env, zenMode ? 0.68 : (p.reverbSend ?? 0.30));
 
-      safeStart(osc1, t); safeStop(osc1, t + (p.decay || 0.62) + 0.04);
+      safeStart(osc1, t); safeStop(osc1, t + dec + 0.04);
       safeStart(ov1, t); safeStop(ov1, t + (p.ov1Decay || 0.18) + 0.03);
       safeStart(ov2, t); safeStop(ov2, t + (p.ov2Decay || 0.06) + 0.03);
       return;
     }
 
     if (timbre === 'xylophone') {
+      const atk = zenMode ? 0.055 : 0.004;
+      const dec = zenMode ? 1.1 : 0.34;
       const env = ac.createGain();
       safeSet(env.gain, 0.0001, t);
-      safeLinear(env.gain, 0.34 * v, t + 0.004);
-      safeExp(env.gain, 0.0001, t + 0.34);
+      safeLinear(env.gain, 0.34 * v, t + atk);
+      safeExp(env.gain, 0.0001, t + dec);
 
       const osc1 = ac.createOscillator();
       osc1.type = 'sine';
@@ -1072,7 +1153,7 @@
       const ov1g = ac.createGain();
       ov1.type = 'sine';
       safeSet(ov1.frequency, freq * 3.0, t);
-      safeSet(ov1g.gain, 0.22 * (0.65 + v * 0.5), t);
+      safeSet(ov1g.gain, 0.22 * overtoneMul * (0.65 + v * 0.5), t);
       safeExp(ov1g.gain, 0.0001, t + 0.055);
       ov1.connect(ov1g);
       ov1g.connect(env);
@@ -1081,26 +1162,28 @@
       const ov2g = ac.createGain();
       ov2.type = 'sine';
       safeSet(ov2.frequency, freq * 3.98, t);
-      safeSet(ov2g.gain, 0.1 * (0.55 + v * 0.65), t);
+      safeSet(ov2g.gain, 0.1 * overtoneMul * (0.55 + v * 0.65), t);
       safeExp(ov2g.gain, 0.0001, t + 0.035);
       ov2.connect(ov2g);
       ov2g.connect(env);
 
-      playNoiseBurst(bus, 'highpass', 1800, 1.0, t, 0.012, 0.06 * v, 0.2);
+      playNoiseBurst(bus, 'highpass', 1800, 1.0, t, 0.012, 0.06 * noiseMul * v, 0.2);
       routeDry(bus, env, 0.2);
-      routeWet(bus, env, 0.2);
+      routeWet(bus, env, zenMode ? 0.68 : 0.2);
 
-      safeStart(osc1, t); safeStop(osc1, t + 0.36);
+      safeStart(osc1, t); safeStop(osc1, t + dec + 0.04);
       safeStart(ov1, t); safeStop(ov1, t + 0.08);
       safeStart(ov2, t); safeStop(ov2, t + 0.06);
       return;
     }
 
     // Default: warm resonant glucophone (steel tongue drum)
+    const atk = zenMode ? 0.075 : 0.008;
+    const dec = zenMode ? 2.1 : 0.92;
     const env = ac.createGain();
     safeSet(env.gain, 0.0001, t);
-    safeLinear(env.gain, 0.34 * v, t + 0.008);
-    safeExp(env.gain, 0.0001, t + 0.92);
+    safeLinear(env.gain, 0.34 * v, t + atk);
+    safeExp(env.gain, 0.0001, t + dec);
 
     const osc1 = ac.createOscillator();
     osc1.type = 'sine';
@@ -1111,8 +1194,8 @@
     const harm2g = ac.createGain();
     harm2.type = 'sine';
     safeSet(harm2.frequency, freq * 2.0, t);
-    safeSet(harm2g.gain, 0.14 * (0.65 + v * 0.5), t);
-    safeExp(harm2g.gain, 0.0001, t + 0.42);
+    safeSet(harm2g.gain, 0.14 * overtoneMul * (0.65 + v * 0.5), t);
+    safeExp(harm2g.gain, 0.0001, t + (zenMode ? 0.9 : 0.42));
     harm2.connect(harm2g);
     harm2g.connect(env);
 
@@ -1120,17 +1203,17 @@
     const metalg = ac.createGain();
     metal.type = 'sine';
     safeSet(metal.frequency, freq * 2.76, t);
-    safeSet(metalg.gain, 0.08 * (0.55 + v * 0.65), t);
+    safeSet(metalg.gain, 0.08 * overtoneMul * (0.55 + v * 0.65), t);
     safeExp(metalg.gain, 0.0001, t + 0.14);
     metal.connect(metalg);
     metalg.connect(env);
 
-    playNoiseBurst(bus, 'bandpass', Math.min(2000, freq * 2.4), 1.8, t, 0.014, 0.035 * v);
+    playNoiseBurst(bus, 'bandpass', Math.min(2000, freq * 2.4), 1.8, t, 0.014, 0.035 * noiseMul * v);
     env.connect(master);
-    routeWet(bus, env, 0.36);
+    routeWet(bus, env, zenMode ? 0.68 : 0.36);
 
-    safeStart(osc1, t); safeStop(osc1, t + 0.96);
-    safeStart(harm2, t); safeStop(harm2, t + 0.46);
+    safeStart(osc1, t); safeStop(osc1, t + dec + 0.04);
+    safeStart(harm2, t); safeStop(harm2, t + (zenMode ? 0.94 : 0.46));
     safeStart(metal, t); safeStop(metal, t + 0.18);
   }
 
@@ -1358,13 +1441,15 @@
    * @param {number} vel
    * @param {number} [dur]
    */
-  function synthBassNote(bus, midi, t, vel = 0.85, dur = 0.42) {
+  function synthBassNote(bus, midi, t, vel = 0.85, dur = 0.42, zenMode = false) {
     const { ac, master } = bus;
     const freq = midiToFreq(midi - 12);
+    const atk = zenMode ? 0.08 : 0.012;
+    const tailDur = zenMode ? dur * 1.25 : dur;
     const env = ac.createGain();
     safeSet(env.gain, 0.0001, t);
-    safeLinear(env.gain, 0.28 * vel, t + 0.012);
-    safeExp(env.gain, 0.0001, t + dur);
+    safeLinear(env.gain, 0.28 * vel, t + atk);
+    safeExp(env.gain, 0.0001, t + tailDur);
 
     const o1 = ac.createOscillator();
     const o2 = ac.createOscillator();
@@ -1393,8 +1478,8 @@
       mix.connect(env);
     }
     env.connect(master);
-    safeStart(o1, t); safeStop(o1, t + dur + 0.04);
-    safeStart(o2, t); safeStop(o2, t + dur + 0.04);
+    safeStart(o1, t); safeStop(o1, t + tailDur + 0.04);
+    safeStart(o2, t); safeStop(o2, t + tailDur + 0.04);
   }
 
   /**
@@ -1445,7 +1530,8 @@
     const stepDurSec = barDurSec / stepsPerBar;
     const loopSteps = totalBars * stepsPerCell;
 
-    /** @type {Map<number, Array<{ midi: number, velocity: number }>>} */
+    const isZen = Boolean(snap.zenMode);
+    /** @type {Map<number, Array<{ midi: number, velocity: number, rubatoSec?: number }>>} */
     const motifByStep = new Map();
     if (snap.autoSoloEnabled && snap.melodyTimbre && snap.soloMotif) {
       const resolved = Array.isArray(snap._resolvedMotif)
@@ -1453,13 +1539,15 @@
         : resolveMotifEvents(snap.soloMotif, {
             keyId: snap.keyId,
             x: snap.autoSoloX,
-            y: snap.autoSoloY
+            y: snap.autoSoloY,
+            zenMode: isZen,
+            zenSeed: snap.zenSeed || 1
           });
       const motifSteps = Math.max(1, snap.soloMotif.totalSteps || loopSteps);
       for (const ev of resolved) {
         const sIdx = ((ev.step % motifSteps) + motifSteps) % motifSteps;
         if (!motifByStep.has(sIdx)) motifByStep.set(sIdx, []);
-        motifByStep.get(sIdx)?.push({ midi: ev.midi, velocity: ev.velocity });
+        motifByStep.get(sIdx)?.push({ midi: ev.midi, velocity: ev.velocity, rubatoSec: ev.rubatoSec || 0 });
       }
     }
 
@@ -1474,7 +1562,7 @@
       const barChord = getChordById(snap.keyId, barChordId);
 
       if (snap.drumPreset && snap.drumPreset !== 'off') {
-        synthDrumStep(bus, snap.drumPreset, snap.rhythmPattern, barStepIdx, t, dyn.breath);
+        synthDrumStep(bus, snap.drumPreset, snap.rhythmPattern, barStepIdx, t, dyn.breath * (isZen ? 0.55 : 1));
       }
 
       if (snap.accompEnabled && barChord) {
@@ -1511,21 +1599,21 @@
           const bassPat = snap.bassPattern || 'groove';
           if (bassPat === 'drone') {
             if (stepInCell === 0) {
-              synthBassNote(bus, bassChord.bassMidi, t, 0.88 * dyn.breath, Math.max(0.45, cellDurSec * 0.96));
+              synthBassNote(bus, bassChord.bassMidi, t, 0.88 * dyn.breath, Math.max(0.45, cellDurSec * 0.96), isZen);
             }
           } else if (bassPat === 'octave') {
             const octTable = isHalf ? BASS_OCTAVE_PATTERNS_HALF : BASS_OCTAVE_PATTERNS;
             const pat = octTable[snap.rhythmPattern] || octTable.straight;
             const hit = pat.find((p) => p.step === stepInCell);
             if (hit) {
-              synthBassNote(bus, bassChord.bassMidi + hit.interval, t, Math.max(0.25, Math.min(1.1, hit.vel * dyn.velMul)), stepDurSec * 2.8);
+              synthBassNote(bus, bassChord.bassMidi + hit.interval, t, Math.max(0.25, Math.min(1.1, hit.vel * dyn.velMul)), stepDurSec * 2.8, isZen);
             }
           } else {
             const table = isHalf ? BASS_PATTERNS_HALF : BASS_PATTERNS;
             const pat = table[snap.rhythmPattern] || table.straight;
             const hit = pat.find((p) => p.step === stepInCell);
             if (hit) {
-              synthBassNote(bus, bassChord.bassMidi + hit.interval, t, Math.max(0.25, Math.min(1.1, hit.vel * dyn.velMul)), stepDurSec * 3.1);
+              synthBassNote(bus, bassChord.bassMidi + hit.interval, t, Math.max(0.25, Math.min(1.1, hit.vel * dyn.velMul)), stepDurSec * 3.1, isZen);
             }
           }
         }
@@ -1533,7 +1621,7 @@
 
       if (snap.autoSoloEnabled && snap.melodyTimbre && motifByStep.has(gStep)) {
         for (const ev of motifByStep.get(gStep) || []) {
-          synthPercNote(bus, ev.midi, snap.melodyTimbre, t, ev.velocity * dyn.breath, snap.randomTimbre);
+          synthPercNote(bus, ev.midi, snap.melodyTimbre, t + (ev.rubatoSec || 0), ev.velocity * dyn.breath, snap.randomTimbre, isZen);
         }
       }
     }
@@ -1555,6 +1643,13 @@
     /** @type {GainNode | null} */
     let masterGain = null;
     let duckScale = 1;
+    /** @type {BiquadFilterNode | null} */
+    let zenFilter = null;
+    /** @type {OscillatorNode | null} */
+    let zenLfo = null;
+    /** @type {GainNode | null} */
+    let zenLfoGain = null;
+    let activeZenMode = false;
     /** @type {AudioNode | null} */
     let busOutNode = null;
     let spatialAttached = false;
@@ -1611,6 +1706,8 @@
       soloMotif: null,
       beatsPerCell: 2,
       loopBars: 4,
+      zenMode: false,
+      zenSeed: 1,
       /** @type {Array<string | null>} */
       grid: [null, null, null, null]
     };
@@ -1630,6 +1727,35 @@
       });
       masterGain = liveBus.master;
       busOutNode = liveBus.outNode;
+      zenFilter = null;
+      zenLfo = null;
+      zenLfoGain = null;
+      if (typeof ac.createBiquadFilter === 'function') {
+        try {
+          const zf = ac.createBiquadFilter();
+          zf.type = 'lowpass';
+          const t0 = ac.currentTime || 0;
+          safeSet(zf.Q, 0.7, t0);
+          safeSet(zf.frequency, cfg.zenMode ? 1650 : 18000, t0);
+          try { liveBus.outNode.disconnect(ac.destination); } catch { try { liveBus.outNode.disconnect(); } catch {} }
+          liveBus.outNode.connect(zf);
+          zf.connect(ac.destination);
+          zenFilter = zf;
+          busOutNode = zf;
+          if (typeof ac.createOscillator === 'function') {
+            const lfo = ac.createOscillator();
+            const lfoG = ac.createGain();
+            lfo.type = 'sine';
+            safeSet(lfo.frequency, 1 / 28, t0);
+            safeSet(lfoG.gain, cfg.zenMode ? 1050 : 0, t0);
+            lfo.connect(lfoG);
+            if (zf.frequency) lfoG.connect(zf.frequency);
+            safeStart(lfo, t0);
+            zenLfo = lfo;
+            zenLfoGain = lfoG;
+          }
+        } catch {}
+      }
       if (cfg.spatialMode > 0) {
         ensureSpatialBus();
         applySpatialGains();
@@ -1780,6 +1906,35 @@
       rampMasterGain(cfg.masterVolume * duckScale, Math.max(0.03, (Number(rampMs) || 30) / 1000));
     }
 
+    /**
+     * Smoothly engage or release the meditative breathing low-pass filter (28s Web Audio LFO, zero rAF).
+     * @param {boolean} enabled
+     * @param {number} [rampSec]
+     */
+    function setZenMode(enabled, rampSec = 1.2) {
+      cfg.zenMode = Boolean(enabled);
+      if (!zenFilter || !liveCtx) return;
+      const now = liveCtx.currentTime || 0;
+      const dur = Math.max(0.05, Number.isFinite(rampSec) ? rampSec : 1.2);
+      const targetFreq = cfg.zenMode ? 1650 : 18000;
+      const targetDepth = cfg.zenMode ? 1050 : 0;
+      try {
+        if (zenFilter.frequency) {
+          if (typeof zenFilter.frequency.cancelScheduledValues === 'function') zenFilter.frequency.cancelScheduledValues(now);
+          safeSet(zenFilter.frequency, typeof zenFilter.frequency.value === 'number' ? zenFilter.frequency.value : targetFreq, now);
+          safeLinear(zenFilter.frequency, targetFreq, now + dur);
+        }
+        if (zenLfoGain?.gain) {
+          if (typeof zenLfoGain.gain.cancelScheduledValues === 'function') zenLfoGain.gain.cancelScheduledValues(now);
+          safeSet(zenLfoGain.gain, typeof zenLfoGain.gain.value === 'number' ? zenLfoGain.gain.value : targetDepth, now);
+          safeLinear(zenLfoGain.gain, targetDepth, now + dur);
+        }
+      } catch {
+        if (zenFilter.frequency) zenFilter.frequency.value = targetFreq;
+        if (zenLfoGain?.gain) zenLfoGain.gain.value = targetDepth;
+      }
+    }
+
     /** @param {number} mode */
     function setSpatialMode(mode) {
       const m = mode === 1 || mode === 2 ? mode : 0;
@@ -1815,14 +1970,16 @@
       const barDurSec = (60 / Math.max(40, snap.bpm || 60)) * 4;
       const cellDurSec = isHalf ? barDurSec / 2 : barDurSec;
       const exactLoopDurSec = cellDurSec * totalBars;
-      const tailSec = Math.min(exactLoopDurSec, 2.0);
+      const isZen = Boolean(snap.zenMode);
+      const tailSec = Math.min(exactLoopDurSec, isZen ? 4.2 : 2.0);
       const loopSamples = Math.max(1, Math.round(exactLoopDurSec * sr));
       const totalSamples = loopSamples + Math.max(1, Math.round(tailSec * sr));
 
       const offlineAc = new OfflineCtx(2, totalSamples, sr);
       const offlineBus = createMixBus(offlineAc, offlineAc.destination, {
         withReverb: true,
-        reverbDurSec: 1.5,
+        reverbDurSec: isZen ? 3.4 : 1.5,
+        zenMode: isZen,
         masterVol: 1
       });
       scheduleLoopIntoBus(offlineBus, snap);
@@ -1885,7 +2042,7 @@
      * schedule the transition strictly at the next loop start.
      * @param {AudioBuffer} buffer
      * @param {number} durSec
-     * @param {{ hasAccomp?: boolean, hasPitched?: boolean, keyId?: string, renderKey?: string }} [meta]
+     * @param {{ hasAccomp?: boolean, hasPitched?: boolean, keyId?: string, renderKey?: string, zenMode?: boolean, slowCrossfade?: boolean }} [meta]
      */
     function swapLoopBuffer(buffer, durSec, meta = {}) {
       const bus = ensureLiveBus();
@@ -1982,20 +2139,21 @@
       const prevGain = activeGain;
 
       if (prevSrc && prevGain) {
+        const crossfadeSec = meta.slowCrossfade ? 0.45 : SWAP_CROSSFADE_SEC;
         safeSet(nextGain.gain, 0.0001, now);
-        safeLinear(nextGain.gain, 1, now + SWAP_CROSSFADE_SEC);
+        safeLinear(nextGain.gain, 1, now + crossfadeSec);
         try {
           if (typeof prevGain.gain.cancelScheduledValues === 'function') prevGain.gain.cancelScheduledValues(now);
           safeSet(prevGain.gain, typeof prevGain.gain.value === 'number' ? prevGain.gain.value : 1, now);
-          safeLinear(prevGain.gain, 0.0001, now + SWAP_CROSSFADE_SEC);
+          safeLinear(prevGain.gain, 0.0001, now + crossfadeSec);
         } catch {}
-        safeStop(prevSrc, now + SWAP_CROSSFADE_SEC + 0.02);
+        safeStop(prevSrc, now + crossfadeSec + 0.02);
         if (oldStopTimer !== undefined) clearTimeout(oldStopTimer);
         oldStopTimer = window.setTimeout(() => {
           oldStopTimer = undefined;
           try { prevSrc.disconnect?.(); } catch {}
           try { prevGain.disconnect?.(); } catch {}
-        }, Math.round((SWAP_CROSSFADE_SEC + 0.05) * 1000));
+        }, Math.round((crossfadeSec + 0.05) * 1000));
       } else {
         safeSet(nextGain.gain, 0.0001, now);
         safeLinear(nextGain.gain, 1, now + 0.03);
@@ -2008,6 +2166,7 @@
       activeSource = nextSrc;
       activeGain = nextGain;
       activeHasAccomp = hasAccomp;
+      activeZenMode = Boolean(meta.zenMode);
       activeHasPitched = hasPitched;
       activeKeyId = keyId;
       activeRenderKey = renderKey;
@@ -2022,7 +2181,7 @@
      * @param {Array<{ step: number, midi: number, velocity: number }> | null} resolvedMotif
      */
     function computeRenderKey(snap, resolvedMotif) {
-      const base = `${snap.bpm}|${snap.keyId}|${snap.drumPreset}|${snap.rhythmPattern}|${snap.accompEnabled ? 1 : 0}|${snap.accompPattern}|${snap.bassEnabled ? 1 : 0}|${snap.bassPattern}|${snap.beatsPerCell}|${snap.loopBars}|${snap.grid.slice(0, snap.loopBars || 4).join(',')}|${snap.autoSoloEnabled ? 1 : 0}|${snap.melodyTimbre}`;
+      const base = `${snap.bpm}|${snap.keyId}|${snap.drumPreset}|${snap.rhythmPattern}|${snap.accompEnabled ? 1 : 0}|${snap.accompPattern}|${snap.bassEnabled ? 1 : 0}|${snap.bassPattern}|${snap.beatsPerCell}|${snap.loopBars}|${snap.grid.slice(0, snap.loopBars || 4).join(',')}|${snap.autoSoloEnabled ? 1 : 0}|${snap.melodyTimbre}|${snap.zenMode ? 1 : 0}|${snap.zenSeed || 0}`;
       if (!snap.autoSoloEnabled || !snap.melodyTimbre) return base;
       const rtKey = snap.melodyTimbre === 'random' && snap.randomTimbre
         ? `|${snap.randomTimbre.wave}:${snap.randomTimbre.ov1Ratio}:${snap.randomTimbre.ov2Ratio}:${snap.randomTimbre.attack}:${snap.randomTimbre.decay}:${snap.randomTimbre.lpFreq}:${snap.randomTimbre.noiseFreq}`
@@ -2042,7 +2201,9 @@
         ? resolveMotifEvents(cfg.soloMotif, {
             keyId: cfg.keyId,
             x: cfg.autoSoloX,
-            y: cfg.autoSoloY
+            y: cfg.autoSoloY,
+            zenMode: Boolean(cfg.zenMode),
+            zenSeed: cfg.zenSeed || 1
           })
         : null;
       const hasAccomp = Boolean(cfg.accompEnabled && Array.isArray(cfg.grid) && cfg.grid.slice(0, cfg.loopBars || 4).some(Boolean));
@@ -2098,7 +2259,14 @@
             }
             return;
           }
-          swapLoopBuffer(res.buffer, res.durationSec, { hasAccomp, hasPitched, keyId: snap.keyId, renderKey });
+          swapLoopBuffer(res.buffer, res.durationSec, {
+            hasAccomp,
+            hasPitched,
+            keyId: snap.keyId,
+            renderKey,
+            zenMode: Boolean(snap.zenMode),
+            slowCrossfade: Boolean(snap.zenMode) !== activeZenMode
+          });
         })
         .catch(() => {
           if (myGen === renderGen) {
@@ -2237,6 +2405,8 @@
         cfg.autoSoloY = Math.max(0, Math.min(1, Number(patch.autoSoloY) || 0));
       }
       if (Array.isArray(patch.grid)) cfg.grid = [...patch.grid];
+      if (patch.zenSeed !== undefined) cfg.zenSeed = Math.floor(Number(patch.zenSeed)) || 1;
+      if (patch.zenMode !== undefined) setZenMode(Boolean(patch.zenMode));
       if (patch.masterVolume !== undefined) setMasterVolume(patch.masterVolume);
       if (patch.spatialMode !== undefined) setSpatialMode(patch.spatialMode);
     }
@@ -2258,6 +2428,13 @@
       playChordPreview,
       setMasterVolume,
       setDuckGain,
+      setZenMode,
+      getZenFilterState: () => ({
+        enabled: Boolean(cfg.zenMode),
+        frequency: zenFilter?.frequency?.value ?? null,
+        lfoFrequency: zenLfo?.frequency?.value ?? null,
+        lfoDepth: zenLfoGain?.gain?.value ?? null
+      }),
       setSpatialMode,
       setConfig,
       getConfig: () => ({ ...cfg, grid: [...cfg.grid] }),

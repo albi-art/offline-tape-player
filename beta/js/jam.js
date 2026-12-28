@@ -47,6 +47,9 @@
   const PAD_FLOAT_BG_MAX_MS = 24000;
   const PAD_FLOAT_MAX_RADIUS = 0.36;
   const PAD_FLOAT_ANIM_MS = 60;
+  const ZEN_EXIT_HOLD_MS = 1650;
+  const ZEN_HOLD_SHOW_DELAY_MS = 120;
+  const ZEN_HOLD_MOVE_CANCEL_PX = 18;
   const PAD_RENDER_DEBOUNCE_MS = 120;
   const MOTIF_ROTATE_MS = 5 * 60 * 1000;
   const SESSION_ANCHOR_MS = 45 * 60 * 1000;
@@ -221,6 +224,7 @@
     ambientPurr: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 10.5L6.5 5l4 3h3l4-3L19 10.5a7 7 0 1 1-14 0z"/><circle cx="9.6" cy="13.2" r="0.9" fill="currentColor" stroke="none"/><circle cx="14.4" cy="13.2" r="0.9" fill="currentColor" stroke="none"/></svg>',
     ambientNoise: '<svg viewBox="0 0 24 24" aria-hidden="true"><line x1="5" y1="10" x2="5" y2="14"/><line x1="8.5" y1="7" x2="8.5" y2="17"/><line x1="12" y1="5" x2="12" y2="19"/><line x1="15.5" y1="8.5" x2="15.5" y2="15.5"/><line x1="19" y1="10.5" x2="19" y2="13.5"/></svg>',
     ambientFire: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5c1.8 3.2 5.5 5.4 5.5 9.8a5.5 5.5 0 0 1-11 0c0-2 1-3.8 2.2-5 .2 1.8 1.4 2.5 1.4 2.5.1-2.6.9-5.1 1.9-7.3z"/></svg>',
+    zen: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.2"/><circle cx="12" cy="12" r="1.9" fill="currentColor" stroke="none"/></svg>',
     keys: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2.5"/><path d="M6 9.5h.01M10 9.5h.01M14 9.5h.01M18 9.5h.01M6 12.5h.01M10 12.5h.01M14 12.5h.01M18 12.5h.01M8 15.5h8"/></svg>',
     touch: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.1 8.8a3 3 0 0 1 5.83 1c0 2-2.93 2.7-2.93 4.4"/><circle cx="12" cy="18" r="0.95" fill="currentColor" stroke="none"/></svg>',
     random: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3" ry="3"/><circle cx="8.5" cy="8.5" r="1.2" fill="currentColor" stroke="none"/><circle cx="15.5" cy="8.5" r="1.2" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="8.5" cy="15.5" r="1.2" fill="currentColor" stroke="none"/><circle cx="15.5" cy="15.5" r="1.2" fill="currentColor" stroke="none"/></svg>',
@@ -343,6 +347,22 @@
     let padFloatTimer;
     /** @type {number | undefined} */
     let padFloatAnimTimer;
+    let zenMode = false;
+    let zenSeed = 1;
+    /** @type {any} */
+    let zenPrevState = null;
+    /** @type {any} */
+    let zenWakeLock = null;
+    /** @type {number | undefined} */
+    let zenHoldShowTimer;
+    /** @type {number | undefined} */
+    let zenHoldCompleteTimer;
+    let zenHoldPointerId = -1;
+    let zenHoldStartX = 0;
+    let zenHoldStartY = 0;
+    let zenHoldDragging = false;
+    /** @type {HTMLElement | null} */
+    let zenBtnEl = null;
     let sessionStartMs = 0;
     let lastSessionMilestone = 0;
     /** @type {number | undefined} */
@@ -778,7 +798,7 @@
         soloFlashTimer = window.setTimeout(scheduleSoloFlashTick, 180);
         return;
       }
-      const events = jamAudio?.resolveMotifEvents?.(soloMotif, { keyId, x: xyX, y: xyY }) || [];
+      const events = jamAudio?.resolveMotifEvents?.(soloMotif, { keyId, x: xyX, y: xyY, zenMode, zenSeed }) || [];
       const totalSteps = Math.max(1, soloMotif?.totalSteps || 32);
       if (!events.length) return;
       const stepDurSec = phase.loopDurSec / totalSteps;
@@ -858,12 +878,17 @@
         .join('');
 
       return `
+        <div class="jam-zen-backdrop" id="jamZenBackdrop" aria-hidden="true"></div>
         <div class="jam-stage-row">
           <div class="jam-orbit-stage">
             <div class="jam-xy-wrap" id="jamXyWrap">
               <canvas class="jam-xy-canvas" id="jamXyCanvas" width="320" height="320" role="application" aria-label="Solo Motif X/Y Pad · Y Register · X Density"></canvas>
               <span class="jam-bpm-flash" id="jamBpmFlash" aria-hidden="true">${bpm}</span>
               <svg class="jam-sand-ring" id="jamSandRing" viewBox="0 0 200 200" aria-hidden="true">${sandGrainsHtml}</svg>
+              <svg class="jam-zen-exit-ring" id="jamZenExitRing" viewBox="0 0 200 200" aria-hidden="true">
+                <circle class="jam-zen-exit-track" cx="100" cy="100" r="98"/>
+                <circle class="jam-zen-exit-fill" id="jamZenExitFill" cx="100" cy="100" r="98"/>
+              </svg>
               <svg class="jam-timeline-strip" id="jamTimelineStrip" viewBox="0 0 200 200" aria-hidden="true"></svg>
               <div class="jam-chord-popover" id="jamChordPopover" role="dialog" aria-label="Replace Chord">${chordsHtml}</div>
             </div>
@@ -930,6 +955,7 @@
               </div>
             </div>
           </div>
+          <button type="button" class="jam-spatial-btn jam-zen-btn" id="jamZenBtn" aria-label="Дзен-режим" data-tip="Zen Mode" aria-pressed="false">${JAM_ICONS.zen}</button>
           <div class="jam-action-wrap jam-spatial-wrap" id="jamSpatialWrap" data-jam-flyout-wrap="spatial">
             <div class="jam-panel jam-master-vol-pop" id="jamMasterVolPop" role="slider" tabindex="0" aria-label="Jam Volume" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(masterVolume * 100)}" aria-hidden="true">
               <div class="jam-master-vol-track">
@@ -1161,6 +1187,8 @@
         autoSoloY: xyY,
         soloMotif,
         randomTimbre,
+        zenMode,
+        zenSeed,
         beatsPerCell,
         loopBars: LOOP_BARS,
         grid
@@ -1671,7 +1699,7 @@
     /** @param {boolean} hidden */
     function getPadFloatStepMs(hidden) {
       const barMs = getPadFloatBarMs();
-      if (!hidden) return barMs;
+      if (!hidden) return zenMode ? Math.min(14000, barMs * 2) : barMs;
       return Math.max(PAD_FLOAT_BG_MIN_MS, Math.min(PAD_FLOAT_BG_MAX_MS, barMs * 3));
     }
 
@@ -1714,6 +1742,7 @@
         xyY = padFloatToY;
         visX = xyX;
         visY = xyY;
+        if (zenMode) zenSeed += 1;
         syncSequencerConfig({ debounceMs: 0 });
         if (!isTabHidden()) drawXyCanvas();
         if (padFloatActive && padFloatTimer === undefined) schedulePadFloatTick();
@@ -1755,6 +1784,149 @@
     /** @param {boolean} [announce] */
     function togglePadFloat(announce = false) {
       setPadFloat(!padFloatActive, announce);
+    }
+
+    function requestZenWakeLock() {
+      try {
+        const wl = navigator?.wakeLock;
+        if (typeof wl?.request !== 'function' || zenWakeLock) return;
+        const p = wl.request('screen');
+        if (p && typeof p.then === 'function') {
+          p.then((/** @type {any} */ sentinel) => {
+            if (!zenMode || !openFlag) {
+              try { sentinel?.release?.(); } catch {}
+              return;
+            }
+            zenWakeLock = sentinel;
+            sentinel?.addEventListener?.('release', () => {
+              if (zenWakeLock === sentinel) zenWakeLock = null;
+            });
+          }).catch(() => {});
+        }
+      } catch {}
+    }
+
+    function releaseZenWakeLock() {
+      const sentinel = zenWakeLock;
+      zenWakeLock = null;
+      try {
+        if (sentinel && typeof sentinel.release === 'function') {
+          const p = sentinel.release();
+          if (p && typeof p.catch === 'function') p.catch(() => {});
+        }
+      } catch {}
+    }
+
+    function cancelZenExitHold() {
+      if (zenHoldShowTimer !== undefined) {
+        clearTimeout(zenHoldShowTimer);
+        zenHoldShowTimer = undefined;
+      }
+      if (zenHoldCompleteTimer !== undefined) {
+        clearTimeout(zenHoldCompleteTimer);
+        zenHoldCompleteTimer = undefined;
+      }
+      xyWrapEl?.classList?.remove('zen-holding');
+      try {
+        if (zenHoldPointerId !== -1 && xyCanvasEl?.hasPointerCapture?.(zenHoldPointerId)) {
+          xyCanvasEl.releasePointerCapture(zenHoldPointerId);
+        }
+      } catch {}
+      zenHoldPointerId = -1;
+      zenHoldDragging = false;
+    }
+
+    function enterZenMode() {
+      if (!openFlag || zenMode) return;
+      openPanel(null);
+      closeChordPopover();
+      closeHotkeys();
+      hideTooltip?.();
+      zenPrevState = {
+        bpm,
+        drumPreset,
+        bassEnabled,
+        bassPattern,
+        accompEnabled,
+        accompPattern,
+        autoSoloActive,
+        melodyTimbre,
+        padFloatActive,
+        xyX,
+        xyY,
+        beatsPerCell
+      };
+      zenMode = true;
+      zenSeed += 1;
+      if (!hasActiveAutoSolo()) {
+        if (!melodyTimbre) melodyTimbre = lastMelodyTimbre || 'glucophone';
+        lastMelodyTimbre = melodyTimbre;
+        autoSoloActive = true;
+      }
+      groovePaused = false;
+      padFloatActive = true;
+      bpm = Math.max(BPM_MIN, Math.min(bpm, 46));
+      beatsPerCell = 4;
+      if (drumPreset === 'beat' || drumPreset === 'kick-shaker') drumPreset = 'off';
+      if (accompEnabled) accompPattern = 'pad';
+      if (bassEnabled) bassPattern = 'drone';
+      xyX = Math.min(xyX, 0.52);
+      visX = xyX;
+      visY = xyY;
+      ensureMotifMatchesGrid();
+      scheduleMotifRotate();
+      el.jamOverlay?.classList?.add('zen-mode');
+      zenBtnEl?.classList?.add('active');
+      zenBtnEl?.setAttribute?.('aria-pressed', 'true');
+      requestZenWakeLock();
+      syncTopControlsUI();
+      renderGridAndStrip();
+      syncSequencerConfig({ debounceMs: 0 });
+      drawXyCanvas();
+      schedulePadFloatTick();
+    }
+
+    /** @param {boolean} [announce] */
+    function exitZenMode(announce = false) {
+      if (!zenMode) return;
+      cancelZenExitHold();
+      releaseZenWakeLock();
+      zenMode = false;
+      el.jamOverlay?.classList?.remove('zen-mode');
+      zenBtnEl?.classList?.remove('active');
+      zenBtnEl?.setAttribute?.('aria-pressed', 'false');
+      if (zenPrevState) {
+        const prev = zenPrevState;
+        zenPrevState = null;
+        bpm = prev.bpm;
+        drumPreset = prev.drumPreset;
+        bassEnabled = prev.bassEnabled;
+        bassPattern = prev.bassPattern;
+        accompEnabled = prev.accompEnabled;
+        accompPattern = prev.accompPattern;
+        autoSoloActive = prev.autoSoloActive;
+        melodyTimbre = prev.melodyTimbre;
+        if (melodyTimbre) lastMelodyTimbre = melodyTimbre;
+        padFloatActive = prev.padFloatActive;
+        beatsPerCell = prev.beatsPerCell;
+        xyX = prev.xyX;
+        xyY = prev.xyY;
+        visX = xyX;
+        visY = xyY;
+        ensureMotifMatchesGrid();
+      }
+      if (!padFloatActive) clearPadFloatTimer();
+      else schedulePadFloatTick();
+      syncTopControlsUI();
+      renderGridAndStrip();
+      syncSequencerConfig({ debounceMs: 0 });
+      drawXyCanvas();
+      if (announce) showToast?.('Zen Mode: OFF', 1100);
+    }
+
+    function toggleZenMode() {
+      if (zenMode) exitZenMode(true);
+      else enterZenMode();
     }
 
     function stopAutoSolo() {
@@ -2879,6 +3051,7 @@
 
       overlay.addEventListener('contextmenu', (/** @type {Event} */ e) => {
         e.preventDefault();
+        if (zenMode) return;
         if (closestEl(e.target, '#jamXyCanvas')) {
           togglePadFloat(true);
           return;
@@ -2887,10 +3060,12 @@
       });
 
       overlay.addEventListener('click', (/** @type {MouseEvent} */ e) => {
+        if (zenMode) return;
         if (!isBgTarget(e.target)) lastBgTapMs = 0;
 
         if (closestEl(e.target, '#jamExitBtn')) { requestExit(); return; }
         if (closestEl(e.target, '#jamExitSummary')) { close({ smooth: true }); return; }
+        if (closestEl(e.target, '#jamZenBtn')) { toggleZenMode(); return; }
         if (closestEl(e.target, '#jamSpatialBtn')) {
           if (suppressNextActionClick) { suppressNextActionClick = false; return; }
           cycleSpatialMode();
@@ -3102,6 +3277,29 @@
         const now = performance.now();
         const px = typeof e.clientX === 'number' ? e.clientX : 0;
         const py = typeof e.clientY === 'number' ? e.clientY : 0;
+        if (zenMode) {
+          if (zenHoldPointerId !== -1) return;
+          cancelZenExitHold();
+          zenHoldPointerId = e.pointerId;
+          zenHoldStartX = px;
+          zenHoldStartY = py;
+          zenHoldDragging = false;
+          try { xyCanvasEl?.setPointerCapture?.(e.pointerId); } catch {}
+          zenHoldShowTimer = window.setTimeout(() => {
+            zenHoldShowTimer = undefined;
+            if (zenMode && zenHoldPointerId === e.pointerId && !zenHoldDragging) {
+              xyWrapEl?.classList?.add('zen-holding');
+            }
+          }, ZEN_HOLD_SHOW_DELAY_MS);
+          zenHoldCompleteTimer = window.setTimeout(() => {
+            zenHoldCompleteTimer = undefined;
+            if (zenMode && zenHoldPointerId === e.pointerId && !zenHoldDragging) {
+              cancelZenExitHold();
+              exitZenMode(true);
+            }
+          }, ZEN_EXIT_HOLD_MS);
+          return;
+        }
         if (padTwoFingerActive) {
           if (e.pointerType === 'touch') {
             padTwoFingerCancelled = true;
@@ -3300,6 +3498,29 @@
           }
           return;
         }
+        if (zenHoldPointerId !== -1 && e.pointerId === zenHoldPointerId) {
+          const px = typeof e.clientX === 'number' ? e.clientX : zenHoldStartX;
+          const py = typeof e.clientY === 'number' ? e.clientY : zenHoldStartY;
+          if (!zenHoldDragging && Math.hypot(px - zenHoldStartX, py - zenHoldStartY) > ZEN_HOLD_MOVE_CANCEL_PX) {
+            if (zenHoldShowTimer !== undefined) { clearTimeout(zenHoldShowTimer); zenHoldShowTimer = undefined; }
+            if (zenHoldCompleteTimer !== undefined) { clearTimeout(zenHoldCompleteTimer); zenHoldCompleteTimer = undefined; }
+            xyWrapEl?.classList?.remove('zen-holding');
+            zenHoldDragging = true;
+            clearPadFloatAnimTimer();
+          }
+          if (zenHoldDragging) {
+            const rect = xyCanvasEl?.getBoundingClientRect?.() || { left: 0, top: 0, width: 320, height: 320 };
+            const w = rect.width > 0 ? rect.width : 320;
+            const h = rect.height > 0 ? rect.height : 320;
+            xyX = Math.max(0.14, Math.min(0.86, clamp01((px - rect.left) / w)));
+            xyY = Math.max(0.14, Math.min(0.86, clamp01(1 - (py - rect.top) / h)));
+            visX = xyX;
+            visY = xyY;
+            syncSequencerConfig({ debounceMs: PAD_RENDER_DEBOUNCE_MS });
+            drawXyCanvas();
+          }
+          return;
+        }
         if (padTwoFingerActive && padTwoFingerPointers.has(e.pointerId)) {
           const p = padTwoFingerPointers.get(e.pointerId);
           if (p && Math.hypot((e.clientX || 0) - p.startX, (e.clientY || 0) - p.startY) > PAD_TWO_FINGER_MAX_MOVE_PX) {
@@ -3426,6 +3647,15 @@
           finishAmbVolHold(false);
           return;
         }
+        if (zenHoldPointerId !== -1 && e.pointerId === zenHoldPointerId) {
+          const wasDragging = zenHoldDragging;
+          cancelZenExitHold();
+          if (wasDragging) {
+            syncSequencerConfig({ debounceMs: 0 });
+            if (padFloatActive) schedulePadFloatTick();
+          }
+          return;
+        }
         if (finishPadTwoFingerPointer(e, false)) return;
         if (xyPointerId !== -1 && e.pointerId === xyPointerId) {
           try { if (xyCanvasEl?.hasPointerCapture?.(e.pointerId)) xyCanvasEl.releasePointerCapture(e.pointerId); } catch {}
@@ -3479,6 +3709,10 @@
           finishAmbVolHold(true);
           return;
         }
+        if (zenHoldPointerId !== -1 && e.pointerId === zenHoldPointerId) {
+          cancelZenExitHold();
+          return;
+        }
         if (finishPadTwoFingerPointer(e, true)) return;
         if (xyPointerId !== -1 && e.pointerId === xyPointerId) {
           try { if (xyCanvasEl?.hasPointerCapture?.(e.pointerId)) xyCanvasEl.releasePointerCapture(e.pointerId); } catch {}
@@ -3501,6 +3735,7 @@
       window.addEventListener('blur', () => {
         cancelMasterVolState();
         cancelStopSleepPull();
+        cancelZenExitHold();
         suppressNextStopClick = false;
         xyPointerId = -1;
         padDownSnap = null;
@@ -3556,6 +3791,7 @@
       accompPanelEl = /** @type {HTMLElement | null} */ (overlay.querySelector?.('#jamAccompPanel') || null);
       ambientWrapEl = /** @type {HTMLElement | null} */ (overlay.querySelector?.('#jamAmbientWrap') || null);
       ambientBtnEl = /** @type {HTMLElement | null} */ (overlay.querySelector?.('#jamAmbientBtn') || null);
+      zenBtnEl = /** @type {HTMLElement | null} */ (overlay.querySelector?.('#jamZenBtn') || null);
       ambientPanelEl = /** @type {HTMLElement | null} */ (overlay.querySelector?.('#jamAmbientPanel') || null);
       spatialWrapEl = /** @type {HTMLElement | null} */ (overlay.querySelector?.('#jamSpatialWrap') || null);
       masterVolPopEl = /** @type {HTMLElement | null} */ (overlay.querySelector?.('#jamMasterVolPop') || null);
@@ -3685,6 +3921,13 @@
       cancelAmbVolHold();
       cancelMasterVolState();
       cancelStopSleepPull();
+      cancelZenExitHold();
+      releaseZenWakeLock();
+      zenMode = false;
+      zenPrevState = null;
+      el.jamOverlay?.classList?.remove('zen-mode');
+      zenBtnEl?.classList?.remove('active');
+      zenBtnEl?.setAttribute?.('aria-pressed', 'false');
       suppressNextAmbientClick = false;
       suppressNextStopClick = false;
       cancelFlyoutTimers();
@@ -3751,6 +3994,13 @@
       padFloatActive = false;
       cancelMasterVolState();
       cancelStopSleepPull();
+      cancelZenExitHold();
+      releaseZenWakeLock();
+      zenMode = false;
+      zenPrevState = null;
+      el.jamOverlay?.classList?.remove('zen-mode');
+      zenBtnEl?.classList?.remove('active');
+      zenBtnEl?.setAttribute?.('aria-pressed', 'false');
       suppressNextStopClick = false;
       xyPointerId = -1;
       padDownSnap = null;
@@ -3855,6 +4105,7 @@
         scheduleSessionAnchor();
         syncSandRingUI();
         syncSleepBarUI();
+        if (zenMode) requestZenWakeLock();
         if (hasActiveAutoSolo() && Date.now() - motifCreatedAtMs >= MOTIF_ROTATE_MS) {
           nextMotif(false);
         } else {
@@ -3895,6 +4146,7 @@
         xyX,
         xyY,
         padFloatActive,
+        zenMode,
         beatsPerCell,
         loopBars: LOOP_BARS,
         grid: [...grid],
@@ -3927,6 +4179,10 @@
       nudgeXy,
       setPadFloat,
       togglePadFloat,
+      enterZenMode,
+      exitZenMode,
+      toggleZenMode,
+      isZenMode: () => zenMode,
       stopAutoSolo,
       regenerateMotif,
       nextCuratedMotif,

@@ -470,6 +470,8 @@
       actions: {
         closeObsidianModal: () => ctx.obsidian.closeObsidianModal(),
         closeJamMode: () => ctx.jam?.close?.(),
+        isJamZenMode: () => Boolean(ctx.jam?.isZenMode?.()),
+        exitJamZenMode: () => ctx.jam?.exitZenMode?.(true),
         isJamHotkeysOpen: () => Boolean(ctx.jam?.isHotkeysOpen?.()),
         toggleJamHotkeys: () => ctx.jam?.toggleHotkeys?.(),
         closeJamHotkeys: () => ctx.jam?.closeHotkeys?.(),
