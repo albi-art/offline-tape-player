@@ -17,6 +17,8 @@
   const AUDIO_FADE_IN_MS = 650;
   const BG_DOUBLE_TAP_MS = 360;
   const BG_DOUBLE_TAP_MAX_DIST_PX = 36;
+  const BG_HOLD_MS = 450;
+  const BG_HOLD_MAX_MOVE_PX = 14;
   const STRIP_HOLD_MS = 380;
   const FLYOUT_HOVER_OPEN_MS = 140;
   const FLYOUT_HOVER_CLOSE_MS = 180;
@@ -423,6 +425,17 @@
     let lastBgTapMs = 0;
     let lastBgTapX = 0;
     let lastBgTapY = 0;
+    /** @type {number | undefined} */
+    let bgHoldTimer;
+    let bgHoldPointerId = -1;
+    let bgHoldStartX = 0;
+    let bgHoldStartY = 0;
+    let bgHoldDownMs = 0;
+    let bgTwoFingerActive = false;
+    let bgTwoFingerCancelled = false;
+    let bgTwoFingerStartMs = 0;
+    /** @type {Map<number, { startX: number, startY: number }>} */
+    const bgTwoFingerPointers = new Map();
 
     // Flyout hover / long-tap / auto-close timers
     /** @type {number | undefined} */
@@ -2703,6 +2716,31 @@
       syncTopControlsUI();
     }
 
+    function cancelBgHold() {
+      if (bgHoldTimer !== undefined) {
+        clearTimeout(bgHoldTimer);
+        bgHoldTimer = undefined;
+      }
+      bgHoldPointerId = -1;
+    }
+
+    function toggleChime() {
+      if (!ctx.state) return;
+      ctx.state.chimeOn = !ctx.state.chimeOn;
+      ctx.sound?.onChimeChange?.(ctx.state.chimeOn);
+      ctx.library?.savePrefs?.();
+      ctx.timers?.updateSleepBarUI?.();
+      if (ctx.state.chimeOn) {
+        showToast?.('Chime: ON');
+        ctx.sound?.triggerHalfHourChime?.(true);
+      } else {
+        ctx.sound?.clearSheetChime?.();
+        ctx.sound?.cancelAudioDuck?.();
+        clearClockPeek(true);
+        showToast?.('Chime: OFF');
+      }
+    }
+
     /** @param {'purr' | 'noise' | 'fire'} kind */
     function toggleAmbientLayer(kind) {
       const flags = getAmbientFlags();
@@ -2888,7 +2926,9 @@
               ['Spatial', 'Tap · hold: volume'],
               ['Tap chord', 'Replace chord'],
               ['Tap bg', 'Peek clock'],
-              ['2× tap bg', 'Clean Mode'],
+              ['Hold bg', 'Chime on/off'],
+              ['2-finger / 2× bg', 'Clean Mode'],
+              ['Zen / Hold pad', 'Zen Mode on/off'],
               ['Bottom-left', 'Exit Jam'],
               ['Bottom-right', 'Jam Gestures']
             ]}
@@ -2935,7 +2975,9 @@
               ['Hover left', 'Groove / Bass / Style'],
               ['Tap chord', 'Replace chord'],
               ['Tap bg', 'Peek clock'],
-              ['RMB / 2× bg', 'Clean Mode']
+              ['Shift+T / Hold bg', 'Chime on/off'],
+              ['RMB / 2× bg', 'Clean Mode'],
+              ['Zen / Hold pad', 'Zen Mode on/off']
             ]}
           ];
 
@@ -3040,7 +3082,51 @@
             }, AMBIENT_VOL_HOLD_MS);
           }
         }
-        if (activePanel === null) return;
+        if (activePanel === null) {
+          if (
+            !zenMode &&
+            popoverCellIdx === -1 &&
+            !hotkeysOpen &&
+            !(e.pointerType === 'mouse' && e.button !== 0) &&
+            isBgTarget(e.target)
+          ) {
+            const now = performance.now();
+            const px = typeof e.clientX === 'number' ? e.clientX : 0;
+            const py = typeof e.clientY === 'number' ? e.clientY : 0;
+            if (bgTwoFingerActive) {
+              if (e.pointerType === 'touch') {
+                bgTwoFingerCancelled = true;
+                bgTwoFingerPointers.set(e.pointerId, { startX: px, startY: py });
+              }
+            } else if (e.pointerType === 'touch' && bgHoldPointerId !== -1 && e.pointerId !== bgHoldPointerId && (now - bgHoldDownMs) <= PAD_TWO_FINGER_WINDOW_MS) {
+              const prevId = bgHoldPointerId;
+              const prevX = bgHoldStartX;
+              const prevY = bgHoldStartY;
+              cancelBgHold();
+              bgTwoFingerPointers.clear();
+              bgTwoFingerPointers.set(prevId, { startX: prevX, startY: prevY });
+              bgTwoFingerPointers.set(e.pointerId, { startX: px, startY: py });
+              bgTwoFingerActive = true;
+              bgTwoFingerCancelled = false;
+              bgTwoFingerStartMs = now;
+              ignoreNextBgClick = true;
+            } else if (bgHoldPointerId === -1) {
+              bgHoldPointerId = e.pointerId;
+              bgHoldStartX = px;
+              bgHoldStartY = py;
+              bgHoldDownMs = now;
+              bgHoldTimer = window.setTimeout(() => {
+                bgHoldTimer = undefined;
+                if (!openFlag || zenMode || bgHoldPointerId !== e.pointerId) return;
+                bgHoldPointerId = -1;
+                ignoreNextBgClick = true;
+                lastBgTapMs = 0;
+                toggleChime();
+              }, BG_HOLD_MS);
+            }
+          }
+          return;
+        }
         if (isInsideActiveFlyoutOrTrigger(e.target)) {
           resetFlyoutIdleTimer();
           return;
@@ -3053,10 +3139,10 @@
         e.preventDefault();
         if (zenMode) return;
         if (closestEl(e.target, '#jamXyCanvas')) {
-          togglePadFloat(true);
+          if (!isJamMobile()) togglePadFloat(true);
           return;
         }
-        if (isBgTarget(e.target)) toggleNotesHidden();
+        if (isBgTarget(e.target) && !isJamMobile()) toggleNotesHidden();
       });
 
       overlay.addEventListener('click', (/** @type {MouseEvent} */ e) => {
@@ -3521,6 +3607,19 @@
           }
           return;
         }
+        if (bgTwoFingerActive && bgTwoFingerPointers.has(e.pointerId)) {
+          const p = bgTwoFingerPointers.get(e.pointerId);
+          if (p && Math.hypot((e.clientX || 0) - p.startX, (e.clientY || 0) - p.startY) > PAD_TWO_FINGER_MAX_MOVE_PX) {
+            bgTwoFingerCancelled = true;
+          }
+          return;
+        }
+        if (bgHoldPointerId !== -1 && e.pointerId === bgHoldPointerId) {
+          if (Math.hypot((e.clientX || 0) - bgHoldStartX, (e.clientY || 0) - bgHoldStartY) > BG_HOLD_MAX_MOVE_PX) {
+            cancelBgHold();
+          }
+          return;
+        }
         if (padTwoFingerActive && padTwoFingerPointers.has(e.pointerId)) {
           const p = padTwoFingerPointers.get(e.pointerId);
           if (p && Math.hypot((e.clientX || 0) - p.startX, (e.clientY || 0) - p.startY) > PAD_TWO_FINGER_MAX_MOVE_PX) {
@@ -3576,6 +3675,25 @@
         const fired = flyoutHoldFired;
         cancelFlyoutTimers();
         if (fired) window.setTimeout(() => { suppressNextActionClick = false; }, 0);
+      };
+
+      /** @param {PointerEvent} e @param {boolean} cancelled */
+      const finishBgTwoFingerPointer = (e, cancelled) => {
+        if (!bgTwoFingerActive || !bgTwoFingerPointers.has(e.pointerId)) return false;
+        if (cancelled) bgTwoFingerCancelled = true;
+        bgTwoFingerPointers.delete(e.pointerId);
+        if (bgTwoFingerPointers.size === 0) {
+          const ok = !bgTwoFingerCancelled && (performance.now() - bgTwoFingerStartMs) <= PAD_TWO_FINGER_MAX_DURATION_MS;
+          bgTwoFingerActive = false;
+          bgTwoFingerCancelled = false;
+          if (ok && !zenMode) {
+            lastBgTapMs = 0;
+            clearClockPeek(false);
+            clearBpmFlash();
+            toggleNotesHidden();
+          }
+        }
+        return true;
       };
 
       /** @param {PointerEvent} e @param {boolean} cancelled */
@@ -3656,6 +3774,10 @@
           }
           return;
         }
+        if (finishBgTwoFingerPointer(e, false)) return;
+        if (bgHoldPointerId !== -1 && e.pointerId === bgHoldPointerId) {
+          cancelBgHold();
+        }
         if (finishPadTwoFingerPointer(e, false)) return;
         if (xyPointerId !== -1 && e.pointerId === xyPointerId) {
           try { if (xyCanvasEl?.hasPointerCapture?.(e.pointerId)) xyCanvasEl.releasePointerCapture(e.pointerId); } catch {}
@@ -3713,6 +3835,10 @@
           cancelZenExitHold();
           return;
         }
+        if (finishBgTwoFingerPointer(e, true)) return;
+        if (bgHoldPointerId !== -1 && e.pointerId === bgHoldPointerId) {
+          cancelBgHold();
+        }
         if (finishPadTwoFingerPointer(e, true)) return;
         if (xyPointerId !== -1 && e.pointerId === xyPointerId) {
           try { if (xyCanvasEl?.hasPointerCapture?.(e.pointerId)) xyCanvasEl.releasePointerCapture(e.pointerId); } catch {}
@@ -3736,6 +3862,10 @@
         cancelMasterVolState();
         cancelStopSleepPull();
         cancelZenExitHold();
+        cancelBgHold();
+        bgTwoFingerActive = false;
+        bgTwoFingerCancelled = false;
+        bgTwoFingerPointers.clear();
         suppressNextStopClick = false;
         xyPointerId = -1;
         padDownSnap = null;
@@ -3922,6 +4052,10 @@
       cancelMasterVolState();
       cancelStopSleepPull();
       cancelZenExitHold();
+      cancelBgHold();
+      bgTwoFingerActive = false;
+      bgTwoFingerCancelled = false;
+      bgTwoFingerPointers.clear();
       releaseZenWakeLock();
       zenMode = false;
       zenPrevState = null;
@@ -3995,6 +4129,10 @@
       cancelMasterVolState();
       cancelStopSleepPull();
       cancelZenExitHold();
+      cancelBgHold();
+      bgTwoFingerActive = false;
+      bgTwoFingerCancelled = false;
+      bgTwoFingerPointers.clear();
       releaseZenWakeLock();
       zenMode = false;
       zenPrevState = null;
@@ -4202,6 +4340,7 @@
       cycleSpatialMode,
       toggleAmbientAll,
       toggleAmbientLayer,
+      toggleChime,
       onVisibilityChange,
       showClockPeek,
       onChime,

@@ -88,6 +88,9 @@
           } else if (e.code === 'KeyN') {
             e.preventDefault();
             actions.toggleJamAmbient?.();
+          } else if (e.code === 'KeyT') {
+            e.preventDefault();
+            actions.toggleChimeMode?.();
           }
         } else if (!e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) {
           if (e.code === 'Space' || e.key === ' ') {

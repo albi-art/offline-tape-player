@@ -6760,3 +6760,118 @@ test('[beta/index.html] Zen Mode: meditative audio profile, breathing LP filter,
   assert.equal(jam.getState().padFloatActive, false);
   jam.close();
 });
+
+test('[beta/index.html] Jam Mode background gestures: hold toggles Chime, 2-finger toggles Clean Mode, Shift+T works, mobile contextmenu ignored', () => {
+  const { api, window, advanceTime } = loadPlayerModule('beta/index.html');
+  window.Element = class Element {};
+  window.matchMedia = (q) => ({ matches: q === '(pointer: coarse)' });
+
+  const makeCls = () => {
+    const set = new Set();
+    return {
+      add: (...cs) => cs.forEach((c) => set.add(c)),
+      remove: (...cs) => cs.forEach((c) => set.delete(c)),
+      toggle: (c, f) => (f === undefined ? (set.has(c) ? set.delete(c) : set.add(c)) : (f ? set.add(c) : set.delete(c))),
+      contains: (c) => set.has(c)
+    };
+  };
+  const overlayListeners = new Map();
+  const winListeners = new Map();
+  const origAddWin = window.addEventListener.bind(window);
+  window.addEventListener = (t, fn, opts) => {
+    if (!winListeners.has(t)) winListeners.set(t, []);
+    winListeners.get(t).push(fn);
+    return origAddWin(t, fn, opts);
+  };
+  const overlayStub = {
+    innerHTML: '',
+    classList: makeCls(),
+    setAttribute() {},
+    addEventListener: (t, fn) => {
+      if (!overlayListeners.has(t)) overlayListeners.set(t, []);
+      overlayListeners.get(t).push(fn);
+    },
+    querySelector: () => null,
+    querySelectorAll: () => []
+  };
+  api.el.jamOverlay = overlayStub;
+
+  const state = { chimeOn: false, curVolume: 0.8, isMuted: false, bgNoiseOn: false, ambient: { purr: { on: false }, fire: { on: false } } };
+  let chimeTriggered = 0;
+  let chimeCleared = 0;
+  let prefsSaved = 0;
+  const ctx = {
+    el: api.el,
+    state,
+    ui: { showToast() {}, hideTooltip() {} },
+    library: { savePrefs() { prefsSaved += 1; } },
+    timers: { updateSleepBarUI() {} },
+    sound: {
+      getSharedAudioCtx: () => null,
+      syncJamKeepalive() {},
+      onChimeChange() {},
+      triggerHalfHourChime(force) { if (force) chimeTriggered += 1; },
+      clearSheetChime() { chimeCleared += 1; },
+      cancelAudioDuck() {}
+    }
+  };
+  const jam = window.TapeBeta.jam.createJamController(ctx);
+  jam.open();
+  const bgTarget = Object.assign(new window.Element(), { closest: () => null });
+
+  // 1. Mobile contextmenu on background must NOT toggle Clean Mode
+  const notesBefore = jam.getState().notesHidden;
+  overlayListeners.get('contextmenu')[0]({ target: bgTarget, preventDefault() {} });
+  assert.equal(jam.getState().notesHidden, notesBefore, 'Mobile contextmenu does not toggle Clean Mode');
+
+  // 2. Long-press on background (450ms) toggles Chime ON, suppresses post-hold click; second hold turns OFF
+  overlayListeners.get('pointerdown')[0]({ pointerType: 'touch', button: 0, pointerId: 10, target: bgTarget, clientX: 20, clientY: 20 });
+  advanceTime(460);
+  assert.equal(state.chimeOn, true);
+  assert.equal(chimeTriggered, 1);
+  assert.equal(prefsSaved, 1);
+  for (const fn of winListeners.get('pointerup') || []) fn({ pointerId: 10 });
+  overlayListeners.get('click')[0]({ target: bgTarget, clientX: 20, clientY: 20 });
+  assert.equal(jam.getState().clockPeekActive, false, 'Post-hold synthetic click is suppressed');
+
+  overlayListeners.get('pointerdown')[0]({ pointerType: 'touch', button: 0, pointerId: 11, target: bgTarget, clientX: 20, clientY: 20 });
+  advanceTime(460);
+  assert.equal(state.chimeOn, false);
+  assert.equal(chimeCleared, 1);
+  for (const fn of winListeners.get('pointerup') || []) fn({ pointerId: 11 });
+
+  // 3. Two-finger touch tap on background toggles Clean Mode without toggling Chime
+  overlayListeners.get('pointerdown')[0]({ pointerType: 'touch', button: 0, pointerId: 20, target: bgTarget, clientX: 20, clientY: 20 });
+  overlayListeners.get('pointerdown')[0]({ pointerType: 'touch', button: 0, pointerId: 21, target: bgTarget, clientX: 60, clientY: 25 });
+  for (const fn of winListeners.get('pointerup') || []) fn({ pointerId: 20 });
+  for (const fn of winListeners.get('pointerup') || []) fn({ pointerId: 21 });
+  assert.equal(jam.getState().notesHidden, !notesBefore, 'Two-finger tap on background toggles Clean Mode');
+  assert.equal(state.chimeOn, false, 'Two-finger tap does not toggle Chime');
+
+  // 4. Zen Mode ignores background hold and two-finger tap
+  jam.enterZenMode();
+  const notesZen = jam.getState().notesHidden;
+  overlayListeners.get('pointerdown')[0]({ pointerType: 'touch', button: 0, pointerId: 30, target: bgTarget, clientX: 20, clientY: 20 });
+  advanceTime(600);
+  assert.equal(state.chimeOn, false, 'Background hold ignored in Zen Mode');
+  assert.equal(jam.getState().notesHidden, notesZen);
+  jam.exitZenMode(false);
+
+  // 5. Shift+T hotkey inside Jam Mode calls toggleChimeMode
+  let hotkeyChimeCalls = 0;
+  let capturedKeydown = null;
+  const origAdd2 = window.addEventListener.bind(window);
+  window.addEventListener = (t, fn, opts) => {
+    if (t === 'keydown') capturedKeydown = fn;
+    return origAdd2(t, fn, opts);
+  };
+  window.TapeBeta.hotkeys.bindHotkeys({
+    el: api.el,
+    getState: () => ({}),
+    actions: { toggleChimeMode: () => { hotkeyChimeCalls += 1; } }
+  });
+  assert.ok(capturedKeydown);
+  capturedKeydown({ code: 'KeyT', key: 'T', shiftKey: true, ctrlKey: false, metaKey: false, altKey: false, preventDefault() {} });
+  assert.equal(hotkeyChimeCalls, 1, 'Shift+T toggles Chime inside Jam Mode');
+  jam.close();
+});
