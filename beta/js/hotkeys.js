@@ -78,9 +78,15 @@
           } else if (e.code === 'KeyI') {
             e.preventDefault();
             actions.toggleJamMelodyTimbres?.();
+          } else if (e.code === 'KeyR') {
+            e.preventDefault();
+            actions.rerollJamRandomTimbre?.();
           } else if (e.code === 'KeyS') {
             e.preventDefault();
             actions.cycleJamSpatial?.();
+          } else if (e.code === 'KeyN') {
+            e.preventDefault();
+            actions.toggleJamAmbient?.();
           }
         } else if (!e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) {
           if (e.code === 'Space' || e.key === ' ') {
@@ -101,6 +107,13 @@
           } else if (e.code === 'KeyI') {
             e.preventDefault();
             actions.cycleJamMelodyTimbre?.();
+          } else if (e.code === 'KeyM') {
+            e.preventDefault();
+            actions.nextJamMotif?.();
+          } else if (e.code === 'KeyR') {
+            e.preventDefault();
+            if (actions.toggleJamRandomMotif) actions.toggleJamRandomMotif();
+            else actions.randomizeJamMotif?.();
           } else if (e.code === 'KeyD') {
             e.preventDefault();
             actions.cycleJamDrumPreset?.();
@@ -116,6 +129,9 @@
           } else if (e.code === 'KeyN') {
             e.preventDefault();
             actions.toggleJamNotes?.();
+          } else if (e.code === 'KeyF') {
+            e.preventDefault();
+            actions.toggleJamPadFloat?.();
           } else if (e.code === 'Enter' || e.code === 'KeyP') {
             e.preventDefault();
             if (!e.repeat) actions.toggleJamGroove?.();

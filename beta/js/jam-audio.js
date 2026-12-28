@@ -12,18 +12,18 @@
     { id: 'C#m', label: 'E (C#m)', semitones: 4 }
   ];
 
-  // Symmetric 10-petal Am pentatonic layout (2 full octaves): digits 1-5 left (bottom->top), 6-0 right (top->bottom)
+  // Symmetric 10-note Am pentatonic layout (2 full octaves)
   const GLUCOPHONE_BASE_PETALS = [
-    { idx: 0, midi: 57, degree: '6', octaveShift: -1, angleDeg: 108, keyCode: 'Digit1', keyLabel: '1' }, // A3 bottom-left
-    { idx: 1, midi: 60, degree: '1', octaveShift: 0,  angleDeg: 72,  keyCode: 'Digit0', keyLabel: '0' }, // C4 bottom-right
-    { idx: 2, midi: 62, degree: '2', octaveShift: 0,  angleDeg: 144, keyCode: 'Digit2', keyLabel: '2' }, // D4 lower-mid-left
-    { idx: 3, midi: 64, degree: '3', octaveShift: 0,  angleDeg: 36,  keyCode: 'Digit9', keyLabel: '9' }, // E4 lower-mid-right
-    { idx: 4, midi: 67, degree: '5', octaveShift: 0,  angleDeg: 180, keyCode: 'Digit3', keyLabel: '3' }, // G4 mid-left
-    { idx: 5, midi: 69, degree: '6', octaveShift: 0,  angleDeg: 0,   keyCode: 'Digit8', keyLabel: '8' }, // A4 mid-right
-    { idx: 6, midi: 72, degree: '1', octaveShift: 1,  angleDeg: 216, keyCode: 'Digit4', keyLabel: '4' }, // C5 upper-mid-left (root)
-    { idx: 7, midi: 74, degree: '2', octaveShift: 1,  angleDeg: 324, keyCode: 'Digit7', keyLabel: '7' }, // D5 upper-mid-right
-    { idx: 8, midi: 76, degree: '3', octaveShift: 1,  angleDeg: 252, keyCode: 'Digit5', keyLabel: '5' }, // E5 top-left
-    { idx: 9, midi: 79, degree: '5', octaveShift: 1,  angleDeg: 288, keyCode: 'Digit6', keyLabel: '6' }  // G5 top-right
+    { idx: 0, midi: 57, degree: '6', octaveShift: -1, angleDeg: 108, keyCode: 'Digit1', keyLabel: '1' },
+    { idx: 1, midi: 60, degree: '1', octaveShift: 0,  angleDeg: 72,  keyCode: 'Digit0', keyLabel: '0' },
+    { idx: 2, midi: 62, degree: '2', octaveShift: 0,  angleDeg: 144, keyCode: 'Digit2', keyLabel: '2' },
+    { idx: 3, midi: 64, degree: '3', octaveShift: 0,  angleDeg: 36,  keyCode: 'Digit9', keyLabel: '9' },
+    { idx: 4, midi: 67, degree: '5', octaveShift: 0,  angleDeg: 180, keyCode: 'Digit3', keyLabel: '3' },
+    { idx: 5, midi: 69, degree: '6', octaveShift: 0,  angleDeg: 0,   keyCode: 'Digit8', keyLabel: '8' },
+    { idx: 6, midi: 72, degree: '1', octaveShift: 1,  angleDeg: 216, keyCode: 'Digit4', keyLabel: '4' },
+    { idx: 7, midi: 74, degree: '2', octaveShift: 1,  angleDeg: 324, keyCode: 'Digit7', keyLabel: '7' },
+    { idx: 8, midi: 76, degree: '3', octaveShift: 1,  angleDeg: 252, keyCode: 'Digit5', keyLabel: '5' },
+    { idx: 9, midi: 79, degree: '5', octaveShift: 1,  angleDeg: 288, keyCode: 'Digit6', keyLabel: '6' }
   ];
 
   /** @param {number} degreeNum */
@@ -40,459 +40,73 @@
   }
 
   const JAM_CHORDS = [
-    {
-      id: 'III',
-      degree: '1',
-      degreeNum: 1,
-      quality: '',
-      baseBass: 48,
-      baseVoicing: [52, 55, 60, 64],
-      names: { Am: 'C', 'C#m': 'E', 'F#m': 'A' },
-      ...chordToneForDegree(1)
-    },
-    {
-      id: 'VII',
-      degree: '5',
-      degreeNum: 5,
-      quality: '',
-      baseBass: 43,
-      baseVoicing: [50, 55, 59, 62],
-      names: { Am: 'G', 'C#m': 'B', 'F#m': 'E' },
-      ...chordToneForDegree(5)
-    },
-    {
-      id: 'i',
-      degree: '6m',
-      degreeNum: 6,
-      quality: 'm',
-      baseBass: 45,
-      baseVoicing: [52, 57, 60, 64],
-      names: { Am: 'Am', 'C#m': 'C#m', 'F#m': 'F#m' },
-      ...chordToneForDegree(6)
-    },
-    {
-      id: 'VI',
-      degree: '4',
-      degreeNum: 4,
-      quality: '',
-      baseBass: 41,
-      baseVoicing: [53, 57, 60, 65],
-      names: { Am: 'F', 'C#m': 'A', 'F#m': 'D' },
-      ...chordToneForDegree(4)
-    },
-    {
-      id: 'V7',
-      degree: '3\u2077',
-      degreeNum: 3,
-      quality: '7',
-      baseBass: 40,
-      baseVoicing: [52, 56, 59, 62],
-      names: { Am: 'E7', 'C#m': 'G#7', 'F#m': 'C#7' },
-      ...chordToneForDegree(3)
-    },
-    {
-      id: 'IV7',
-      degree: '2\u2077',
-      degreeNum: 2,
-      quality: '7',
-      baseBass: 50,
-      baseVoicing: [50, 54, 57, 60],
-      names: { Am: 'D7', 'C#m': 'F#7', 'F#m': 'B7' },
-      ...chordToneForDegree(2)
-    },
-    {
-      id: 'ivm',
-      degree: '4m',
-      degreeNum: 4,
-      quality: 'm',
-      baseBass: 41,
-      baseVoicing: [53, 56, 60, 65],
-      names: { Am: 'Fm', 'C#m': 'Am', 'F#m': 'Dm' },
-      ...chordToneForDegree(4)
-    },
-    {
-      id: 'ii',
-      degree: '2m',
-      degreeNum: 2,
-      quality: 'm',
-      baseBass: 50,
-      baseVoicing: [50, 53, 57, 62],
-      names: { Am: 'Dm', 'C#m': 'F#m', 'F#m': 'Bm' },
-      ...chordToneForDegree(2)
-    }
+    { id: 'III', degree: '1', degreeNum: 1, quality: '',  baseBass: 48, baseVoicing: [52, 55, 60, 64], names: { Am: 'C', 'C#m': 'E', 'F#m': 'A' }, ...chordToneForDegree(1) },
+    { id: 'VII', degree: '5', degreeNum: 5, quality: '',  baseBass: 43, baseVoicing: [50, 55, 59, 62], names: { Am: 'G', 'C#m': 'B', 'F#m': 'E' }, ...chordToneForDegree(5) },
+    { id: 'i',   degree: '6m', degreeNum: 6, quality: 'm', baseBass: 45, baseVoicing: [52, 57, 60, 64], names: { Am: 'Am', 'C#m': 'C#m', 'F#m': 'F#m' }, ...chordToneForDegree(6) },
+    { id: 'VI',  degree: '4', degreeNum: 4, quality: '',  baseBass: 41, baseVoicing: [53, 57, 60, 65], names: { Am: 'F', 'C#m': 'A', 'F#m': 'D' }, ...chordToneForDegree(4) },
+    { id: 'V7',  degree: '3\u2077', degreeNum: 3, quality: '7', baseBass: 40, baseVoicing: [52, 56, 59, 62], names: { Am: 'E7', 'C#m': 'G#7', 'F#m': 'C#7' }, ...chordToneForDegree(3) },
+    { id: 'IV7', degree: '2\u2077', degreeNum: 2, quality: '7', baseBass: 50, baseVoicing: [50, 54, 57, 60], names: { Am: 'D7', 'C#m': 'F#7', 'F#m': 'B7' }, ...chordToneForDegree(2) },
+    { id: 'ivm', degree: '4m', degreeNum: 4, quality: 'm', baseBass: 41, baseVoicing: [53, 56, 60, 65], names: { Am: 'Fm', 'C#m': 'Am', 'F#m': 'Dm' }, ...chordToneForDegree(4) },
+    { id: 'ii',  degree: '2m', degreeNum: 2, quality: 'm', baseBass: 50, baseVoicing: [50, 53, 57, 62], names: { Am: 'Dm', 'C#m': 'F#m', 'F#m': 'Bm' }, ...chordToneForDegree(2) }
   ];
 
-  const CHORD_PRESETS = [
-    { id: 'circle', label: '6m · 4 · 1 · 5', chords: ['i', 'VI', 'III', 'VII'] },
-    { id: 'square', label: '1 · 5 · 6m · 4', chords: ['III', 'VII', 'i', 'VI'] },
-    { id: 'diamond', label: '4 · 3\u2077 · 6m · 2\u2077', chords: ['VI', 'V7', 'i', 'IV7'] },
-    { id: 'oval', label: '6m · 5 · 1 · 6m', chords: ['i', 'VII', 'III', 'i'] }
-  ];
-
-  // Full composition presets: chords + curated solo instruments + groove + bass + accompaniment + tempo/key
-  const JAM_COMPOSITIONS = [
-    {
-      id: 'standby',
-      name: 'Doo-Wop',
-      label: 'Doo-Wop · 1 · 6m · 4 · 5',
-      chords: ['III', 'i', 'VI', 'VII'],
-      keyId: 'F#m',
-      bpm: 118,
-      beatsPerCell: 4,
-      drumPreset: 'kick-shaker',
-      rhythmPattern: 'syncopated',
-      bassEnabled: true,
-      bassPattern: 'groove',
-      accompEnabled: true,
-      accompTimbre: 'hammond',
-      accompPattern: 'pad',
-      melodyTimbres: ['saxophone'],
-      xyX: 0.45,
-      xyY: 0.48
-    },
-    {
-      id: 'vinyl',
-      name: 'Vinyl Jazz',
-      label: 'Vinyl Jazz · 1 · 6m · 2m · 5',
-      chords: ['III', 'i', 'ii', 'VII'],
-      keyId: 'Am',
-      bpm: 92,
-      beatsPerCell: 2,
-      drumPreset: 'shaker',
-      rhythmPattern: 'syncopated',
-      bassEnabled: true,
-      bassPattern: 'octave',
-      accompEnabled: true,
-      accompTimbre: 'hammond',
-      accompPattern: 'arp',
-      melodyTimbres: ['xylophone', 'trumpet'],
-      xyX: 0.62,
-      xyY: 0.58
-    },
-    {
-      id: 'sun',
-      name: 'Sunny Drive',
-      label: 'Sunny Drive · 1 · 4 · 5 · 4',
-      chords: ['III', 'VI', 'VII', 'VI'],
-      keyId: 'C#m',
-      bpm: 112,
-      beatsPerCell: 2,
-      drumPreset: 'beat',
-      rhythmPattern: 'reggae',
-      bassEnabled: true,
-      bassPattern: 'groove',
-      accompEnabled: true,
-      accompTimbre: 'hammond',
-      accompPattern: 'pulse',
-      melodyTimbres: ['glucophone', 'xylophone'],
-      xyX: 0.72,
-      xyY: 0.64
-    },
-    {
-      id: 'sunset',
-      name: 'Sunset',
-      label: 'Sunset · 1 · 4 · 4m · 1',
-      chords: ['III', 'VI', 'ivm', 'III'],
-      keyId: 'F#m',
-      bpm: 78,
-      beatsPerCell: 4,
-      drumPreset: 'shaker',
-      rhythmPattern: 'straight',
-      bassEnabled: true,
-      bassPattern: 'drone',
-      accompEnabled: true,
-      accompTimbre: 'choir',
-      accompPattern: 'pad',
-      melodyTimbres: ['flute', 'saxophone'],
-      xyX: 0.36,
-      xyY: 0.50
-    },
-    {
-      id: 'lofi',
-      name: 'Lo-Fi',
-      label: 'Lo-Fi · 2m · 5 · 1 · 6m',
-      chords: ['ii', 'VII', 'III', 'i'],
-      keyId: 'Am',
-      bpm: 82,
-      beatsPerCell: 2,
-      drumPreset: 'kick-shaker',
-      rhythmPattern: 'syncopated',
-      bassEnabled: true,
-      bassPattern: 'groove',
-      accompEnabled: true,
-      accompTimbre: 'hammond',
-      accompPattern: 'pad',
-      melodyTimbres: ['flute', 'trumpet'],
-      xyX: 0.50,
-      xyY: 0.54
-    },
-    {
-      id: 'battery',
-      name: 'Andalusian',
-      label: 'Andalusian · 6m · 5 · 4 · 3\u2077',
-      chords: ['i', 'VII', 'VI', 'V7'],
-      keyId: 'Am',
-      bpm: 88,
-      beatsPerCell: 2,
-      drumPreset: 'kick-shaker',
-      rhythmPattern: 'straight',
-      bassEnabled: true,
-      bassPattern: 'groove',
-      accompEnabled: true,
-      accompTimbre: 'hammond',
-      accompPattern: 'pad',
-      melodyTimbres: ['glucophone', 'flute'],
-      xyX: 0.55,
-      xyY: 0.52
-    }
-  ];
-
-  // Chord-following solo scales per chord for composition presets (transposed from Am)
-  const BATTERY_CHORD_IDS = ['i', 'VII', 'VI', 'V7'];
-  /** @type {Record<string, number[]>} */
-  const CHORD_SOLO_BASE_SCALES = {
-    i:   [57, 60, 64, 67, 69, 71, 72, 74, 76, 79],
-    VII: [55, 59, 62, 64, 67, 69, 71, 74, 76, 79],
-    VI:  [53, 57, 60, 62, 65, 67, 69, 72, 74, 77],
-    V7:  [52, 56, 59, 62, 64, 68, 71, 74, 76, 80],
-    III: [60, 62, 64, 67, 69, 72, 74, 76, 79, 81],
-    ii:  [57, 60, 62, 65, 67, 69, 72, 74, 77, 79],
-    ivm: [56, 60, 63, 65, 68, 72, 75, 77, 80, 84]
-  };
-  const BATTERY_CELL_Y_BIAS = [0.10, 0.02, -0.06, -0.02];
-
-  /** @type {Record<string, Record<string, Record<string, number[]>>>} */
-  const COMPOSITION_MOTIFS = {
-    battery: {
-      low: {
-        i:   [57, 60, 64, 60],
-        VII: [55, 59, 62, 59],
-        VI:  [53, 57, 60, 57],
-        V7:  [52, 56, 59, 56]
-      },
-      mid: {
-        i:   [69, 72, 71, 69],
-        VII: [67, 71, 69, 67],
-        VI:  [65, 69, 67, 65],
-        V7:  [64, 68, 71, 68]
-      },
-      high: {
-        i:   [76, 72, 74, 76],
-        VII: [74, 71, 72, 74],
-        VI:  [72, 69, 71, 72],
-        V7:  [71, 68, 71, 76]
-      }
-    },
-    standby: {
-      low: {
-        III: [60, 64, 62, 60],
-        i:   [57, 60, 59, 57],
-        VI:  [53, 57, 60, 57],
-        VII: [55, 59, 62, 59]
-      },
-      mid: {
-        III: [72, 76, 74, 72],
-        i:   [69, 72, 71, 69],
-        VI:  [65, 69, 72, 69],
-        VII: [67, 71, 74, 71]
-      },
-      high: {
-        III: [76, 79, 76, 74],
-        i:   [72, 76, 74, 72],
-        VI:  [72, 77, 74, 72],
-        VII: [74, 79, 76, 74]
-      }
-    },
-    vinyl: {
-      low: {
-        III: [60, 62, 64, 60],
-        i:   [57, 60, 64, 60],
-        ii:  [57, 60, 62, 57],
-        VII: [55, 59, 62, 59]
-      },
-      mid: {
-        III: [72, 74, 76, 72],
-        i:   [69, 72, 76, 72],
-        ii:  [65, 69, 72, 69],
-        VII: [67, 71, 74, 71]
-      },
-      high: {
-        III: [76, 79, 74, 76],
-        i:   [76, 72, 74, 76],
-        ii:  [74, 77, 72, 74],
-        VII: [74, 79, 76, 74]
-      }
-    },
-    sun: {
-      low: {
-        III: [60, 64, 67, 64],
-        VI:  [57, 60, 65, 60],
-        VII: [59, 62, 67, 62]
-      },
-      mid: {
-        III: [72, 76, 79, 76],
-        VI:  [69, 72, 77, 72],
-        VII: [71, 74, 79, 74]
-      },
-      high: {
-        III: [76, 79, 81, 79],
-        VI:  [72, 77, 79, 77],
-        VII: [74, 79, 76, 74]
-      }
-    },
-    sunset: {
-      low: {
-        III: [60, 64, 62, 60],
-        VI:  [57, 60, 62, 60],
-        ivm: [56, 60, 63, 56]
-      },
-      mid: {
-        III: [72, 76, 74, 72],
-        VI:  [69, 72, 74, 72],
-        ivm: [68, 72, 75, 68]
-      },
-      high: {
-        III: [76, 79, 74, 76],
-        VI:  [72, 74, 77, 74],
-        ivm: [75, 77, 80, 75]
-      }
-    },
-    lofi: {
-      low: {
-        ii:  [57, 60, 62, 60],
-        VII: [55, 59, 62, 60],
-        III: [60, 64, 62, 60],
-        i:   [57, 60, 64, 62]
-      },
-      mid: {
-        ii:  [65, 69, 72, 69],
-        VII: [67, 71, 74, 72],
-        III: [71, 72, 76, 72],
-        i:   [69, 72, 76, 74]
-      },
-      high: {
-        ii:  [74, 72, 77, 74],
-        VII: [74, 76, 79, 74],
-        III: [76, 79, 74, 76],
-        i:   [76, 74, 79, 76]
-      }
-    }
-  };
-
-  /**
-   * Find a composition preset whose 4-bar chord loop matches the active grid.
-   * @param {Array<string | null | undefined>} grid
-   * @param {number} [loopBars]
-   */
-  function findMatchingComposition(grid, loopBars = 4) {
-    if (!Array.isArray(grid) || loopBars !== 4) return null;
-    return JAM_COMPOSITIONS.find((comp) => comp.chords.every((id, idx) => grid[idx] === id)) || null;
-  }
-
-  /**
-   * Check whether the active 4-bar chord loop matches the Battery Andalusian progression (6m - 5 - 4 - 3⁷).
-   * @param {Array<string | null | undefined>} grid
-   * @param {number} [loopBars]
-   */
-  function isBatteryProgression(grid, loopBars = 4) {
-    if (!Array.isArray(grid) || loopBars !== 4) return false;
-    return BATTERY_CHORD_IDS.every((id, idx) => grid[idx] === id);
-  }
-
-  /**
-   * Return 10 ascending MIDI notes tailored to the given chord inside composition solo modes.
-   * @param {string} keyId
-   * @param {string | null | undefined} chordId
-   */
-  function getCompositionSoloScale(keyId, chordId) {
-    const key = findKey(keyId);
-    const base = chordId ? CHORD_SOLO_BASE_SCALES[chordId] : null;
-    if (!base) return getScaleNotes(keyId);
-    return base
-      .map((m, idx) => ({ idx, midi: m + key.semitones, chordId: String(chordId) }))
-      .sort((a, b) => a.midi - b.midi);
-  }
-
-  /** @param {string} keyId @param {string | null | undefined} chordId */
-  function getBatteryCoverScale(keyId, chordId) {
-    return getCompositionSoloScale(keyId, chordId);
-  }
-
-  /**
-   * Pick a chord-locked note from the given composition preset motif.
-   * @param {string} compId
-   * @param {string} keyId
-   * @param {string | null | undefined} chordId
-   * @param {number} phaseIdx
-   * @param {number} y
-   * @param {() => number} [randFn]
-   */
-  function pickCompositionSoloNote(compId, keyId, chordId, phaseIdx, y, randFn = Math.random) {
-    const scale = getCompositionSoloScale(keyId, chordId);
-    const tier = y < 0.34 ? 'low' : y > 0.68 ? 'high' : 'mid';
-    const baseSeq = chordId ? COMPOSITION_MOTIFS[compId]?.[tier]?.[chordId] : null;
-    if (!baseSeq || !baseSeq.length || !scale.length) {
-      const idx = pickNextAutoSoloNote(4, y, scale.length, randFn);
-      return { idx, midi: scale[idx]?.midi ?? 69 };
-    }
-    const semitones = findKey(keyId).semitones;
-    const slot = Math.max(0, Math.min(3, Math.floor(Number(phaseIdx) || 0) % 4));
-    const findNearestIdx = (/** @type {number} */ targetMidi) => {
-      let best = 0;
-      let bestDist = Infinity;
-      for (let i = 0; i < scale.length; i++) {
-        const d = Math.abs(scale[i].midi - targetMidi);
-        if (d < bestDist) { bestDist = d; best = i; }
-      }
-      return best;
-    };
-    const r = randFn();
-    let targetMidi = baseSeq[slot] + semitones;
-    let idx = findNearestIdx(targetMidi);
-    if (slot === 0) {
-      if (r >= 0.85 && baseSeq.length > 1) {
-        targetMidi = baseSeq[1] + semitones;
-        idx = findNearestIdx(targetMidi);
-      }
-    } else if (r >= 0.75) {
-      const step = randFn() < 0.5 ? -1 : 1;
-      idx = Math.max(0, Math.min(scale.length - 1, idx + step));
-    }
-    return { idx, midi: scale[idx].midi };
-  }
-
-  /**
-   * Pick a chord-locked note from an original descending Andalusian ballad motif for the Battery preset.
-   * @param {string} keyId
-   * @param {string | null | undefined} chordId
-   * @param {number} phaseIdx
-   * @param {number} y
-   * @param {() => number} [randFn]
-   */
-  function pickBatteryCoverNote(keyId, chordId, phaseIdx, y, randFn = Math.random) {
-    return pickCompositionSoloNote('battery', keyId, chordId, phaseIdx, y, randFn);
-  }
-
+  // Three radio-logic percussion solo instruments (one active at a time or off)
   const MELODY_TIMBRES = [
-    { id: 'glucophone', label: 'Glucophone', sustain: false },
-    { id: 'xylophone', label: 'Xylophone', sustain: false },
-    { id: 'flute', label: 'Flute', sustain: true },
-    { id: 'trumpet', label: 'Trumpet', sustain: true },
-    { id: 'saxophone', label: 'Saxophone', sustain: true }
+    { id: 'glucophone', label: 'Glucophone' },
+    { id: 'xylophone', label: 'Xylophone' },
+    { id: 'random', label: 'Random Timbre' }
   ];
 
-  /** @type {Record<string, { yBias: number, percRole?: string, densityMul?: number, beatMul?: number, staggerBeats?: number }>} */
-  const TIMBRE_PART_PROFILES = {
-    glucophone: { yBias: 0, percRole: 'grounded', densityMul: 1.0 },
-    xylophone: { yBias: 0.16, percRole: 'sparkle', densityMul: 0.80 },
-    flute: { yBias: 0.18, beatMul: 1.0, staggerBeats: 0.0 },
-    trumpet: { yBias: 0.04, beatMul: 1.15, staggerBeats: 1.0 },
-    saxophone: { yBias: -0.18, beatMul: 1.25, staggerBeats: 0.5 }
+  const RANDOM_TIMBRE_NAMES = ['Kalimba', 'Glass Bell', 'Warm Rhodes', 'Wood Marimba', 'Soft Harp', 'Crystal Chime'];
+  const DEFAULT_RANDOM_TIMBRE = {
+    name: 'Kalimba',
+    wave: 'sine',
+    ov1Ratio: 2.0,
+    ov1Gain: 0.16,
+    ov1Decay: 0.18,
+    ov2Ratio: 3.0,
+    ov2Gain: 0.06,
+    ov2Decay: 0.06,
+    attack: 0.006,
+    decay: 0.62,
+    noiseFreq: 2100,
+    noiseGain: 0.04,
+    reverbSend: 0.30,
+    pan: 0.08,
+    lpFreq: 3400
   };
 
-  /** @param {string} timbreId */
-  function isSustainTimbre(timbreId) {
-    return Boolean(MELODY_TIMBRES.find((t) => t.id === timbreId)?.sustain);
+  /**
+   * Generate a musical, always-pleasant procedural percussion timbre within safe harmonic bounds.
+   * @param {() => number} [randFn]
+   */
+  function generateRandomTimbre(randFn = Math.random) {
+    const r = typeof randFn === 'function' ? randFn : Math.random;
+    const ov1Pool = [1.5, 2.0, 2.76, 3.0, 4.0];
+    const ov2Pool = [2.0, 3.0, 3.98, 5.0];
+    const pick = (/** @type {any[]} */ arr) => arr[Math.floor(r() * arr.length) % arr.length];
+    const wave = r() < 0.62 ? 'sine' : 'triangle';
+    const ov1Ratio = pick(ov1Pool);
+    const ov2Ratio = pick(ov2Pool);
+    const attack = Number((0.003 + r() * 0.015).toFixed(4));
+    const decay = Number((0.28 + r() * 0.74).toFixed(3));
+    const ov1Gain = Number((0.08 + r() * 0.20).toFixed(3));
+    const ov1Decay = Number((0.04 + r() * Math.min(0.34, decay * 0.6)).toFixed(3));
+    const ov2Gain = Number((0.03 + r() * 0.09).toFixed(3));
+    const ov2Decay = Number((0.02 + r() * 0.08).toFixed(3));
+    const noiseFreq = Math.round(1200 + r() * 2400);
+    const noiseGain = Number((0.02 + r() * 0.05).toFixed(3));
+    const reverbSend = Number((0.20 + r() * 0.24).toFixed(2));
+    const pan = Number((-0.18 + r() * 0.40).toFixed(2));
+    const lpFreq = Math.round(1900 + r() * 3300);
+    const name = ov1Ratio === 4.0
+      ? 'Crystal Chime'
+      : ov1Ratio === 2.76
+        ? 'Glass Bell'
+        : wave === 'triangle'
+          ? (decay < 0.5 ? 'Wood Marimba' : 'Warm Rhodes')
+          : (decay > 0.68 ? 'Soft Harp' : pick(RANDOM_TIMBRE_NAMES));
+    return { name, wave, ov1Ratio, ov1Gain, ov1Decay, ov2Ratio, ov2Gain, ov2Decay, attack, decay, noiseFreq, noiseGain, reverbSend, pan, lpFreq };
   }
 
   const DRUM_PRESETS = [
@@ -510,9 +124,17 @@
   ];
 
   const ACCOMP_TIMBRES = [
-    { id: 'hammond', label: 'Hammond' },
-    { id: 'choir', label: 'Choir' }
+    { id: 'hammond', label: 'Hammond' }
   ];
+
+  // Four geometric chord progression presets: off -> ○ -> □ -> ◇ -> ⬭ -> off
+  const CHORD_PRESETS = [
+    { id: 'circle', label: '○ · 1 · 6m · 4 · 5', chords: ['III', 'i', 'VI', 'VII'] },
+    { id: 'square', label: '□ · 1 · 5 · 6m · 4', chords: ['III', 'VII', 'i', 'VI'] },
+    { id: 'diamond', label: '◇ · 4 · 3\u2077 · 6m · 2\u2077', chords: ['VI', 'V7', 'i', 'IV7'] },
+    { id: 'oval', label: '⬭ · 4 · 5 · 6m · 6m', chords: ['VI', 'VII', 'i', 'i'] }
+  ];
+  const ACCOMP_PRESETS = CHORD_PRESETS;
 
   const BASS_PATTERN_MODES = [
     { id: 'drone', label: 'Drone' },
@@ -525,6 +147,8 @@
     { id: 'pulse', label: 'Pulse' },
     { id: 'arp', label: 'Arp' }
   ];
+
+  const ARP_NOTE_ORDER = [0, 1, 2, 3, 2, 1];
 
   const SPATIAL_MODES = [
     { id: 0, key: 'off', label: 'Spatial: Off' },
@@ -577,20 +201,51 @@
     return found ? found.idx : -1;
   }
 
+  /** @type {Map<string, any[]>} */
+  const scaleNotesCache = new Map();
+  /** @type {Map<string, any[]>} */
+  const transposedChordsCache = new Map();
+  /** @type {Map<string, Map<string, any>>} */
+  const chordByIdCache = new Map();
+
+  /**
+   * Sorted pentatonic scale notes for the given key (low -> high MIDI), cached by keyId.
+   * @param {string} keyId
+   */
+  function getScaleNotes(keyId) {
+    const key = findKey(keyId);
+    let cached = scaleNotesCache.get(key.id);
+    if (!cached) {
+      cached = getTransposedPetals(key.id)
+        .map((p) => ({ midi: p.midi, degree: p.degree, octaveShift: p.octaveShift, label: p.label }))
+        .sort((a, b) => a.midi - b.midi);
+      scaleNotesCache.set(key.id, cached);
+    }
+    return cached;
+  }
+
   /** @param {string} keyId */
   function getTransposedChords(keyId) {
     const key = findKey(keyId);
-    return JAM_CHORDS.map((c) => ({
-      id: c.id,
-      quality: c.quality,
-      degreeNum: c.degreeNum,
-      name: c.degree,
-      bassMidi: c.baseBass + key.semitones,
-      voicingMidi: c.baseVoicing.map((m) => m + key.semitones),
-      color: c.color,
-      bg: c.bg,
-      border: c.border
-    }));
+    let cached = transposedChordsCache.get(key.id);
+    if (!cached) {
+      cached = JAM_CHORDS.map((c) => ({
+        id: c.id,
+        quality: c.quality,
+        degreeNum: c.degreeNum,
+        name: c.degree,
+        bassMidi: c.baseBass + key.semitones,
+        voicingMidi: c.baseVoicing.map((m) => m + key.semitones),
+        color: c.color,
+        bg: c.bg,
+        border: c.border
+      }));
+      transposedChordsCache.set(key.id, cached);
+      const byId = new Map();
+      for (const ch of cached) byId.set(ch.id, ch);
+      chordByIdCache.set(key.id, byId);
+    }
+    return cached;
   }
 
   /**
@@ -599,8 +254,13 @@
    */
   function getChordById(keyId, chordId) {
     if (!chordId) return null;
-    const list = getTransposedChords(keyId);
-    return list.find((c) => c.id === chordId) || null;
+    const key = findKey(keyId);
+    let byId = chordByIdCache.get(key.id);
+    if (!byId) {
+      getTransposedChords(key.id);
+      byId = chordByIdCache.get(key.id);
+    }
+    return byId?.get(chordId) || null;
   }
 
   /** @param {string} patternId */
@@ -615,7 +275,7 @@
    * @param {{ minBpm?: number, maxBpm?: number, resetMs?: number }} [opts]
    * @returns {number | null}
    */
-  function computeTapTempoBpm(taps, { minBpm = 55, maxBpm = 160, resetMs = 2000 } = {}) {
+  function computeTapTempoBpm(taps, { minBpm = 40, maxBpm = 160, resetMs = 2000 } = {}) {
     if (!Array.isArray(taps) || taps.length < 2) return null;
     const clean = [];
     for (let i = taps.length - 1; i >= 0; i--) {
@@ -655,8 +315,10 @@
    */
   function safeSet(param, val, t) {
     if (!param) return;
-    if (typeof param.setValueAtTime === 'function') param.setValueAtTime(val, t);
-    else param.value = val;
+    if (typeof param.setValueAtTime === 'function') {
+      try { param.setValueAtTime(val, t); return; } catch {}
+    }
+    try { param.value = val; } catch {}
   }
 
   /**
@@ -666,8 +328,10 @@
    */
   function safeLinear(param, val, t) {
     if (!param) return;
-    if (typeof param.linearRampToValueAtTime === 'function') param.linearRampToValueAtTime(val, t);
-    else safeSet(param, val, t);
+    if (typeof param.linearRampToValueAtTime === 'function') {
+      try { param.linearRampToValueAtTime(val, t); return; } catch {}
+    }
+    try { param.value = val; } catch {}
   }
 
   /**
@@ -677,12 +341,14 @@
    */
   function safeExp(param, val, t) {
     if (!param) return;
-    const safeVal = Math.max(0.0001, val);
+    const clamped = Math.max(0.0001, val);
     if (typeof param.exponentialRampToValueAtTime === 'function') {
-      param.exponentialRampToValueAtTime(safeVal, t);
-    } else {
-      safeLinear(param, safeVal, t);
+      try { param.exponentialRampToValueAtTime(clamped, t); return; } catch {}
     }
+    if (typeof param.linearRampToValueAtTime === 'function') {
+      try { param.linearRampToValueAtTime(clamped, t); return; } catch {}
+    }
+    try { param.value = clamped; } catch {}
   }
 
   /**
@@ -690,9 +356,9 @@
    * @param {number} t
    */
   function safeStart(node, t) {
-    try {
-      if (node && typeof node.start === 'function') node.start(t);
-    } catch {}
+    if (node && typeof node.start === 'function') {
+      try { node.start(t); } catch {}
+    }
   }
 
   /**
@@ -700,26 +366,101 @@
    * @param {number} t
    */
   function safeStop(node, t) {
-    try {
-      if (node && typeof node.stop === 'function') node.stop(t);
-    } catch {}
+    if (node && typeof node.stop === 'function') {
+      try { node.stop(t); } catch {}
+    }
+  }
+
+  /** @type {Map<string, Float32Array>} */
+  const noiseDataCache = new Map();
+
+  /**
+   * Generate and cache raw mono white noise Float32Array to avoid recomputing PRNG samples on every render.
+   * @param {number} sampleRate
+   * @param {number} [seconds]
+   */
+  function getCachedNoiseData(sampleRate, seconds = 0.5) {
+    const sr = Math.max(8000, Math.round(sampleRate || 44100));
+    const key = `${sr}:${seconds.toFixed(2)}`;
+    const cached = noiseDataCache.get(key);
+    if (cached) return cached;
+    const len = Math.max(1, Math.floor(sr * seconds));
+    const data = new Float32Array(len);
+    let s = 1337;
+    for (let i = 0; i < len; i++) {
+      s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
+      data[i] = (s / 0x7fffffff) - 1;
+    }
+    noiseDataCache.set(key, data);
+    return data;
   }
 
   /**
-   * @param {AudioContext} ac
+   * @param {any} ac
    * @param {number} [seconds]
    */
   function createShortNoiseBuffer(ac, seconds = 0.5) {
-    if (typeof ac.createBuffer !== 'function') return null;
+    if (typeof ac?.createBuffer !== 'function') return null;
     try {
       const sr = ac.sampleRate || 44100;
-      const len = Math.max(1, Math.floor(sr * seconds));
-      const buf = ac.createBuffer(1, len, sr);
+      const raw = getCachedNoiseData(sr, seconds);
+      const buf = ac.createBuffer(1, raw.length, sr);
       const data = buf.getChannelData(0);
-      let s = 1337;
+      if (data && typeof data.set === 'function') data.set(raw);
+      return buf;
+    } catch {
+      return null;
+    }
+  }
+
+  /** @type {Map<string, Float32Array[]>} */
+  const reverbDataCache = new Map();
+
+  /**
+   * Generate and cache raw stereo reverb IR Float32Arrays to avoid recomputing on every offline render.
+   * @param {number} sampleRate
+   * @param {number} [durSec]
+   * @param {number} [decayPower]
+   */
+  function getCachedReverbData(sampleRate, durSec = 1.6, decayPower = 1.95) {
+    const sr = Math.max(8000, Math.round(sampleRate || 44100));
+    const key = `${sr}:${durSec.toFixed(2)}:${decayPower.toFixed(2)}`;
+    const cached = reverbDataCache.get(key);
+    if (cached) return cached;
+    const len = Math.max(1, Math.floor(sr * durSec));
+    /** @type {Float32Array[]} */
+    const channels = [];
+    for (let ch = 0; ch < 2; ch++) {
+      const data = new Float32Array(len);
+      let lp = 0;
+      let s = ch === 0 ? 0x517cc1b7 : 0x2f6e2b1d;
       for (let i = 0; i < len; i++) {
         s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
-        data[i] = (s / 0x7fffffff) - 1;
+        const white = (s / 0x7fffffff) - 1;
+        const decay = Math.pow(1 - i / len, decayPower);
+        lp = lp * 0.64 + white * 0.36;
+        data[i] = lp * decay * 0.48;
+      }
+      channels.push(data);
+    }
+    reverbDataCache.set(key, channels);
+    return channels;
+  }
+
+  /**
+   * @param {any} ac
+   * @param {number} [durSec]
+   * @param {number} [decayPower]
+   */
+  function createReverbImpulse(ac, durSec = 1.6, decayPower = 1.95) {
+    if (typeof ac?.createBuffer !== 'function') return null;
+    try {
+      const sr = ac.sampleRate || 44100;
+      const raw = getCachedReverbData(sr, durSec, decayPower);
+      const buf = ac.createBuffer(2, raw[0].length, sr);
+      for (let ch = 0; ch < 2; ch++) {
+        const dest = buf.getChannelData(ch);
+        if (dest && typeof dest.set === 'function') dest.set(raw[ch]);
       }
       return buf;
     } catch {
@@ -728,30 +469,300 @@
   }
 
   /**
-   * @param {AudioContext} ac
-   * @param {number} [durSec]
-   * @param {number} [decayPower]
+   * Map X coordinate [0..1] to motif density threshold [0.24..1.0].
+   * @param {number} x
    */
-  function createReverbImpulse(ac, durSec = 3.8, decayPower = 1.85) {
-    if (typeof ac.createBuffer !== 'function') return null;
-    try {
-      const sr = ac.sampleRate || 44100;
-      const len = Math.max(1, Math.floor(sr * durSec));
-      const buf = ac.createBuffer(2, len, sr);
-      for (let ch = 0; ch < 2; ch++) {
-        const data = buf.getChannelData(ch);
-        let lp = 0;
-        for (let i = 0; i < len; i++) {
-          const decay = Math.pow(1 - i / len, decayPower);
-          const white = Math.random() * 2 - 1;
-          lp = lp * 0.62 + white * 0.38;
-          data[i] = lp * decay * 0.5;
+  function getAutoSoloDensity(x) {
+    const cx = Math.max(0, Math.min(1, Number.isFinite(Number(x)) ? Number(x) : 0.5));
+    return 0.24 + cx * 0.76;
+  }
+
+  /**
+   * 12 curated, recognizable handpan / kalimba / marimba motif archetypes (original / folk-inspired).
+   * Tuple: [step, degOffset, priority, vel, durSteps]
+   * Priorities span skeleton (<=0.23), melodic body (0.28..0.66), and sparkle (0.72..0.95) tiers for X/Y shaping.
+   */
+  const SOLO_MOTIF_LIBRARY = [
+    {
+      id: 'hang-332', name: 'Hang 3-3-2',
+      events16: [[0,0,0.08,0.88,3],[3,2,0.18,0.82,3],[6,1,0.14,0.84,2],[8,0,0.34,0.78,3],[11,3,0.48,0.76,3],[14,2,0.62,0.74,2],[2,-1,0.78,0.62,1],[10,1,0.86,0.64,1]],
+      events12: [[0,0,0.08,0.88,3],[3,2,0.18,0.82,2],[5,1,0.42,0.74,2],[6,0,0.14,0.84,3],[9,3,0.52,0.76,3],[11,2,0.80,0.64,1]]
+    },
+    {
+      id: 'rain-cascade', name: 'Rain Cascade',
+      events16: [[0,3,0.08,0.86,2],[2,2,0.36,0.76,2],[4,1,0.16,0.80,2],[6,0,0.44,0.74,2],[8,-1,0.20,0.78,2],[10,-2,0.56,0.72,2],[12,-1,0.64,0.70,2],[14,0,0.84,0.64,2]],
+      events12: [[0,3,0.08,0.86,2],[2,2,0.36,0.76,2],[4,1,0.16,0.80,2],[6,0,0.20,0.78,2],[8,-1,0.52,0.72,2],[10,-2,0.78,0.64,2]]
+    },
+    {
+      id: 'call-answer', name: 'Call & Answer',
+      events16: [[0,0,0.08,0.86,2],[2,1,0.34,0.78,2],[4,2,0.18,0.82,4],[8,3,0.12,0.84,2],[10,2,0.48,0.76,2],[12,1,0.58,0.74,2],[14,0,0.80,0.66,2],[7,1,0.90,0.58,1]],
+      events12: [[0,0,0.08,0.86,2],[2,1,0.38,0.76,2],[4,2,0.18,0.82,2],[6,3,0.12,0.84,2],[8,2,0.52,0.74,2],[10,0,0.76,0.66,2]]
+    },
+    {
+      id: 'lullaby-sway', name: 'Lullaby Sway',
+      events16: [[0,0,0.08,0.84,4],[4,2,0.32,0.76,4],[8,1,0.16,0.80,4],[12,-1,0.44,0.72,4],[6,3,0.76,0.62,2],[14,0,0.86,0.60,2]],
+      events12: [[0,0,0.08,0.84,3],[3,2,0.18,0.78,3],[6,1,0.36,0.74,3],[9,-1,0.52,0.72,3],[5,3,0.78,0.60,1],[11,0,0.88,0.60,1]]
+    },
+    {
+      id: 'kalimba-bounce', name: 'Kalimba Bounce',
+      events16: [[0,0,0.08,0.88,2],[2,2,0.40,0.76,2],[3,1,0.82,0.62,1],[4,3,0.18,0.82,2],[6,2,0.52,0.74,2],[8,0,0.14,0.84,2],[10,1,0.46,0.76,2],[12,2,0.62,0.74,2],[14,1,0.88,0.62,2]],
+      events12: [[0,0,0.08,0.88,2],[2,2,0.40,0.76,1],[3,3,0.18,0.82,3],[6,0,0.14,0.84,2],[8,1,0.52,0.74,2],[10,2,0.82,0.64,2]]
+    },
+    {
+      id: 'rising-arp', name: 'Rising Arp',
+      events16: [[0,-2,0.08,0.84,2],[2,-1,0.32,0.74,2],[4,0,0.16,0.80,2],[6,1,0.44,0.74,2],[8,2,0.20,0.82,2],[10,3,0.56,0.78,2],[12,2,0.64,0.72,2],[14,0,0.82,0.66,2]],
+      events12: [[0,-2,0.08,0.84,2],[2,-1,0.32,0.74,2],[4,0,0.16,0.80,2],[6,1,0.44,0.76,2],[8,2,0.20,0.82,2],[10,3,0.76,0.70,2]]
+    },
+    {
+      id: 'zen-bell', name: 'Zen Bell',
+      events16: [[0,0,0.06,0.90,4],[6,2,0.18,0.80,4],[12,-1,0.38,0.74,4],[3,1,0.60,0.66,2],[9,3,0.78,0.62,2],[14,0,0.90,0.58,2]],
+      events12: [[0,0,0.06,0.90,4],[4,2,0.18,0.80,4],[8,-1,0.42,0.74,4],[2,1,0.74,0.62,2],[10,0,0.88,0.58,2]]
+    },
+    {
+      id: 'synco-hook', name: 'Synco Hook',
+      events16: [[0,0,0.08,0.88,2],[3,1,0.18,0.82,3],[6,2,0.14,0.84,2],[10,1,0.38,0.78,2],[12,3,0.54,0.76,2],[14,2,0.66,0.72,2],[5,0,0.82,0.60,1],[15,0,0.92,0.60,1]],
+      events12: [[0,0,0.08,0.88,2],[2,1,0.36,0.78,2],[5,2,0.16,0.84,2],[8,1,0.52,0.76,2],[10,3,0.80,0.68,2]]
+    },
+    {
+      id: 'marimba-wave', name: 'Marimba Wave',
+      events16: [[0,0,0.08,0.86,2],[2,1,0.30,0.76,2],[4,2,0.16,0.80,2],[6,1,0.46,0.74,2],[8,0,0.20,0.82,2],[10,-1,0.54,0.72,2],[12,0,0.62,0.74,2],[14,1,0.80,0.66,2]],
+      events12: [[0,0,0.08,0.86,2],[2,1,0.32,0.76,2],[4,2,0.16,0.80,2],[6,1,0.46,0.74,2],[8,0,0.20,0.82,2],[10,-1,0.78,0.66,2]]
+    },
+    {
+      id: 'campfire-riff', name: 'Campfire Riff',
+      events16: [[0,0,0.08,0.88,3],[4,0,0.32,0.76,2],[6,2,0.18,0.84,2],[8,3,0.44,0.78,2],[10,2,0.56,0.74,2],[12,1,0.22,0.80,2],[14,0,0.78,0.66,2],[11,1,0.90,0.58,1]],
+      events12: [[0,0,0.08,0.88,3],[3,0,0.36,0.76,2],[5,2,0.18,0.84,2],[6,3,0.52,0.76,2],[8,2,0.22,0.80,2],[10,1,0.78,0.66,2]]
+    },
+    {
+      id: 'starlight-pulse', name: 'Starlight Pulse',
+      events16: [[0,1,0.08,0.84,2],[4,2,0.16,0.80,2],[8,3,0.22,0.82,2],[12,2,0.36,0.78,2],[2,0,0.52,0.70,2],[6,1,0.64,0.70,2],[10,1,0.78,0.64,2],[14,0,0.88,0.62,2]],
+      events12: [[0,1,0.08,0.84,3],[3,2,0.16,0.80,3],[6,3,0.22,0.82,3],[9,2,0.42,0.76,3],[1,0,0.76,0.60,2],[7,1,0.86,0.60,2]]
+    },
+    {
+      id: 'moon-walk', name: 'Moon Walk',
+      events16: [[0,0,0.08,0.86,4],[4,-1,0.34,0.76,2],[6,0,0.18,0.82,2],[8,2,0.14,0.84,4],[12,1,0.48,0.76,2],[14,0,0.62,0.72,2],[3,1,0.78,0.60,1],[11,3,0.88,0.60,1]],
+      events12: [[0,0,0.08,0.86,3],[3,-1,0.38,0.74,2],[5,0,0.18,0.82,1],[6,2,0.14,0.84,3],[9,1,0.56,0.74,2],[11,0,0.82,0.64,1]]
+    }
+  ];
+
+  /**
+   * Build a 2–4 bar motif from the curated 12-motif library with gentle A-A'-A-B tail cadence.
+   * @param {number | string} indexOrId
+   * @param {{ stepsPerBar?: number, loopBars?: number, beatsPerCell?: number, rhythmPattern?: string }} [opts]
+   */
+  function buildCuratedMotif(indexOrId, opts = {}) {
+    const rhythmPattern = opts.rhythmPattern || 'straight';
+    const stepsPerBar = Number.isFinite(Number(opts.stepsPerBar))
+      ? Math.max(8, Math.round(Number(opts.stepsPerBar)))
+      : getStepsPerBar(rhythmPattern);
+    const loopBars = Number.isFinite(Number(opts.loopBars)) ? Math.max(1, Math.round(Number(opts.loopBars))) : 4;
+    const beatsPerCell = opts.beatsPerCell === 4 ? 4 : 2;
+    const barsInLoop = beatsPerCell === 4 ? loopBars : Math.max(2, Math.round(loopBars / 2));
+    const totalSteps = barsInLoop * stepsPerBar;
+
+    let motifIdx = 0;
+    if (typeof indexOrId === 'string') {
+      const found = SOLO_MOTIF_LIBRARY.findIndex((m) => m.id === indexOrId);
+      motifIdx = found >= 0 ? found : 0;
+    } else if (Number.isFinite(Number(indexOrId))) {
+      const n = SOLO_MOTIF_LIBRARY.length;
+      motifIdx = ((Math.round(Number(indexOrId)) % n) + n) % n;
+    }
+    const entry = SOLO_MOTIF_LIBRARY[motifIdx];
+    const tuples = stepsPerBar === 12 ? entry.events12 : entry.events16;
+    const basePhrase = tuples
+      .map(([step, degOffset, priority, vel, durSteps]) => ({ step, degOffset, priority, vel, durSteps }))
+      .sort((a, b) => a.step - b.step);
+
+    /** @type {Array<{ step: number, degOffset: number, priority: number, vel: number, durSteps: number }>} */
+    const events = [];
+    for (let b = 0; b < barsInLoop; b++) {
+      const offset = b * stepsPerBar;
+      const isEcho = b === 1;
+      const isTurn = b === barsInLoop - 1;
+      for (let i = 0; i < basePhrase.length; i++) {
+        const ev = basePhrase[i];
+        let degOffset = ev.degOffset;
+        let vel = ev.vel;
+        let priority = ev.priority;
+        if (isEcho && i === basePhrase.length - 1) {
+          degOffset = Math.max(-3, Math.min(3, degOffset + (degOffset >= 0 ? -1 : 1)));
+          vel = Math.max(0.52, vel * 0.94);
+        } else if (isTurn && i >= basePhrase.length - 2) {
+          degOffset = i === basePhrase.length - 1 ? 0 : (degOffset > 0 ? 1 : degOffset < 0 ? -1 : 0);
+          priority = Math.max(0.16, priority - 0.06);
+        }
+        events.push({
+          step: offset + ev.step,
+          degOffset,
+          priority: Number(priority.toFixed(3)),
+          vel: Number(vel.toFixed(3)),
+          durSteps: ev.durSteps
+        });
+      }
+    }
+
+    return {
+      id: entry.id,
+      name: entry.name,
+      curated: true,
+      motifIdx,
+      barsInLoop,
+      stepsPerBar,
+      totalSteps,
+      rhythmPattern,
+      events
+    };
+  }
+
+  /**
+   * Generate a calm, memorable 2–4 bar solo motif with 3 priority tiers for gentle X/Y shaping.
+   * @param {{ stepsPerBar?: number, loopBars?: number, beatsPerCell?: number, rhythmPattern?: string, randFn?: () => number, seed?: number }} [opts]
+   */
+  function generateSoloMotif(opts = {}) {
+    const rand = typeof opts.randFn === 'function' ? opts.randFn : Math.random;
+    const rhythmPattern = opts.rhythmPattern || 'straight';
+    const stepsPerBar = Number.isFinite(Number(opts.stepsPerBar))
+      ? Math.max(8, Math.round(Number(opts.stepsPerBar)))
+      : getStepsPerBar(rhythmPattern);
+    const loopBars = Number.isFinite(Number(opts.loopBars)) ? Math.max(1, Math.round(Number(opts.loopBars))) : 4;
+    const beatsPerCell = opts.beatsPerCell === 4 ? 4 : 2;
+    const barsInLoop = beatsPerCell === 4 ? loopBars : Math.max(2, Math.round(loopBars / 2));
+    const totalSteps = barsInLoop * stepsPerBar;
+
+    const isTriplet = stepsPerBar === 12;
+    // Rhythmic anchor templates grouped by musical tier (skeleton / body / sparkle)
+    const skeletonPool = isTriplet
+      ? [[0, 6], [0, 9], [0, 4, 8]]
+      : [[0, 8], [0, 6], [0, 10], [0, 4, 12]];
+    const bodyPool = isTriplet
+      ? [[3, 9], [2, 8], [3, 6, 10]]
+      : [[4, 12], [3, 12], [4, 10], [6, 14], [2, 10]];
+    const sparklePool = isTriplet
+      ? [[5, 11], [2, 5, 11], [1, 7, 10]]
+      : [[2, 14], [7, 15], [6, 11, 14], [3, 7, 14], [2, 7, 14]];
+
+    /** @param {number[][]} pool */
+    const pick = (pool) => pool[Math.floor(rand() * pool.length) % pool.length];
+    const skelSlots = pick(skeletonPool);
+    const bodySlots = pick(bodyPool);
+    const spkSlots = pick(sparklePool);
+
+    /** @type {Map<number, { step: number, priority: number }>} */
+    const barSlots = new Map();
+    const addTier = (/** @type {number[]} */ slots, /** @type {number} */ lo, /** @type {number} */ hi) => {
+      for (const s of slots) {
+        const clamped = Math.max(0, Math.min(stepsPerBar - 1, s));
+        if (!barSlots.has(clamped)) {
+          barSlots.set(clamped, { step: clamped, priority: lo + rand() * (hi - lo) });
         }
       }
-      return buf;
-    } catch {
-      return null;
+    };
+    addTier(skelSlots, 0.05, 0.23);
+    addTier(bodySlots, 0.28, 0.66);
+    addTier(spkSlots, 0.72, 0.96);
+
+    const sortedSlots = Array.from(barSlots.values()).sort((a, b) => a.step - b.step);
+
+    // Build hypnotic step-wise base phrase A (degree offsets -3..+3, anchored near 0)
+    let curDeg = Math.round((rand() - 0.5) * 2);
+    const basePhrase = sortedSlots.map((slot, idx) => {
+      if (idx === 0) {
+        curDeg = rand() < 0.65 ? 0 : (rand() < 0.5 ? 1 : -1);
+      } else {
+        const stepMag = rand() < 0.74 ? 1 : 2;
+        const pull = curDeg > 1 ? -1 : curDeg < -1 ? 1 : (rand() < 0.5 ? 1 : -1);
+        curDeg = Math.max(-3, Math.min(3, curDeg + pull * stepMag));
+      }
+      // Guarantee downbeat lands inside skeleton tier for clear looping pulse
+      const priority = idx === 0 && slot.step === 0 ? Math.min(0.12, slot.priority) : slot.priority;
+      const isStrong = slot.step === 0 || slot.step === Math.floor(stepsPerBar / 2);
+      const vel = Math.max(0.56, Math.min(0.95, (isStrong ? 0.78 : 0.64) + rand() * 0.16));
+      const nextStep = idx + 1 < sortedSlots.length ? sortedSlots[idx + 1].step : stepsPerBar;
+      const durSteps = Math.max(1, Math.min(4, nextStep - slot.step));
+      return {
+        step: slot.step,
+        degOffset: curDeg,
+        priority: Number(priority.toFixed(3)),
+        vel: Number(vel.toFixed(3)),
+        durSteps
+      };
+    });
+
+    // Expand A -> A–A' (2 bars) or A–A'–A–B (4 bars) for gentle looping variation
+    /** @type {Array<{ step: number, degOffset: number, priority: number, vel: number, durSteps: number }>} */
+    const events = [];
+    for (let b = 0; b < barsInLoop; b++) {
+      const offset = b * stepsPerBar;
+      const isTurn = b === barsInLoop - 1;
+      const isEcho = b === 1;
+      for (let i = 0; i < basePhrase.length; i++) {
+        const ev = basePhrase[i];
+        let degOffset = ev.degOffset;
+        let vel = ev.vel;
+        let priority = ev.priority;
+        if (isEcho && i === basePhrase.length - 1) {
+          degOffset = Math.max(-3, Math.min(3, degOffset + (degOffset >= 0 ? -1 : 1)));
+          vel = Math.max(0.52, vel * 0.94);
+        } else if (isTurn && i >= basePhrase.length - 2) {
+          // Gentle cadence resolving toward home degree 0
+          degOffset = i === basePhrase.length - 1 ? 0 : (degOffset > 0 ? 1 : degOffset < 0 ? -1 : 0);
+          priority = Math.max(0.18, priority - 0.08);
+        } else if (b === 2 && i === 1) {
+          degOffset = Math.max(-3, Math.min(3, degOffset + (rand() < 0.5 ? 1 : -1)));
+        }
+        events.push({
+          step: offset + ev.step,
+          degOffset,
+          priority: Number(priority.toFixed(3)),
+          vel: Number(vel.toFixed(3)),
+          durSteps: ev.durSteps
+        });
+      }
     }
+
+    const seed = Number.isFinite(Number(opts.seed))
+      ? Number(opts.seed)
+      : Math.floor(rand() * 0x7fffffff);
+
+    return { id: 'random', name: 'Random', curated: false, seed, barsInLoop, stepsPerBar, totalSteps, rhythmPattern, events };
+  }
+
+  /**
+   * Shape a solo motif using X (density / sparseness) and Y (register shift in key).
+   * @param {{ events?: Array<{ step: number, degOffset: number, priority: number, vel: number, durSteps: number }> } | null | undefined} motif
+   * @param {{ keyId?: string, x?: number, y?: number }} [opts]
+   */
+  function resolveMotifEvents(motif, opts = {}) {
+    if (!motif || !Array.isArray(motif.events) || motif.events.length === 0) return [];
+    const keyId = opts.keyId || 'Am';
+    const scale = getScaleNotes(keyId);
+    if (scale.length === 0) return [];
+    const cx = Math.max(0, Math.min(1, Number.isFinite(Number(opts.x)) ? Number(opts.x) : 0.5));
+    const cy = Math.max(0, Math.min(1, Number.isFinite(Number(opts.y)) ? Number(opts.y) : 0.5));
+    const threshold = getAutoSoloDensity(cx);
+    const span = Math.max(0, scale.length - 3);
+    const baseIdx = Math.round(1 + cy * span);
+    const maxIdx = scale.length - 1;
+
+    /** @type {Array<{ step: number, noteIdx: number, midi: number, velocity: number, durSteps: number }>} */
+    const out = [];
+    for (const ev of motif.events) {
+      if (ev.priority > threshold) continue;
+      // Gently taper notes that just crossed the X density threshold
+      const edgeDist = threshold - ev.priority;
+      const edgeMul = edgeDist < 0.1 ? 0.72 + (edgeDist / 0.1) * 0.28 : 1;
+      const noteIdx = Math.max(0, Math.min(maxIdx, baseIdx + ev.degOffset));
+      const velocity = Math.max(0.25, Math.min(1, ev.vel * edgeMul));
+      out.push({
+        step: ev.step,
+        noteIdx,
+        midi: scale[noteIdx].midi,
+        velocity: Number(velocity.toFixed(3)),
+        durSteps: ev.durSteps || 2
+      });
+    }
+    return out;
   }
 
   /** @type {Record<string, { shaker: number[], kick: number[], cajonSlap: number[], cajonBass: number[] }>} */
@@ -784,104 +795,34 @@
 
   /** @type {Record<string, Array<{ step: number, interval: number, vel: number }>>} */
   const BASS_PATTERNS = {
-    straight: [
-      { step: 0, interval: 0, vel: 0.9 },
-      { step: 6, interval: 0, vel: 0.58 },
-      { step: 8, interval: 7, vel: 0.78 },
-      { step: 12, interval: 0, vel: 0.72 }
-    ],
-    syncopated: [
-      { step: 0, interval: 0, vel: 0.92 },
-      { step: 6, interval: 7, vel: 0.74 },
-      { step: 10, interval: 0, vel: 0.84 },
-      { step: 14, interval: 7, vel: 0.62 }
-    ],
-    triplet: [
-      { step: 0, interval: 0, vel: 0.92 },
-      { step: 5, interval: 7, vel: 0.64 },
-      { step: 6, interval: 0, vel: 0.82 },
-      { step: 10, interval: 7, vel: 0.7 }
-    ],
-    reggae: [
-      { step: 0, interval: 0, vel: 0.94 },
-      { step: 3, interval: 0, vel: 0.62 },
-      { step: 8, interval: 7, vel: 0.82 },
-      { step: 11, interval: 0, vel: 0.76 },
-      { step: 14, interval: 7, vel: 0.64 }
-    ]
+    straight: [{ step: 0, interval: 0, vel: 0.9 }, { step: 6, interval: 0, vel: 0.58 }, { step: 8, interval: 7, vel: 0.78 }, { step: 12, interval: 0, vel: 0.72 }],
+    syncopated: [{ step: 0, interval: 0, vel: 0.92 }, { step: 6, interval: 7, vel: 0.74 }, { step: 10, interval: 0, vel: 0.84 }, { step: 14, interval: 7, vel: 0.62 }],
+    triplet: [{ step: 0, interval: 0, vel: 0.92 }, { step: 5, interval: 7, vel: 0.64 }, { step: 6, interval: 0, vel: 0.82 }, { step: 10, interval: 7, vel: 0.7 }],
+    reggae: [{ step: 0, interval: 0, vel: 0.94 }, { step: 3, interval: 0, vel: 0.62 }, { step: 8, interval: 7, vel: 0.82 }, { step: 11, interval: 0, vel: 0.76 }, { step: 14, interval: 7, vel: 0.64 }]
   };
 
   /** @type {Record<string, Array<{ step: number, interval: number, vel: number }>>} */
   const BASS_PATTERNS_HALF = {
-    straight: [
-      { step: 0, interval: 0, vel: 0.92 },
-      { step: 4, interval: 0, vel: 0.72 },
-      { step: 6, interval: 7, vel: 0.58 }
-    ],
-    syncopated: [
-      { step: 0, interval: 0, vel: 0.92 },
-      { step: 3, interval: 7, vel: 0.68 },
-      { step: 6, interval: 0, vel: 0.8 }
-    ],
-    triplet: [
-      { step: 0, interval: 0, vel: 0.92 },
-      { step: 3, interval: 7, vel: 0.72 },
-      { step: 5, interval: 7, vel: 0.56 }
-    ],
-    reggae: [
-      { step: 0, interval: 0, vel: 0.94 },
-      { step: 3, interval: 7, vel: 0.76 },
-      { step: 6, interval: 0, vel: 0.82 }
-    ]
+    straight: [{ step: 0, interval: 0, vel: 0.92 }, { step: 4, interval: 0, vel: 0.72 }, { step: 6, interval: 7, vel: 0.58 }],
+    syncopated: [{ step: 0, interval: 0, vel: 0.92 }, { step: 3, interval: 7, vel: 0.68 }, { step: 6, interval: 0, vel: 0.8 }],
+    triplet: [{ step: 0, interval: 0, vel: 0.92 }, { step: 3, interval: 7, vel: 0.72 }, { step: 5, interval: 7, vel: 0.56 }],
+    reggae: [{ step: 0, interval: 0, vel: 0.94 }, { step: 3, interval: 7, vel: 0.76 }, { step: 6, interval: 0, vel: 0.82 }]
   };
 
   /** @type {Record<string, Array<{ step: number, interval: number, vel: number }>>} */
   const BASS_OCTAVE_PATTERNS = {
-    straight: [
-      { step: 0, interval: 0, vel: 0.9 },
-      { step: 4, interval: 12, vel: 0.72 },
-      { step: 8, interval: 0, vel: 0.84 },
-      { step: 12, interval: 12, vel: 0.68 }
-    ],
-    syncopated: [
-      { step: 0, interval: 0, vel: 0.92 },
-      { step: 6, interval: 12, vel: 0.74 },
-      { step: 10, interval: 0, vel: 0.84 },
-      { step: 14, interval: 12, vel: 0.66 }
-    ],
-    triplet: [
-      { step: 0, interval: 0, vel: 0.92 },
-      { step: 3, interval: 12, vel: 0.7 },
-      { step: 6, interval: 0, vel: 0.84 },
-      { step: 9, interval: 12, vel: 0.68 }
-    ],
-    reggae: [
-      { step: 0, interval: 0, vel: 0.94 },
-      { step: 6, interval: 12, vel: 0.72 },
-      { step: 8, interval: 0, vel: 0.88 },
-      { step: 14, interval: 12, vel: 0.7 }
-    ]
+    straight: [{ step: 0, interval: 0, vel: 0.9 }, { step: 4, interval: 12, vel: 0.72 }, { step: 8, interval: 0, vel: 0.84 }, { step: 12, interval: 12, vel: 0.68 }],
+    syncopated: [{ step: 0, interval: 0, vel: 0.92 }, { step: 6, interval: 12, vel: 0.74 }, { step: 10, interval: 0, vel: 0.84 }, { step: 14, interval: 12, vel: 0.66 }],
+    triplet: [{ step: 0, interval: 0, vel: 0.92 }, { step: 3, interval: 12, vel: 0.7 }, { step: 6, interval: 0, vel: 0.84 }, { step: 9, interval: 12, vel: 0.68 }],
+    reggae: [{ step: 0, interval: 0, vel: 0.94 }, { step: 6, interval: 12, vel: 0.72 }, { step: 8, interval: 0, vel: 0.88 }, { step: 14, interval: 12, vel: 0.7 }]
   };
 
   /** @type {Record<string, Array<{ step: number, interval: number, vel: number }>>} */
   const BASS_OCTAVE_PATTERNS_HALF = {
-    straight: [
-      { step: 0, interval: 0, vel: 0.92 },
-      { step: 4, interval: 12, vel: 0.72 }
-    ],
-    syncopated: [
-      { step: 0, interval: 0, vel: 0.92 },
-      { step: 3, interval: 12, vel: 0.72 },
-      { step: 6, interval: 0, vel: 0.8 }
-    ],
-    triplet: [
-      { step: 0, interval: 0, vel: 0.92 },
-      { step: 3, interval: 12, vel: 0.72 }
-    ],
-    reggae: [
-      { step: 0, interval: 0, vel: 0.94 },
-      { step: 6, interval: 12, vel: 0.74 }
-    ]
+    straight: [{ step: 0, interval: 0, vel: 0.92 }, { step: 4, interval: 12, vel: 0.72 }],
+    syncopated: [{ step: 0, interval: 0, vel: 0.92 }, { step: 3, interval: 12, vel: 0.72 }, { step: 6, interval: 0, vel: 0.8 }],
+    triplet: [{ step: 0, interval: 0, vel: 0.92 }, { step: 3, interval: 12, vel: 0.72 }],
+    reggae: [{ step: 0, interval: 0, vel: 0.94 }, { step: 6, interval: 12, vel: 0.74 }]
   };
 
   /** @type {Record<string, number[]>} */
@@ -900,98 +841,8 @@
     reggae: [2, 6]
   };
 
-  const ARP_NOTE_ORDER = [0, 1, 2, 3, 2, 1];
-  const SCHEDULER_TICK_MS = 35;
-  const LOOKAHEAD_SEC = 0.18;
-
   /**
-   * Sorted pentatonic scale notes for the given key (low -> high MIDI).
-   * @param {string} keyId
-   */
-  function getScaleNotes(keyId) {
-    return getTransposedPetals(keyId)
-      .map((p) => ({ midi: p.midi, degree: p.degree, octaveShift: p.octaveShift, label: p.label }))
-      .sort((a, b) => a.midi - b.midi);
-  }
-
-  /**
-   * Map X coordinate [0..1] to auto-solo note density [0.28..0.82].
-   * @param {number} x
-   */
-  function getAutoSoloDensity(x) {
-    const cx = Math.max(0, Math.min(1, Number.isFinite(Number(x)) ? Number(x) : 0.5));
-    return 0.28 + cx * 0.54;
-  }
-
-  /**
-   * Pick next note index in scale stepping ±1..±2 around the Y melodic center, strictly clamped to [0, scaleLen - 1].
-   * @param {number} prevIdx
-   * @param {number} y
-   * @param {number} scaleLen
-   * @param {() => number} [randFn]
-   */
-  function pickNextAutoSoloNote(prevIdx, y, scaleLen, randFn = Math.random) {
-    if (!(scaleLen > 0)) return 0;
-    const maxIdx = scaleLen - 1;
-    const cy = Math.max(0, Math.min(1, Number.isFinite(Number(y)) ? Number(y) : 0.5));
-    const centerIdx = Math.max(0, Math.min(maxIdx, Math.round(cy * maxIdx)));
-    const cur = Math.max(0, Math.min(maxIdx, Number.isFinite(Number(prevIdx)) ? Math.round(Number(prevIdx)) : centerIdx));
-    const diff = centerIdx - cur;
-    const mag = randFn() < 0.68 ? 1 : 2;
-    let dir;
-    if (diff >= 2) dir = randFn() < 0.78 ? 1 : -1;
-    else if (diff <= -2) dir = randFn() < 0.78 ? -1 : 1;
-    else if (diff === 1) dir = randFn() < 0.62 ? 1 : -1;
-    else if (diff === -1) dir = randFn() < 0.62 ? -1 : 1;
-    else dir = randFn() < 0.5 ? 1 : -1;
-    let next = cur + dir * mag;
-    if (next < 0) next = cur + mag;
-    if (next > maxIdx) next = cur - mag;
-    return Math.max(0, Math.min(maxIdx, next));
-  }
-
-  /**
-   * Pick a consonant pentatonic harmony index (±2 scale degrees) distinct from primaryIdx.
-   * @param {number} primaryIdx
-   * @param {number} scaleLen
-   * @param {() => number} [randFn]
-   */
-  function pickHarmonyNoteIdx(primaryIdx, scaleLen, randFn = Math.random) {
-    if (!Number.isFinite(scaleLen) || scaleLen < 2) return -1;
-    const maxIdx = Math.floor(scaleLen) - 1;
-    const cur = Math.max(0, Math.min(maxIdx, Math.round(Number(primaryIdx) || 0)));
-    let candidates = [cur - 2, cur + 2].filter((idx) => idx >= 0 && idx <= maxIdx && idx !== cur);
-    if (candidates.length === 0) {
-      candidates = [cur - 1, cur + 1].filter((idx) => idx >= 0 && idx <= maxIdx && idx !== cur);
-    }
-    if (candidates.length === 0) return -1;
-    if (candidates.length === 1) return candidates[0];
-    const r = randFn();
-    if (cur >= (maxIdx + 1) / 2) {
-      return r < 0.65 ? candidates[0] : candidates[1];
-    }
-    return r < 0.65 ? candidates[1] : candidates[0];
-  }
-
-  /**
-   * Compute sustained wind phrase timing and polyphony probability from pad X density and beat duration.
-   * @param {number} x
-   * @param {number} beatDurSec
-   */
-  function getWindPhraseParams(x, beatDurSec) {
-    const cx = Math.max(0, Math.min(1, Number(x) || 0));
-    const beat = Math.max(0.25, Number(beatDurSec) || 0.7);
-    const phraseBeats = 4.0 - cx * 3.5;
-    const stepAdvanceSec = Math.max(0.22, Math.min(4.8, beat * phraseBeats));
-    const crossfadeSec = Math.min(0.32, Math.max(0.08, stepAdvanceSec * 0.22));
-    const noteDur = Math.min(5.2, stepAdvanceSec + crossfadeSec);
-    const entryProb = 1;
-    const polyProb = 0.22 + cx * 0.32;
-    return { phraseBeats, stepAdvanceSec, crossfadeSec, noteDur, entryProb, polyProb };
-  }
-
-  /**
-   * Compute slow 4-bar phrase breathing multiplier and per-hit velocity variation (0 extra AudioNodes).
+   * Slow 4-bar phrase breathing multiplier and per-hit velocity variation.
    * @param {number} cellIdx
    * @param {number} stepInCell
    * @param {number} stepsPerCell
@@ -1002,52 +853,708 @@
     const bars = Math.max(1, Number(loopBars) || 4);
     const cellMod = ((cellIdx % bars) + bars) % bars;
     const phase = (cellMod + stepInCell / Math.max(1, stepsPerCell)) / bars;
-    const breath = 0.90 + 0.16 * (0.5 - 0.5 * Math.cos(phase * Math.PI * 2));
-    const jitter = 0.92 + randFn() * 0.16;
-    return { breath, velMul: Math.max(0.75, Math.min(1.18, breath * jitter)) };
+    const breath = 0.91 + 0.14 * (0.5 - 0.5 * Math.cos(phase * Math.PI * 2));
+    const jitter = 0.94 + randFn() * 0.12;
+    return { breath, velMul: Math.max(0.78, Math.min(1.16, breath * jitter)) };
   }
 
   /**
-   * Compute subtle micro-timing offset for off-beat human groove (0 on downbeats).
-   * @param {number} stepIdx
-   * @param {number} stepsPerBar
-   * @param {'drums' | 'bass' | 'accomp' | 'solo' | 'solo-wind'} role
-   * @param {() => number} [randFn]
+   * Build a mix bus inside any AudioContext or OfflineAudioContext.
+   * @param {any} ac
+   * @param {any} outTarget
+   * @param {{ withReverb?: boolean, reverbDurSec?: number, masterVol?: number }} [opts]
    */
-  function getHumanizeTimeOffset(stepIdx, stepsPerBar, role, randFn = Math.random) {
-    if (stepIdx % Math.max(1, stepsPerBar) === 0) return 0;
-    if (role === 'drums') return (randFn() - 0.5) * 0.008;
-    if (role === 'bass') return (randFn() - 0.5) * 0.010;
-    if (role === 'accomp') return 0.002 + randFn() * 0.007;
-    if (role === 'solo-wind') return randFn() * 0.005;
-    return 0.002 + randFn() * 0.010;
+  function createMixBus(ac, outTarget, opts = {}) {
+    const master = ac.createGain();
+    safeSet(master.gain, opts.masterVol ?? 1, ac.currentTime || 0);
+    /** @type {any} */
+    let outNode = master;
+    if (typeof ac.createDynamicsCompressor === 'function') {
+      try {
+        const comp = ac.createDynamicsCompressor();
+        safeSet(comp.threshold, -10, ac.currentTime || 0);
+        safeSet(comp.knee, 18, ac.currentTime || 0);
+        safeSet(comp.ratio, 4, ac.currentTime || 0);
+        master.connect(comp);
+        outNode = comp;
+      } catch {}
+    }
+    try { outNode.connect(outTarget); } catch {}
+
+    let panLeft = null;
+    let panSoftLeft = null;
+    let panSoftRight = null;
+    let panRight = null;
+    if (typeof ac.createStereoPanner === 'function') {
+      try {
+        const mkPan = (/** @type {number} */ panVal) => {
+          const p = ac.createStereoPanner();
+          safeSet(p.pan, panVal, ac.currentTime || 0);
+          p.connect(master);
+          return p;
+        };
+        panLeft = mkPan(-0.22);
+        panSoftLeft = mkPan(-0.14);
+        panSoftRight = mkPan(0.16);
+        panRight = mkPan(0.22);
+      } catch {}
+    }
+
+    let reverb = null;
+    let wetLow = null;
+    let wetMid = null;
+    let wetHigh = null;
+    if (opts.withReverb && typeof ac.createConvolver === 'function') {
+      try {
+        const impulse = createReverbImpulse(ac, opts.reverbDurSec ?? 1.6, 1.95);
+        if (impulse) {
+          const send = ac.createGain();
+          safeSet(send.gain, 0.9, ac.currentTime || 0);
+          const conv = ac.createConvolver();
+          conv.buffer = impulse;
+          send.connect(conv);
+          conv.connect(master);
+          reverb = send;
+          const mkSend = (/** @type {number} */ level) => {
+            const g = ac.createGain();
+            safeSet(g.gain, level, ac.currentTime || 0);
+            g.connect(send);
+            return g;
+          };
+          wetLow = mkSend(0.28);
+          wetMid = mkSend(0.48);
+          wetHigh = mkSend(0.68);
+        }
+      } catch {}
+    }
+
+    const noise = createShortNoiseBuffer(ac, 0.5);
+    return { ac, master, outNode, reverb, wetLow, wetMid, wetHigh, panLeft, panSoftLeft, panSoftRight, panRight, noise };
   }
 
   /**
-   * Create procedural Web Audio synthesizer + lookahead sequencer for Jam Mode.
+   * @param {any} bus
+   * @param {any} node
+   * @param {number} [pan]
+   */
+  function routeDry(bus, node, pan = 0) {
+    if (!pan || !bus.panLeft) {
+      node.connect(bus.master);
+      return;
+    }
+    const target = pan <= -0.18 ? bus.panLeft : pan < 0 ? bus.panSoftLeft : pan >= 0.19 ? bus.panRight : bus.panSoftRight;
+    node.connect(target || bus.master);
+  }
+
+  /**
+   * @param {any} bus
+   * @param {any} node
+   * @param {number} wetLevel
+   */
+  function routeWet(bus, node, wetLevel = 0.28) {
+    if (!bus.reverb || wetLevel <= 0) return;
+    const target = wetLevel <= 0.22 ? bus.wetLow : wetLevel <= 0.36 ? bus.wetMid : bus.wetHigh;
+    try { node.connect(target || bus.reverb); } catch {}
+  }
+
+  /**
+   * @param {any} bus
+   * @param {'bandpass' | 'highpass' | 'lowpass'} type
+   * @param {number} freq
+   * @param {number} q
+   * @param {number} t
+   * @param {number} dur
+   * @param {number} peak
+   * @param {number} [pan]
+   */
+  function playNoiseBurst(bus, type, freq, q, t, dur, peak, pan = 0) {
+    if (!bus.noise || typeof bus.ac.createBufferSource !== 'function') return;
+    const src = bus.ac.createBufferSource();
+    src.buffer = bus.noise;
+    const g = bus.ac.createGain();
+    safeSet(g.gain, 0.0001, t);
+    safeLinear(g.gain, peak, t + Math.min(0.004, dur * 0.25));
+    safeExp(g.gain, 0.0001, t + dur);
+    if (typeof bus.ac.createBiquadFilter === 'function') {
+      const filter = bus.ac.createBiquadFilter();
+      filter.type = type;
+      safeSet(filter.frequency, freq, t);
+      safeSet(filter.Q, q, t);
+      src.connect(filter);
+      filter.connect(g);
+    } else {
+      src.connect(g);
+    }
+    routeDry(bus, g, pan);
+    safeStart(src, t);
+    safeStop(src, t + dur + 0.02);
+  }
+
+  /**
+   * Synthesize a single glucophone, xylophone, or guided random percussion note on the given mix bus.
+   * @param {any} bus
+   * @param {number} midi
+   * @param {string} timbre
+   * @param {number} t
+   * @param {number} vel
+   * @param {any} [customTimbre]
+   */
+  function synthPercNote(bus, midi, timbre, t, vel, customTimbre) {
+    const { ac, master } = bus;
+    const freq = midiToFreq(midi);
+    const v = Math.max(0.15, Math.min(1, Number.isFinite(Number(vel)) ? Number(vel) : 1));
+
+    if (timbre === 'random') {
+      const p = customTimbre && typeof customTimbre === 'object' ? customTimbre : DEFAULT_RANDOM_TIMBRE;
+      const env = ac.createGain();
+      safeSet(env.gain, 0.0001, t);
+      safeLinear(env.gain, 0.34 * v, t + (p.attack || 0.006));
+      safeExp(env.gain, 0.0001, t + (p.decay || 0.62));
+
+      const osc1 = ac.createOscillator();
+      osc1.type = p.wave === 'triangle' ? 'triangle' : 'sine';
+      safeSet(osc1.frequency, freq, t);
+
+      /** @type {any} */
+      let carrierOut = env;
+      if (typeof ac.createBiquadFilter === 'function' && p.wave === 'triangle') {
+        const lp = ac.createBiquadFilter();
+        lp.type = 'lowpass';
+        safeSet(lp.frequency, p.lpFreq || 3200, t);
+        osc1.connect(lp);
+        lp.connect(env);
+      } else {
+        osc1.connect(env);
+      }
+
+      const ov1 = ac.createOscillator();
+      const ov1g = ac.createGain();
+      ov1.type = 'sine';
+      safeSet(ov1.frequency, freq * (p.ov1Ratio || 2.0), t);
+      safeSet(ov1g.gain, (p.ov1Gain || 0.14) * (0.65 + v * 0.5), t);
+      safeExp(ov1g.gain, 0.0001, t + (p.ov1Decay || 0.18));
+      ov1.connect(ov1g);
+      ov1g.connect(carrierOut);
+
+      const ov2 = ac.createOscillator();
+      const ov2g = ac.createGain();
+      ov2.type = 'sine';
+      safeSet(ov2.frequency, freq * (p.ov2Ratio || 3.0), t);
+      safeSet(ov2g.gain, (p.ov2Gain || 0.06) * (0.55 + v * 0.65), t);
+      safeExp(ov2g.gain, 0.0001, t + (p.ov2Decay || 0.06));
+      ov2.connect(ov2g);
+      ov2g.connect(carrierOut);
+
+      if ((p.noiseGain || 0) > 0) {
+        playNoiseBurst(bus, 'bandpass', Math.min(4800, p.noiseFreq || 2100), 1.4, t, 0.013, (p.noiseGain || 0.04) * v, p.pan || 0);
+      }
+      routeDry(bus, env, p.pan || 0);
+      routeWet(bus, env, p.reverbSend ?? 0.30);
+
+      safeStart(osc1, t); safeStop(osc1, t + (p.decay || 0.62) + 0.04);
+      safeStart(ov1, t); safeStop(ov1, t + (p.ov1Decay || 0.18) + 0.03);
+      safeStart(ov2, t); safeStop(ov2, t + (p.ov2Decay || 0.06) + 0.03);
+      return;
+    }
+
+    if (timbre === 'xylophone') {
+      const env = ac.createGain();
+      safeSet(env.gain, 0.0001, t);
+      safeLinear(env.gain, 0.34 * v, t + 0.004);
+      safeExp(env.gain, 0.0001, t + 0.34);
+
+      const osc1 = ac.createOscillator();
+      osc1.type = 'sine';
+      safeSet(osc1.frequency, freq, t);
+      osc1.connect(env);
+
+      const ov1 = ac.createOscillator();
+      const ov1g = ac.createGain();
+      ov1.type = 'sine';
+      safeSet(ov1.frequency, freq * 3.0, t);
+      safeSet(ov1g.gain, 0.22 * (0.65 + v * 0.5), t);
+      safeExp(ov1g.gain, 0.0001, t + 0.055);
+      ov1.connect(ov1g);
+      ov1g.connect(env);
+
+      const ov2 = ac.createOscillator();
+      const ov2g = ac.createGain();
+      ov2.type = 'sine';
+      safeSet(ov2.frequency, freq * 3.98, t);
+      safeSet(ov2g.gain, 0.1 * (0.55 + v * 0.65), t);
+      safeExp(ov2g.gain, 0.0001, t + 0.035);
+      ov2.connect(ov2g);
+      ov2g.connect(env);
+
+      playNoiseBurst(bus, 'highpass', 1800, 1.0, t, 0.012, 0.06 * v, 0.2);
+      routeDry(bus, env, 0.2);
+      routeWet(bus, env, 0.2);
+
+      safeStart(osc1, t); safeStop(osc1, t + 0.36);
+      safeStart(ov1, t); safeStop(ov1, t + 0.08);
+      safeStart(ov2, t); safeStop(ov2, t + 0.06);
+      return;
+    }
+
+    // Default: warm resonant glucophone (steel tongue drum)
+    const env = ac.createGain();
+    safeSet(env.gain, 0.0001, t);
+    safeLinear(env.gain, 0.34 * v, t + 0.008);
+    safeExp(env.gain, 0.0001, t + 0.92);
+
+    const osc1 = ac.createOscillator();
+    osc1.type = 'sine';
+    safeSet(osc1.frequency, freq, t);
+    osc1.connect(env);
+
+    const harm2 = ac.createOscillator();
+    const harm2g = ac.createGain();
+    harm2.type = 'sine';
+    safeSet(harm2.frequency, freq * 2.0, t);
+    safeSet(harm2g.gain, 0.14 * (0.65 + v * 0.5), t);
+    safeExp(harm2g.gain, 0.0001, t + 0.42);
+    harm2.connect(harm2g);
+    harm2g.connect(env);
+
+    const metal = ac.createOscillator();
+    const metalg = ac.createGain();
+    metal.type = 'sine';
+    safeSet(metal.frequency, freq * 2.76, t);
+    safeSet(metalg.gain, 0.08 * (0.55 + v * 0.65), t);
+    safeExp(metalg.gain, 0.0001, t + 0.14);
+    metal.connect(metalg);
+    metalg.connect(env);
+
+    playNoiseBurst(bus, 'bandpass', Math.min(2000, freq * 2.4), 1.8, t, 0.014, 0.035 * v);
+    env.connect(master);
+    routeWet(bus, env, 0.36);
+
+    safeStart(osc1, t); safeStop(osc1, t + 0.96);
+    safeStart(harm2, t); safeStop(harm2, t + 0.46);
+    safeStart(metal, t); safeStop(metal, t + 0.18);
+  }
+
+  /**
+   * @param {any} bus
+   * @param {number} t
+   * @param {number} vel
+   */
+  function synthShaker(bus, t, vel) {
+    playNoiseBurst(bus, 'highpass', 4200 + vel * 1100, 1.2, t, 0.038 + vel * 0.014, 0.095 * vel, 0.16);
+  }
+
+  /**
+   * @param {any} bus
+   * @param {number} t
+   * @param {number} vel
+   */
+  function synthKick(bus, t, vel) {
+    const { ac, master } = bus;
+    const osc = ac.createOscillator();
+    const g = ac.createGain();
+    osc.type = 'sine';
+    safeSet(osc.frequency, 125, t);
+    safeExp(osc.frequency, 44, t + 0.09);
+    safeSet(g.gain, 0.0001, t);
+    safeLinear(g.gain, 0.42 * vel, t + 0.004);
+    safeExp(g.gain, 0.0001, t + 0.24);
+    if (typeof ac.createBiquadFilter === 'function') {
+      const lp = ac.createBiquadFilter();
+      lp.type = 'lowpass';
+      safeSet(lp.frequency, 210, t);
+      osc.connect(lp);
+      lp.connect(g);
+    } else {
+      osc.connect(g);
+    }
+    g.connect(master);
+    safeStart(osc, t);
+    safeStop(osc, t + 0.27);
+  }
+
+  /**
+   * @param {any} bus
+   * @param {number} t
+   * @param {number} vel
+   * @param {boolean} isSlap
+   */
+  function synthCajon(bus, t, vel, isSlap) {
+    const { ac } = bus;
+    if (isSlap) {
+      playNoiseBurst(bus, 'bandpass', 1800, 1.6, t, 0.072, 0.14 * vel, 0.16);
+      const osc = ac.createOscillator();
+      const g = ac.createGain();
+      osc.type = 'triangle';
+      safeSet(osc.frequency, 290, t);
+      safeExp(osc.frequency, 160, t + 0.085);
+      safeSet(g.gain, 0.0001, t);
+      safeLinear(g.gain, 0.2 * vel, t + 0.003);
+      safeExp(g.gain, 0.0001, t + 0.09);
+      osc.connect(g);
+      routeDry(bus, g, 0.16);
+      routeWet(bus, g, 0.2);
+      safeStart(osc, t);
+      safeStop(osc, t + 0.11);
+    } else {
+      const osc = ac.createOscillator();
+      const g = ac.createGain();
+      osc.type = 'sine';
+      safeSet(osc.frequency, 98, t);
+      safeExp(osc.frequency, 54, t + 0.11);
+      safeSet(g.gain, 0.0001, t);
+      safeLinear(g.gain, 0.18 * vel, t + 0.005);
+      safeExp(g.gain, 0.0001, t + 0.14);
+      osc.connect(g);
+      routeDry(bus, g, 0.16);
+      safeStart(osc, t);
+      safeStop(osc, t + 0.16);
+    }
+  }
+
+  /**
+   * @param {any} bus
+   * @param {string} preset
+   * @param {string} pattern
+   * @param {number} stepIdx
+   * @param {number} t
+   * @param {number} velScale
+   */
+  function synthDrumStep(bus, preset, pattern, stepIdx, t, velScale = 1) {
+    if (preset === 'off') return;
+    const pat = DRUM_PATTERNS[pattern] || DRUM_PATTERNS.straight;
+    const idx = stepIdx % pat.shaker.length;
+    const sh = pat.shaker[idx];
+    if (sh > 0) synthShaker(bus, t, Math.max(0.15, Math.min(1.15, sh * velScale)));
+    if (preset === 'kick-shaker' || preset === 'beat') {
+      const k = pat.kick[idx];
+      if (k > 0 && (preset === 'beat' || idx !== 10)) synthKick(bus, t, Math.max(0.15, Math.min(1.15, k * velScale)));
+    }
+    if (preset === 'beat') {
+      const slap = pat.cajonSlap[idx];
+      if (slap > 0) synthCajon(bus, t, Math.max(0.15, Math.min(1.15, slap * velScale)), true);
+      const bass = pat.cajonBass[idx];
+      if (bass > 0) synthCajon(bus, t, Math.max(0.15, Math.min(1.15, bass * velScale)), false);
+    }
+  }
+
+  /**
+   * Synthesize a warm Hammond organ chord pad or crisp pulse chop.
+   * @param {any} bus
+   * @param {{ bassMidi: number, voicingMidi: number[] }} chord
+   * @param {number} t
+   * @param {number} durSec
+   * @param {boolean} [skank]
+   * @param {number} [velScale]
+   */
+  function synthHammondChord(bus, chord, t, durSec, skank = false, velScale = 1) {
+    const { ac } = bus;
+    const safeDur = skank ? Math.max(0.12, durSec) : Math.max(0.25, durSec);
+    const vs = Math.max(0.7, Math.min(1.2, Number.isFinite(velScale) ? velScale : 1));
+    const lpScale = 0.88 + 0.18 * vs;
+    const env = ac.createGain();
+    safeSet(env.gain, 0.0001, t);
+    if (skank) {
+      const skankBody = Math.min(0.16, safeDur);
+      safeLinear(env.gain, 0.19 * vs, t + 0.008);
+      safeLinear(env.gain, 0.14 * vs, t + Math.max(0.055, skankBody * 0.62));
+      safeExp(env.gain, 0.0001, t + skankBody + 0.09);
+    } else {
+      safeLinear(env.gain, 0.085 * vs, t + Math.min(0.065, safeDur * 0.2));
+      safeSet(env.gain, 0.075 * vs, t + Math.max(0.07, safeDur - 0.08));
+      safeExp(env.gain, 0.0001, t + safeDur + 0.12);
+    }
+
+    const mix = ac.createGain();
+    safeSet(mix.gain, 0.38, t);
+    const stopAt = skank ? t + Math.min(0.16, safeDur) + 0.13 : t + safeDur + 0.16;
+    for (const midi of chord.voicingMidi) {
+      const f = midiToFreq(midi);
+      for (const bar of [{ r: 1, g: 1 }, { r: 2, g: 0.35 }, { r: 3, g: 0.14 }]) {
+        const osc = ac.createOscillator();
+        const og = ac.createGain();
+        osc.type = 'sine';
+        safeSet(osc.frequency, f * bar.r, t);
+        safeSet(og.gain, bar.g * 0.65, t);
+        osc.connect(og);
+        og.connect(mix);
+        safeStart(osc, t); safeStop(osc, stopAt);
+      }
+    }
+
+    if (!skank) {
+      const lfo = ac.createOscillator();
+      const lfoGain = ac.createGain();
+      lfo.type = 'sine';
+      safeSet(lfo.frequency, 1.6, t);
+      safeSet(lfoGain.gain, 0.014, t);
+      lfo.connect(lfoGain);
+      if (env.gain) lfoGain.connect(env.gain);
+      safeStart(lfo, t); safeStop(lfo, stopAt);
+    }
+
+    if (typeof ac.createBiquadFilter === 'function') {
+      const lp = ac.createBiquadFilter();
+      lp.type = 'lowpass';
+      safeSet(lp.frequency, (skank ? 2600 : 1800) * lpScale, t);
+      mix.connect(lp);
+      lp.connect(env);
+    } else {
+      mix.connect(env);
+    }
+    routeDry(bus, env, -0.14);
+    routeWet(bus, env, skank ? 0.28 : 0.34);
+  }
+
+  /**
+   * Synthesize a single warm Hammond drawbar note for arpeggio accompaniment.
+   * @param {any} bus
+   * @param {number} midi
+   * @param {number} t
+   * @param {number} durSec
+   * @param {number} [velScale]
+   */
+  function synthHammondArpNote(bus, midi, t, durSec, velScale = 1) {
+    const { ac } = bus;
+    const safeDur = Math.max(0.14, durSec);
+    const vs = Math.max(0.65, Math.min(1.2, Number.isFinite(velScale) ? velScale : 1));
+    const f = midiToFreq(midi);
+    const env = ac.createGain();
+    safeSet(env.gain, 0.0001, t);
+    safeLinear(env.gain, 0.26 * vs, t + 0.012);
+    safeLinear(env.gain, 0.18 * vs, t + Math.max(0.04, safeDur * 0.72));
+    safeExp(env.gain, 0.0001, t + safeDur + 0.14);
+
+    const mix = ac.createGain();
+    safeSet(mix.gain, 0.76, t);
+    const stopAt = t + safeDur + 0.18;
+    for (const bar of [{ r: 1, g: 1 }, { r: 2, g: 0.34 }, { r: 3, g: 0.12 }]) {
+      const osc = ac.createOscillator();
+      const og = ac.createGain();
+      osc.type = 'sine';
+      safeSet(osc.frequency, f * bar.r, t);
+      safeSet(og.gain, bar.g * 0.65, t);
+      osc.connect(og);
+      og.connect(mix);
+      safeStart(osc, t); safeStop(osc, stopAt);
+    }
+
+    if (typeof ac.createBiquadFilter === 'function') {
+      const lp = ac.createBiquadFilter();
+      lp.type = 'lowpass';
+      safeSet(lp.frequency, 2600 * (0.88 + 0.18 * vs), t);
+      mix.connect(lp);
+      lp.connect(env);
+    } else {
+      mix.connect(env);
+    }
+    routeDry(bus, env, -0.14);
+    routeWet(bus, env, 0.3);
+  }
+
+  /**
+   * @param {any} bus
+   * @param {number} midi
+   * @param {number} t
+   * @param {number} vel
+   * @param {number} [dur]
+   */
+  function synthBassNote(bus, midi, t, vel = 0.85, dur = 0.42) {
+    const { ac, master } = bus;
+    const freq = midiToFreq(midi - 12);
+    const env = ac.createGain();
+    safeSet(env.gain, 0.0001, t);
+    safeLinear(env.gain, 0.28 * vel, t + 0.012);
+    safeExp(env.gain, 0.0001, t + dur);
+
+    const o1 = ac.createOscillator();
+    const o2 = ac.createOscillator();
+    const g2 = ac.createGain();
+    o1.type = 'triangle';
+    o2.type = 'sawtooth';
+    safeSet(o1.frequency, freq, t);
+    safeSet(o2.frequency, freq, t);
+    safeSet(g2.gain, 0.34, t);
+
+    const mix = ac.createGain();
+    safeSet(mix.gain, 0.72, t);
+    o1.connect(mix);
+    o2.connect(g2);
+    g2.connect(mix);
+
+    if (typeof ac.createBiquadFilter === 'function') {
+      const lp = ac.createBiquadFilter();
+      lp.type = 'lowpass';
+      safeSet(lp.frequency, Math.max(420, 620 + vel * 240), t);
+      safeExp(lp.frequency, 210, t + Math.min(0.18, dur * 0.6));
+      safeSet(lp.Q, 1.4, t);
+      mix.connect(lp);
+      lp.connect(env);
+    } else {
+      mix.connect(env);
+    }
+    env.connect(master);
+    safeStart(o1, t); safeStop(o1, t + dur + 0.04);
+    safeStart(o2, t); safeStop(o2, t + dur + 0.04);
+  }
+
+  /**
+   * Wrap rendered tail overhang cleanly onto the beginning of an exact-length loop buffer.
+   * @param {any} liveAc
+   * @param {any} rendered
+   * @param {number} loopSamples
+   */
+  function foldTailIntoLoopBuffer(liveAc, rendered, loopSamples) {
+    const chCount = Math.min(2, rendered.numberOfChannels || 1);
+    const outSamples = Math.max(1, Math.min(loopSamples, rendered.length || loopSamples));
+    const sr = rendered.sampleRate || liveAc.sampleRate || 44100;
+    const outBuf = liveAc.createBuffer(2, outSamples, sr);
+    const tailLen = Math.max(0, (rendered.length || 0) - outSamples);
+    const fadeSamples = Math.min(Math.floor(sr * 0.004), Math.floor(outSamples / 8));
+    for (let ch = 0; ch < 2; ch++) {
+      const src = rendered.getChannelData(Math.min(ch, chCount - 1));
+      const dst = outBuf.getChannelData(ch);
+      for (let i = 0; i < outSamples; i++) dst[i] = src[i] || 0;
+      const wrapLen = Math.min(tailLen, outSamples);
+      for (let i = 0; i < wrapLen; i++) {
+        const w = i >= wrapLen - fadeSamples && fadeSamples > 0
+          ? (wrapLen - i) / fadeSamples
+          : 1;
+        dst[i] += (src[outSamples + i] || 0) * w;
+      }
+      // Soft peak clamp to avoid clipping on summed tails
+      for (let i = 0; i < outSamples; i++) {
+        if (dst[i] > 0.96) dst[i] = 0.96;
+        else if (dst[i] < -0.96) dst[i] = -0.96;
+      }
+    }
+    return outBuf;
+  }
+
+  /**
+   * Schedule all active Jam layers for one exact 2–4 bar loop into a target mix bus.
+   * @param {any} bus
+   * @param {any} snap
+   */
+  function scheduleLoopIntoBus(bus, snap) {
+    const stepsPerBar = getStepsPerBar(snap.rhythmPattern);
+    const isHalf = snap.beatsPerCell !== 4;
+    const stepsPerCell = isHalf ? Math.floor(stepsPerBar / 2) : stepsPerBar;
+    const totalBars = snap.loopBars && snap.loopBars > 0 ? snap.loopBars : 4;
+    const barDurSec = (60 / Math.max(40, snap.bpm || 60)) * 4;
+    const cellDurSec = isHalf ? barDurSec / 2 : barDurSec;
+    const stepDurSec = barDurSec / stepsPerBar;
+    const loopSteps = totalBars * stepsPerCell;
+
+    /** @type {Map<number, Array<{ midi: number, velocity: number }>>} */
+    const motifByStep = new Map();
+    if (snap.autoSoloEnabled && snap.melodyTimbre && snap.soloMotif) {
+      const resolved = Array.isArray(snap._resolvedMotif)
+        ? snap._resolvedMotif
+        : resolveMotifEvents(snap.soloMotif, {
+            keyId: snap.keyId,
+            x: snap.autoSoloX,
+            y: snap.autoSoloY
+          });
+      const motifSteps = Math.max(1, snap.soloMotif.totalSteps || loopSteps);
+      for (const ev of resolved) {
+        const sIdx = ((ev.step % motifSteps) + motifSteps) % motifSteps;
+        if (!motifByStep.has(sIdx)) motifByStep.set(sIdx, []);
+        motifByStep.get(sIdx)?.push({ midi: ev.midi, velocity: ev.velocity });
+      }
+    }
+
+    const hasGridChords = Boolean(snap.accompEnabled) && Array.isArray(snap.grid) && snap.grid.slice(0, totalBars).some(Boolean);
+    for (let gStep = 0; gStep < loopSteps; gStep++) {
+      const cellIdx = Math.floor(gStep / stepsPerCell);
+      const stepInCell = gStep % stepsPerCell;
+      const barStepIdx = gStep % stepsPerBar;
+      const t = gStep * stepDurSec;
+      const dyn = getHumanizeDynamics(cellIdx, stepInCell, stepsPerCell, totalBars, () => 0.5);
+      const barChordId = snap.grid?.[cellIdx % totalBars];
+      const barChord = getChordById(snap.keyId, barChordId);
+
+      if (snap.drumPreset && snap.drumPreset !== 'off') {
+        synthDrumStep(bus, snap.drumPreset, snap.rhythmPattern, barStepIdx, t, dyn.breath);
+      }
+
+      if (snap.accompEnabled && barChord) {
+        const accompPat = snap.accompPattern || 'pad';
+        if (accompPat === 'pad') {
+          if (stepInCell === 0) {
+            synthHammondChord(bus, barChord, t, cellDurSec, false, dyn.breath);
+          }
+        } else if (accompPat === 'arp') {
+          if (stepInCell % 2 === 0) {
+            const arpIdx = Math.floor(stepInCell / 2) % ARP_NOTE_ORDER.length;
+            const voicing = barChord.voicingMidi;
+            const noteMidi = voicing[ARP_NOTE_ORDER[arpIdx] % voicing.length];
+            if (typeof noteMidi === 'number') {
+              synthHammondArpNote(bus, noteMidi, t, Math.max(0.18, stepDurSec * 2.7), dyn.velMul * (arpIdx === 0 ? 1.0 : 0.92));
+            }
+          }
+        } else {
+          const pulseTable = isHalf ? ACCOMP_PULSE_STEPS_HALF : ACCOMP_PULSE_STEPS;
+          const hits = pulseTable[snap.rhythmPattern] || pulseTable.straight;
+          if (hits.includes(stepInCell)) {
+            const isSkank = snap.rhythmPattern === 'reggae';
+            const pulseDur = isSkank
+              ? Math.min(0.22, stepDurSec * 1.35)
+              : Math.max(0.2, stepDurSec * (snap.rhythmPattern === 'triplet' ? 2.2 : 2.8));
+            synthHammondChord(bus, barChord, t, pulseDur, isSkank, dyn.velMul);
+          }
+        }
+      }
+
+      if (snap.bassEnabled) {
+        const bassChord = hasGridChords ? barChord : getChordById(snap.keyId, 'III');
+        if (bassChord) {
+          const bassPat = snap.bassPattern || 'groove';
+          if (bassPat === 'drone') {
+            if (stepInCell === 0) {
+              synthBassNote(bus, bassChord.bassMidi, t, 0.88 * dyn.breath, Math.max(0.45, cellDurSec * 0.96));
+            }
+          } else if (bassPat === 'octave') {
+            const octTable = isHalf ? BASS_OCTAVE_PATTERNS_HALF : BASS_OCTAVE_PATTERNS;
+            const pat = octTable[snap.rhythmPattern] || octTable.straight;
+            const hit = pat.find((p) => p.step === stepInCell);
+            if (hit) {
+              synthBassNote(bus, bassChord.bassMidi + hit.interval, t, Math.max(0.25, Math.min(1.1, hit.vel * dyn.velMul)), stepDurSec * 2.8);
+            }
+          } else {
+            const table = isHalf ? BASS_PATTERNS_HALF : BASS_PATTERNS;
+            const pat = table[snap.rhythmPattern] || table.straight;
+            const hit = pat.find((p) => p.step === stepInCell);
+            if (hit) {
+              synthBassNote(bus, bassChord.bassMidi + hit.interval, t, Math.max(0.25, Math.min(1.1, hit.vel * dyn.velMul)), stepDurSec * 3.1);
+            }
+          }
+        }
+      }
+
+      if (snap.autoSoloEnabled && snap.melodyTimbre && motifByStep.has(gStep)) {
+        for (const ev of motifByStep.get(gStep) || []) {
+          synthPercNote(bus, ev.midi, snap.melodyTimbre, t, ev.velocity * dyn.breath, snap.randomTimbre);
+        }
+      }
+    }
+
+    return loopSteps * stepDurSec;
+  }
+
+  /**
+   * Create an OfflineAudioContext-baked seamless loop engine for Jam Mode.
+   * All active layers (drums + bass + Hammond accomp + solo motif loop) render into one AudioBuffer
+   * and loop natively via AudioBufferSourceNode (loop = true) with zero JS timers.
    * @param {() => AudioContext | null} getSharedAudioCtx
    */
   function createJamAudioEngine(getSharedAudioCtx) {
     /** @type {AudioContext | null} */
-    let busCtx = null;
+    let liveCtx = null;
+    /** @type {any} */
+    let liveBus = null;
     /** @type {GainNode | null} */
     let masterGain = null;
-    /** @type {GainNode | null} */
-    let reverbSend = null;
-    /** @type {GainNode | null} */
-    let wetLow = null;
-    /** @type {GainNode | null} */
-    let wetMid = null;
-    /** @type {GainNode | null} */
-    let wetHigh = null;
-    /** @type {StereoPannerNode | null} */
-    let panLeft = null;
-    /** @type {StereoPannerNode | null} */
-    let panSoftLeft = null;
-    /** @type {StereoPannerNode | null} */
-    let panSoftRight = null;
-    /** @type {StereoPannerNode | null} */
-    let panRight = null;
+    let duckScale = 1;
     /** @type {AudioNode | null} */
     let busOutNode = null;
     let spatialAttached = false;
@@ -1057,29 +1564,31 @@
     let spatialSpeakersGain = null;
     /** @type {GainNode | null} */
     let spatialHrtfGain = null;
-    /** @type {AudioBuffer | null} */
-    let noiseBuffer = null;
 
-    const STOP_FADE_SEC = 0.32;
-    let masterMutedByStop = false;
-    /** @type {Set<any>} */
-    const pendingStopNodes = new Set();
-    /** @type {Set<any>} */
-    const activeAccompNodes = new Set();
-    /** @type {Map<string, Set<any>>} */
-    const activeSoloNodesByTimbre = new Map();
-    /** @type {Map<string, { lastIdx: number, windNextNoteTime: number, windHarmFreeTime: number, initialized: boolean }>} */
-    const soloPartStates = new Map();
-    /** @type {Set<{ release: () => void }>} */
-    const activeSustainVoices = new Set();
+    /** @type {AudioBufferSourceNode | null} */
+    let activeSource = null;
+    /** @type {GainNode | null} */
+    let activeGain = null;
     /** @type {number | undefined} */
-    let schedulerTimer;
-    /** @type {Set<number>} */
-    const uiTimers = new Set();
-    let isRunning = false;
-    let nextStepTime = 0;
-    let stepCursor = 0;
-    let cellCursor = 0;
+    let oldStopTimer;
+    let loopStartTime = 0;
+    let loopDurSec = 0;
+    let renderGen = 0;
+    let isLoopPlaying = false;
+    let activeHasAccomp = false;
+    let activeHasPitched = false;
+    let activeKeyId = '';
+    let activeRenderKey = '';
+    let lastRenderKey = '';
+    let pendingRender = false;
+    /** @type {{ accomp: boolean, key: boolean, keyId: string } | null} */
+    let pendingRenderMeta = null;
+    /** @type {{ src: AudioBufferSourceNode, gain: GainNode, durSec: number, swapAt: number, hasAccomp: boolean, hasPitched: boolean, keyId: string, renderKey: string, reasons: { accomp: boolean, key: boolean }, timer?: number } | null} */
+    let pendingSwap = null;
+    /** @type {(() => void) | null} */
+    let onPendingChange = null;
+    const SWAP_CROSSFADE_SEC = 0.08;
+    const STOP_FADE_SEC = 0.24;
 
     let cfg = {
       bpm: 60,
@@ -1087,123 +1596,50 @@
       masterVolume: 0.85,
       spatialMode: 0,
       melodyTimbre: 'glucophone',
-      /** @type {string[]} */
-      melodyTimbres: ['glucophone'],
+      /** @type {any} */
+      randomTimbre: null,
       drumPreset: 'off',
       rhythmPattern: 'straight',
-      accompEnabled: true,
-      accompTimbre: 'hammond',
+      accompEnabled: false,
       accompPattern: 'pad',
       bassEnabled: false,
       bassPattern: 'groove',
       autoSoloEnabled: false,
       autoSoloX: 0.5,
       autoSoloY: 0.5,
+      /** @type {any} */
+      soloMotif: null,
       beatsPerCell: 2,
-      /** @type {number} */
       loopBars: 4,
       /** @type {Array<string | null>} */
-      grid: [null, null, null, null],
-      /** @type {((info: { barIdx: number, cellIdx: number, stepIdx: number, stepsPerBar: number, beatIdx: number, isDownbeat: boolean, isCellStart: boolean, time: number }) => void) | null} */
-      onStep: null,
-      /** @type {((info: { noteIdx: number, midi: number, velocity: number, time: number }) => void) | null} */
-      onSoloNote: null
+      grid: [null, null, null, null]
     };
 
-    function ensureBus() {
+    function ensureLiveBus() {
       const ac = typeof getSharedAudioCtx === 'function' ? getSharedAudioCtx() : null;
       if (!ac) return null;
-      if (busCtx === ac && masterGain) {
-        return { ac, master: masterGain, reverb: reverbSend, wetLow, wetMid, wetHigh, panLeft, panSoftLeft, panSoftRight, panRight, noise: noiseBuffer };
-      }
-      busCtx = ac;
-      busOutNode = null;
+      if (liveCtx === ac && liveBus && masterGain) return liveBus;
+      liveCtx = ac;
       spatialAttached = false;
       spatialDryGain = null;
       spatialSpeakersGain = null;
       spatialHrtfGain = null;
-      masterMutedByStop = false;
-      pendingStopNodes.clear();
-      masterGain = ac.createGain();
-      safeSet(masterGain.gain, Math.max(0, Math.min(1, Number(cfg.masterVolume) || 0.85)), ac.currentTime || 0);
-
-      /** @type {AudioNode} */
-      let outNode = masterGain;
-      if (typeof ac.createDynamicsCompressor === 'function') {
-        try {
-          const comp = ac.createDynamicsCompressor();
-          safeSet(comp.threshold, -10, ac.currentTime || 0);
-          safeSet(comp.knee, 18, ac.currentTime || 0);
-          safeSet(comp.ratio, 4, ac.currentTime || 0);
-          masterGain.connect(comp);
-          outNode = comp;
-        } catch {}
-      }
-      busOutNode = outNode;
-      try { outNode.connect(ac.destination); } catch {}
-
-      reverbSend = null;
-      wetLow = null;
-      wetMid = null;
-      wetHigh = null;
-      panLeft = null;
-      panSoftLeft = null;
-      panSoftRight = null;
-      panRight = null;
-      if (typeof ac.createStereoPanner === 'function') {
-        try {
-          const mkPan = (/** @type {number} */ panVal) => {
-            const p = ac.createStereoPanner();
-            safeSet(p.pan, panVal, ac.currentTime || 0);
-            p.connect(masterGain);
-            return p;
-          };
-          panLeft = mkPan(-0.22);
-          panSoftLeft = mkPan(-0.14);
-          panSoftRight = mkPan(0.16);
-          panRight = mkPan(0.22);
-        } catch {}
-      }
-      if (typeof ac.createConvolver === 'function') {
-        try {
-          const impulse = createReverbImpulse(ac, 2.4, 1.85);
-          if (impulse) {
-            const send = ac.createGain();
-            safeSet(send.gain, 0.95, ac.currentTime || 0);
-            const conv = ac.createConvolver();
-            conv.buffer = impulse;
-            send.connect(conv);
-            conv.connect(masterGain);
-            reverbSend = send;
-
-            // Pre-allocate 3 shared send levels to avoid per-note GainNode churn
-            const mkSend = (/** @type {number} */ level) => {
-              const g = ac.createGain();
-              safeSet(g.gain, level, ac.currentTime || 0);
-              g.connect(send);
-              return g;
-            };
-            wetLow = mkSend(0.30);
-            wetMid = mkSend(0.52);
-            wetHigh = mkSend(0.74);
-          }
-        } catch {}
-      }
-
-      noiseBuffer = createShortNoiseBuffer(ac, 0.5);
+      liveBus = createMixBus(ac, ac.destination, {
+        withReverb: false,
+        masterVol: Math.max(0, Math.min(1, Number(cfg.masterVolume) || 0.85)) * duckScale
+      });
+      masterGain = liveBus.master;
+      busOutNode = liveBus.outNode;
       if (cfg.spatialMode > 0) {
         ensureSpatialBus();
         applySpatialGains();
       }
-      return { ac, master: masterGain, reverb: reverbSend, wetLow, wetMid, wetHigh, panLeft, panSoftLeft, panSoftRight, panRight, noise: noiseBuffer };
+      return liveBus;
     }
 
-    /**
-     * Lazily attach master-bus Spatial Audio (Speakers + 360° Headphones) only when mode > 0.
-     */
     function ensureSpatialBus() {
-      if (spatialAttached || !busCtx || !busOutNode) return;
-      const ac = busCtx;
+      if (spatialAttached || !liveCtx || !busOutNode) return;
+      const ac = liveCtx;
       const inputNode = busOutNode;
       try { inputNode.disconnect(ac.destination); } catch { try { inputNode.disconnect(); } catch {} }
 
@@ -1231,7 +1667,7 @@
         spkPanner.connect(spatialSpeakersGain);
         spatialSpeakersGain.connect(ac.destination);
 
-        // Headphones mode: 360° orbit (stereo pan + cosine behind-head lowpass & subtle depth)
+        // Headphones mode: 360° orbit
         const hpFilter = typeof ac.createBiquadFilter === 'function' ? ac.createBiquadFilter() : null;
         if (hpFilter) {
           hpFilter.type = 'lowpass';
@@ -1288,17 +1724,18 @@
     }
 
     function applySpatialGains() {
-      if (!spatialAttached || !busCtx) return;
-      const now = busCtx.currentTime || 0;
+      if (!spatialAttached || !liveCtx) return;
+      const now = liveCtx.currentTime || 0;
       const m = cfg.spatialMode === 1 || cfg.spatialMode === 2 ? cfg.spatialMode : 0;
-      const rampGain = (/** @type {GainNode | null} */ node, /** @type {number} */ target) => {
-        if (!node?.gain) return;
+      const rampGain = (/** @type {GainNode | null} */ g, /** @type {number} */ target) => {
+        if (!g?.gain) return;
         try {
-          if (typeof node.gain.cancelScheduledValues === 'function') node.gain.cancelScheduledValues(now);
-          safeSet(node.gain, typeof node.gain.value === 'number' ? node.gain.value : target, now);
-          safeLinear(node.gain, target, now + 0.06);
+          if (typeof g.gain.cancelScheduledValues === 'function') g.gain.cancelScheduledValues(now);
+          const cur = typeof g.gain.value === 'number' ? g.gain.value : target;
+          safeSet(g.gain, cur, now);
+          safeLinear(g.gain, target, now + 0.06);
         } catch {
-          node.gain.value = target;
+          g.gain.value = target;
         }
       };
       rampGain(spatialDryGain, m === 0 || (!spatialSpeakersGain && m > 0) ? 1 : 0);
@@ -1306,43 +1743,41 @@
       rampGain(spatialHrtfGain, m === 2 ? 1 : 0);
     }
 
-    function wakeMasterGain() {
-      if (!masterMutedByStop) return;
-      masterMutedByStop = false;
-      for (const node of pendingStopNodes) safeStop(node, 0);
-      pendingStopNodes.clear();
-      if (masterGain?.gain && busCtx) {
-        const now = busCtx.currentTime || 0;
-        const target = Math.max(0, Math.min(1, Number(cfg.masterVolume) || 0.85));
-        try {
-          if (typeof masterGain.gain.cancelScheduledValues === 'function') masterGain.gain.cancelScheduledValues(now);
-          const cur = Math.max(0.0001, typeof masterGain.gain.value === 'number' ? masterGain.gain.value : 0.0001);
-          safeSet(masterGain.gain, cur, now);
-          safeLinear(masterGain.gain, target, now + 0.025);
-        } catch {
-          masterGain.gain.value = target;
-        }
+    /**
+     * @param {number} target
+     * @param {number} [rampSec]
+     */
+    function rampMasterGain(target, rampSec = 0.03) {
+      if (!masterGain?.gain || !liveCtx) return;
+      const now = liveCtx.currentTime || 0;
+      const clamped = Math.max(0, Math.min(1, Number.isFinite(target) ? target : 0));
+      const dur = Math.max(0.01, Number.isFinite(rampSec) ? rampSec : 0.03);
+      try {
+        if (typeof masterGain.gain.cancelScheduledValues === 'function') masterGain.gain.cancelScheduledValues(now);
+        safeSet(masterGain.gain, typeof masterGain.gain.value === 'number' ? masterGain.gain.value : clamped, now);
+        safeLinear(masterGain.gain, clamped, now + dur);
+      } catch {
+        masterGain.gain.value = clamped;
       }
     }
 
     /** @param {number} vol */
     function setMasterVolume(vol) {
       const clamped = Math.max(0, Math.min(1, Number.isFinite(Number(vol)) ? Number(vol) : 0.85));
+      if (clamped === cfg.masterVolume) return;
       cfg.masterVolume = clamped;
-      if (masterMutedByStop) {
-        wakeMasterGain();
-        return;
-      }
-      if (masterGain?.gain && busCtx) {
-        const now = busCtx.currentTime || 0;
-        try {
-          if (typeof masterGain.gain.cancelScheduledValues === 'function') masterGain.gain.cancelScheduledValues(now);
-          safeSet(masterGain.gain, typeof masterGain.gain.value === 'number' ? masterGain.gain.value : clamped, now);
-          safeLinear(masterGain.gain, clamped, now + 0.03);
-        } catch {
-          masterGain.gain.value = clamped;
-        }
-      }
+      rampMasterGain(cfg.masterVolume * duckScale, 0.03);
+    }
+
+    /**
+     * Smoothly duck or restore Jam master output (e.g. during half-hour Chime).
+     * @param {number} scale 0..1 multiplier
+     * @param {number} [rampMs]
+     */
+    function setDuckGain(scale, rampMs = 30) {
+      const nextScale = Math.max(0, Math.min(1, Number.isFinite(Number(scale)) ? Number(scale) : 1));
+      duckScale = nextScale;
+      rampMasterGain(cfg.masterVolume * duckScale, Math.max(0.03, (Number(rampMs) || 30) / 1000));
     }
 
     /** @param {number} mode */
@@ -1350,584 +1785,414 @@
       const m = mode === 1 || mode === 2 ? mode : 0;
       cfg.spatialMode = m;
       if (m > 0) {
-        ensureBus();
+        ensureLiveBus();
         ensureSpatialBus();
       }
       applySpatialGains();
     }
 
+    function shouldRun() {
+      if ((cfg.autoSoloEnabled && cfg.melodyTimbre) || cfg.drumPreset !== 'off' || cfg.bassEnabled) return true;
+      if (cfg.accompEnabled && cfg.loopBars && cfg.loopBars > 0) {
+        return cfg.grid.slice(0, cfg.loopBars).some(Boolean);
+      }
+      return false;
+    }
+
     /**
-     * Route dry signal through one of 4 static stereo panner buses (zero per-note allocations).
-     * @param {any} bus
-     * @param {AudioNode} node
-     * @param {number} [pan]
+     * Render a seamless exact-length loop buffer via OfflineAudioContext.
+     * @param {any} snap
      */
-    function routeDry(bus, node, pan = 0) {
-      if (!pan || !bus.panLeft) {
-        node.connect(bus.master);
+    async function renderLoopBuffer(snap) {
+      const bus = ensureLiveBus();
+      if (!bus) return null;
+      const OfflineCtx = /** @type {any} */ (window).OfflineAudioContext || /** @type {any} */ (window).webkitOfflineAudioContext;
+      if (typeof OfflineCtx !== 'function') return null;
+
+      const sr = Math.max(8000, Math.round(bus.ac.sampleRate || 44100));
+      const isHalf = snap.beatsPerCell !== 4;
+      const totalBars = snap.loopBars && snap.loopBars > 0 ? snap.loopBars : 4;
+      const barDurSec = (60 / Math.max(40, snap.bpm || 60)) * 4;
+      const cellDurSec = isHalf ? barDurSec / 2 : barDurSec;
+      const exactLoopDurSec = cellDurSec * totalBars;
+      const tailSec = Math.min(exactLoopDurSec, 2.0);
+      const loopSamples = Math.max(1, Math.round(exactLoopDurSec * sr));
+      const totalSamples = loopSamples + Math.max(1, Math.round(tailSec * sr));
+
+      const offlineAc = new OfflineCtx(2, totalSamples, sr);
+      const offlineBus = createMixBus(offlineAc, offlineAc.destination, {
+        withReverb: true,
+        reverbDurSec: 1.5,
+        masterVol: 1
+      });
+      scheduleLoopIntoBus(offlineBus, snap);
+
+      const rendered = await offlineAc.startRendering();
+      if (!rendered) return null;
+      const buffer = foldTailIntoLoopBuffer(bus.ac, rendered, loopSamples);
+      return { buffer, durationSec: exactLoopDurSec };
+    }
+
+    function isMidLoopForQuantize() {
+      if (!activeSource || !activeGain || loopDurSec <= 0 || !isLoopPlaying || !liveCtx) return false;
+      const now = liveCtx.currentTime || 0;
+      const elapsed = Math.max(0, now - loopStartTime);
+      const posInLoop = elapsed % loopDurSec;
+      const remSec = loopDurSec - posInLoop;
+      return posInLoop >= 0.08 && remSec > 0.04;
+    }
+
+    function getPendingState() {
+      const src = pendingRenderMeta || (pendingSwap
+        ? { accomp: pendingSwap.reasons.accomp, key: pendingSwap.reasons.key, keyId: pendingSwap.keyId }
+        : null);
+      if (!src || (!src.accomp && !src.key)) {
+        return { active: false, accomp: false, key: false, keyId: null };
+      }
+      return {
+        active: true,
+        accomp: Boolean(src.accomp),
+        key: Boolean(src.key),
+        keyId: src.key ? src.keyId : null
+      };
+    }
+
+    /**
+     * @param {boolean} [restoreActiveGain]
+     * @param {boolean} [notify]
+     */
+    function cancelPendingSwap(restoreActiveGain = true, notify = true) {
+      if (!pendingSwap) return;
+      const ps = pendingSwap;
+      pendingSwap = null;
+      if (ps.timer !== undefined) clearTimeout(ps.timer);
+      safeStop(ps.src, 0);
+      try { ps.src.disconnect?.(); } catch {}
+      try { ps.gain.disconnect?.(); } catch {}
+      if (restoreActiveGain && activeGain?.gain && liveCtx) {
+        const now = liveCtx.currentTime || 0;
+        try {
+          if (typeof activeGain.gain.cancelScheduledValues === 'function') activeGain.gain.cancelScheduledValues(now);
+          safeSet(activeGain.gain, 1, now);
+        } catch {}
+      }
+      if (notify) onPendingChange?.();
+    }
+
+    /**
+     * Swap the currently playing AudioBufferSourceNode smoothly with phase alignment.
+     * When Accompaniment enters from OFF -> ON or Key changes with pitched layers mid-loop,
+     * schedule the transition strictly at the next loop start.
+     * @param {AudioBuffer} buffer
+     * @param {number} durSec
+     * @param {{ hasAccomp?: boolean, hasPitched?: boolean, keyId?: string, renderKey?: string }} [meta]
+     */
+    function swapLoopBuffer(buffer, durSec, meta = {}) {
+      const bus = ensureLiveBus();
+      if (!bus || typeof bus.ac.createBufferSource !== 'function') return;
+      const hasAccomp = Boolean(meta.hasAccomp);
+      const hasPitched = Boolean(meta.hasPitched);
+      const keyId = meta.keyId || cfg.keyId;
+      const renderKey = meta.renderKey || '';
+      const hadPending = Boolean(pendingSwap || pendingRenderMeta);
+      pendingRenderMeta = null;
+      cancelPendingSwap(true, false);
+      const ac = bus.ac;
+      const now = ac.currentTime || 0;
+
+      const waitAccomp = Boolean(hasAccomp && !activeHasAccomp);
+      const waitKey = Boolean(activeKeyId && keyId && keyId !== activeKeyId && (activeHasPitched || hasPitched));
+      if ((waitAccomp || waitKey) && activeSource && activeGain && loopDurSec > 0 && isLoopPlaying) {
+        const elapsed = Math.max(0, now - loopStartTime);
+        const posInLoop = elapsed % loopDurSec;
+        const remSec = loopDurSec - posInLoop;
+        if (posInLoop >= 0.08 && remSec > 0.04) {
+          const swapAt = now + remSec;
+          const prevSrc = activeSource;
+          const prevGain = activeGain;
+          const nextSrc = ac.createBufferSource();
+          nextSrc.buffer = buffer;
+          nextSrc.loop = true;
+          const nextGain = ac.createGain();
+          safeSet(nextGain.gain, 0.0001, now);
+          safeSet(nextGain.gain, 0.0001, swapAt);
+          safeLinear(nextGain.gain, 1, swapAt + 0.025);
+          if (prevGain?.gain) {
+            try {
+              if (typeof prevGain.gain.cancelScheduledValues === 'function') prevGain.gain.cancelScheduledValues(now);
+              safeSet(prevGain.gain, 1, now);
+              safeSet(prevGain.gain, 1, swapAt);
+              safeLinear(prevGain.gain, 0.0001, swapAt + 0.025);
+            } catch {}
+          }
+          nextSrc.connect(nextGain);
+          nextGain.connect(bus.master);
+          try { nextSrc.start(swapAt, 0); } catch { safeStart(nextSrc, swapAt); }
+          /** @type {{ src: AudioBufferSourceNode, gain: GainNode, durSec: number, swapAt: number, hasAccomp: boolean, hasPitched: boolean, keyId: string, renderKey: string, reasons: { accomp: boolean, key: boolean }, timer?: number }} */
+          const entry = {
+            src: nextSrc,
+            gain: nextGain,
+            durSec,
+            swapAt,
+            hasAccomp,
+            hasPitched,
+            keyId,
+            renderKey,
+            reasons: { accomp: waitAccomp, key: waitKey }
+          };
+          entry.timer = window.setTimeout(() => {
+            if (pendingSwap !== entry) return;
+            pendingSwap = null;
+            if (prevSrc) {
+              safeStop(prevSrc, 0);
+              try { prevSrc.disconnect?.(); } catch {}
+            }
+            if (prevGain) {
+              try { prevGain.disconnect?.(); } catch {}
+            }
+            activeSource = nextSrc;
+            activeGain = nextGain;
+            activeHasAccomp = entry.hasAccomp;
+            activeHasPitched = entry.hasPitched;
+            activeKeyId = entry.keyId;
+            activeRenderKey = entry.renderKey;
+            loopStartTime = swapAt;
+            loopDurSec = durSec;
+            isLoopPlaying = true;
+            onPendingChange?.();
+          }, Math.max(20, Math.round((remSec + 0.04) * 1000)));
+          pendingSwap = entry;
+          onPendingChange?.();
+          return;
+        }
+      }
+
+      let offsetSec = 0;
+      if (activeSource && loopDurSec > 0 && isLoopPlaying) {
+        const elapsed = Math.max(0, now - loopStartTime);
+        const phase = (elapsed % loopDurSec) / loopDurSec;
+        offsetSec = Math.max(0, Math.min(Math.max(0, durSec - 0.001), phase * durSec));
+      }
+
+      const nextSrc = ac.createBufferSource();
+      nextSrc.buffer = buffer;
+      nextSrc.loop = true;
+      const nextGain = ac.createGain();
+      const prevSrc = activeSource;
+      const prevGain = activeGain;
+
+      if (prevSrc && prevGain) {
+        safeSet(nextGain.gain, 0.0001, now);
+        safeLinear(nextGain.gain, 1, now + SWAP_CROSSFADE_SEC);
+        try {
+          if (typeof prevGain.gain.cancelScheduledValues === 'function') prevGain.gain.cancelScheduledValues(now);
+          safeSet(prevGain.gain, typeof prevGain.gain.value === 'number' ? prevGain.gain.value : 1, now);
+          safeLinear(prevGain.gain, 0.0001, now + SWAP_CROSSFADE_SEC);
+        } catch {}
+        safeStop(prevSrc, now + SWAP_CROSSFADE_SEC + 0.02);
+        if (oldStopTimer !== undefined) clearTimeout(oldStopTimer);
+        oldStopTimer = window.setTimeout(() => {
+          oldStopTimer = undefined;
+          try { prevSrc.disconnect?.(); } catch {}
+          try { prevGain.disconnect?.(); } catch {}
+        }, Math.round((SWAP_CROSSFADE_SEC + 0.05) * 1000));
+      } else {
+        safeSet(nextGain.gain, 0.0001, now);
+        safeLinear(nextGain.gain, 1, now + 0.03);
+      }
+
+      nextSrc.connect(nextGain);
+      nextGain.connect(bus.master);
+      try { nextSrc.start(now, offsetSec); } catch { safeStart(nextSrc, now); }
+
+      activeSource = nextSrc;
+      activeGain = nextGain;
+      activeHasAccomp = hasAccomp;
+      activeHasPitched = hasPitched;
+      activeKeyId = keyId;
+      activeRenderKey = renderKey;
+      loopStartTime = now - offsetSec;
+      loopDurSec = durSec;
+      isLoopPlaying = true;
+      if (hadPending) onPendingChange?.();
+    }
+
+    /**
+     * @param {any} snap
+     * @param {Array<{ step: number, midi: number, velocity: number }> | null} resolvedMotif
+     */
+    function computeRenderKey(snap, resolvedMotif) {
+      const base = `${snap.bpm}|${snap.keyId}|${snap.drumPreset}|${snap.rhythmPattern}|${snap.accompEnabled ? 1 : 0}|${snap.accompPattern}|${snap.bassEnabled ? 1 : 0}|${snap.bassPattern}|${snap.beatsPerCell}|${snap.loopBars}|${snap.grid.slice(0, snap.loopBars || 4).join(',')}|${snap.autoSoloEnabled ? 1 : 0}|${snap.melodyTimbre}`;
+      if (!snap.autoSoloEnabled || !snap.melodyTimbre) return base;
+      const rtKey = snap.melodyTimbre === 'random' && snap.randomTimbre
+        ? `|${snap.randomTimbre.wave}:${snap.randomTimbre.ov1Ratio}:${snap.randomTimbre.ov2Ratio}:${snap.randomTimbre.attack}:${snap.randomTimbre.decay}:${snap.randomTimbre.lpFreq}:${snap.randomTimbre.noiseFreq}`
+        : '';
+      const evKey = resolvedMotif
+        ? `|${snap.soloMotif?.totalSteps || 0}:${resolvedMotif.map((ev) => `${ev.step}:${ev.midi}:${ev.velocity}`).join(';')}`
+        : '';
+      return `${base}${rtKey}${evKey}`;
+    }
+
+    function requestRender() {
+      if (!shouldRun()) {
+        stopAll();
         return;
       }
-      const target = pan <= -0.18
-        ? bus.panLeft
-        : pan < 0
-          ? bus.panSoftLeft
-          : pan >= 0.19
-            ? bus.panRight
-            : bus.panSoftRight;
-      node.connect(target || bus.master);
-    }
-
-    /**
-     * Route a voice into one of the 3 shared reverb send buses (zero per-note allocations).
-     * @param {any} bus
-     * @param {AudioNode} node
-     * @param {number} wetLevel
-     */
-    function routeWet(bus, node, wetLevel = 0.28) {
-      if (!bus.reverb || wetLevel <= 0) return;
-      const target = wetLevel <= 0.22
-        ? bus.wetLow
-        : wetLevel <= 0.36
-          ? bus.wetMid
-          : bus.wetHigh;
-      try { node.connect(target || bus.reverb); } catch {}
-    }
-
-    /**
-     * @param {any} bus
-     * @param {number} freq
-     * @param {number} q
-     * @param {number} t
-     * @param {number} dur
-     * @param {number} peak
-     * @param {'bandpass' | 'highpass' | 'lowpass'} type
-     * @param {number} [pan]
-     */
-    function playNoiseBurst(bus, type, freq, q, t, dur, peak, pan = 0) {
-      if (!bus.noise || typeof bus.ac.createBufferSource !== 'function') return;
-      const src = bus.ac.createBufferSource();
-      src.buffer = bus.noise;
-      const g = bus.ac.createGain();
-      safeSet(g.gain, 0.0001, t);
-      safeLinear(g.gain, peak, t + Math.min(0.004, dur * 0.25));
-      safeExp(g.gain, 0.0001, t + dur);
-      if (typeof bus.ac.createBiquadFilter === 'function') {
-        const filter = bus.ac.createBiquadFilter();
-        filter.type = type;
-        safeSet(filter.frequency, freq, t);
-        safeSet(filter.Q, q, t);
-        src.connect(filter);
-        filter.connect(g);
-      } else {
-        src.connect(g);
+      const resolvedMotif = cfg.autoSoloEnabled && cfg.melodyTimbre && cfg.soloMotif
+        ? resolveMotifEvents(cfg.soloMotif, {
+            keyId: cfg.keyId,
+            x: cfg.autoSoloX,
+            y: cfg.autoSoloY
+          })
+        : null;
+      const hasAccomp = Boolean(cfg.accompEnabled && Array.isArray(cfg.grid) && cfg.grid.slice(0, cfg.loopBars || 4).some(Boolean));
+      const hasPitched = Boolean(hasAccomp || cfg.bassEnabled || (cfg.autoSoloEnabled && cfg.melodyTimbre));
+      const waitAccomp = Boolean(hasAccomp && !activeHasAccomp);
+      const waitKey = Boolean(activeKeyId && cfg.keyId !== activeKeyId && (activeHasPitched || hasPitched));
+      const renderKey = computeRenderKey(cfg, resolvedMotif);
+      if (!waitAccomp && !waitKey && (pendingSwap || pendingRenderMeta)) {
+        pendingRenderMeta = null;
+        cancelPendingSwap(true, false);
+        if (isLoopPlaying && renderKey === activeRenderKey) {
+          renderGen++;
+          pendingRender = false;
+          lastRenderKey = renderKey;
+          onPendingChange?.();
+          return;
+        }
+        onPendingChange?.();
       }
-      routeDry(bus, g, pan);
-      safeStart(src, t);
-      safeStop(src, t + dur + 0.02);
+      if ((isLoopPlaying || pendingRender) && renderKey === lastRenderKey) return;
+
+      const nextMeta = (waitAccomp || waitKey) && isMidLoopForQuantize()
+        ? { accomp: waitAccomp, key: waitKey, keyId: cfg.keyId }
+        : null;
+      const metaChanged = Boolean(nextMeta) !== Boolean(pendingRenderMeta)
+        || (nextMeta && pendingRenderMeta && (
+          nextMeta.accomp !== pendingRenderMeta.accomp
+          || nextMeta.key !== pendingRenderMeta.key
+          || nextMeta.keyId !== pendingRenderMeta.keyId
+        ));
+      pendingRenderMeta = nextMeta;
+      if (metaChanged) onPendingChange?.();
+
+      const myGen = ++renderGen;
+      pendingRender = true;
+      lastRenderKey = renderKey;
+      const snap = {
+        ...cfg,
+        grid: [...cfg.grid],
+        soloMotif: cfg.soloMotif ? { ...cfg.soloMotif, events: [...cfg.soloMotif.events] } : null,
+        _resolvedMotif: resolvedMotif,
+        randomTimbre: cfg.randomTimbre ? { ...cfg.randomTimbre } : null
+      };
+      renderLoopBuffer(snap)
+        .then((res) => {
+          if (myGen !== renderGen) return;
+          pendingRender = false;
+          if (!res || !shouldRun()) {
+            if (!res) lastRenderKey = '';
+            if (pendingRenderMeta) {
+              pendingRenderMeta = null;
+              onPendingChange?.();
+            }
+            return;
+          }
+          swapLoopBuffer(res.buffer, res.durationSec, { hasAccomp, hasPitched, keyId: snap.keyId, renderKey });
+        })
+        .catch(() => {
+          if (myGen === renderGen) {
+            pendingRender = false;
+            lastRenderKey = '';
+            if (pendingRenderMeta) {
+              pendingRenderMeta = null;
+              onPendingChange?.();
+            }
+          }
+        });
     }
 
-    /**
-     * Build a wind/brass voice (trumpet, saxophone, flute) for one-shot, legato, or sustained playback.
-     * @param {any} bus
-     * @param {string} timbre
-     * @param {number} freq
-     * @param {number} t
-     * @param {boolean} sustained
-     * @param {number} [vel]
-     * @param {number} [durSec]
-     * @param {boolean} [legato]
-     */
-    function buildWindVoice(bus, timbre, freq, t, sustained, vel = 1, durSec, legato = false) {
-      const { ac, master } = bus;
-      /** @type {any[]} */
-      const sources = [];
-      const env = ac.createGain();
-      /** @type {any} */
-      let releaseFilter = null;
-      let releaseFilterTarget = 450;
-      let releaseSec = 0.16;
-      const isLegato = !sustained && Boolean(legato);
-      const tailDur = Number.isFinite(durSec) ? Math.max(0.22, Math.min(0.75, Number(durSec))) : 0.62;
-      const phraseDur = Number.isFinite(durSec) ? Math.max(0.24, Math.min(5.4, Number(durSec))) : 1.45;
-      const bright = 0.72 + vel * 0.42;
-      const microCents = (Math.random() - 0.5) * 7;
-      let stopSec = tailDur + 0.08;
+    function syncRunning() {
+      if (shouldRun()) requestRender();
+      else stopAll();
+    }
 
-      if (timbre === 'trumpet') {
-        releaseSec = 0.14;
-        stopSec = isLegato ? phraseDur + 0.06 : tailDur + 0.06;
-        safeSet(env.gain, 0.0001, t);
-        if (isLegato) {
-          const attackSec = Math.min(0.16, Math.max(0.04, phraseDur * 0.18));
-          const relSec = Math.min(0.36, Math.max(0.08, phraseDur * 0.30));
-          const sustainEnd = Math.min(t + phraseDur - 0.04, Math.max(t + attackSec + 0.03, t + phraseDur - relSec));
-          safeLinear(env.gain, 0.18 * vel, t + attackSec);
-          safeLinear(env.gain, 0.155 * vel, sustainEnd);
-          safeExp(env.gain, 0.0001, t + phraseDur);
-        } else {
-          safeLinear(env.gain, 0.22 * vel, t + 0.042);
-          if (sustained) {
-            safeLinear(env.gain, 0.18 * vel, t + 0.12);
-          } else {
-            safeLinear(env.gain, 0.16 * vel, t + Math.min(0.14, tailDur * 0.35));
-            safeExp(env.gain, 0.0001, t + tailDur);
-          }
-        }
-
-        const osc1 = ac.createOscillator();
-        const osc2 = ac.createOscillator();
-        osc1.type = 'sawtooth';
-        osc2.type = 'triangle';
-        safeSet(osc1.frequency, freq, t);
-        safeSet(osc2.frequency, freq, t);
-        if (osc1.detune) safeSet(osc1.detune, microCents, t);
-        if (osc2.detune) safeSet(osc2.detune, 4 + microCents, t);
-
-        const lfo = ac.createOscillator();
-        const lfoGain = ac.createGain();
-        lfo.type = 'sine';
-        safeSet(lfo.frequency, 5.2, t);
-        safeSet(lfoGain.gain, freq * 0.006, t);
-        lfo.connect(lfoGain);
-        if (osc1.frequency) lfoGain.connect(osc1.frequency);
-        if (osc2.frequency) lfoGain.connect(osc2.frequency);
-
-        const mix = ac.createGain();
-        safeSet(mix.gain, 0.55, t);
-        osc1.connect(mix);
-        osc2.connect(mix);
-
-        if (typeof ac.createBiquadFilter === 'function') {
-          const lp = ac.createBiquadFilter();
-          lp.type = 'lowpass';
-          safeSet(lp.Q, 2.2, t);
-          safeSet(lp.frequency, 320, t);
-          if (isLegato) {
-            const attackSec = Math.min(0.16, Math.max(0.04, phraseDur * 0.18));
-            const relSec = Math.min(0.36, Math.max(0.08, phraseDur * 0.30));
-            const sustainEnd = Math.min(t + phraseDur - 0.04, Math.max(t + attackSec + 0.03, t + phraseDur - relSec));
-            safeLinear(lp.frequency, Math.max(380, Math.min(2000, freq * 4.2) * bright), Math.min(sustainEnd - 0.01, t + attackSec * 1.1));
-            safeExp(lp.frequency, Math.max(380, Math.min(1300, freq * 2.6) * bright), sustainEnd);
-            safeExp(lp.frequency, 420, t + phraseDur);
-          } else {
-            safeLinear(lp.frequency, Math.max(380, Math.min(sustained ? 2500 : 2600, freq * 5.2) * bright), t + 0.055);
-            safeExp(
-              lp.frequency,
-              Math.max(380, (sustained ? Math.max(520, Math.min(1550, freq * 3.0)) : Math.max(480, Math.min(1400, freq * 2.8))) * bright),
-              t + (sustained ? 0.22 : 0.35)
-            );
-          }
-          if (sustained) {
-            releaseFilter = lp;
-            releaseFilterTarget = 450;
-          }
-          mix.connect(lp);
-          lp.connect(env);
-        } else {
-          mix.connect(env);
-        }
-        routeDry(bus, env, 0.22);
-        routeWet(bus, env, sustained ? 0.34 : 0.32);
-        sources.push(osc1, osc2, lfo);
-      } else if (timbre === 'saxophone') {
-        const saxFreq = freq * 0.5;
-        releaseSec = 0.18;
-        stopSec = isLegato ? phraseDur + 0.06 : tailDur + 0.08;
-        safeSet(env.gain, 0.0001, t);
-        if (isLegato) {
-          const attackSec = Math.min(0.18, Math.max(0.045, phraseDur * 0.20));
-          const relSec = Math.min(0.40, Math.max(0.09, phraseDur * 0.32));
-          const sustainEnd = Math.min(t + phraseDur - 0.04, Math.max(t + attackSec + 0.03, t + phraseDur - relSec));
-          safeLinear(env.gain, 0.22 * vel, t + attackSec);
-          safeLinear(env.gain, 0.19 * vel, sustainEnd);
-          safeExp(env.gain, 0.0001, t + phraseDur);
-        } else {
-          safeLinear(env.gain, 0.28 * vel, t + 0.055);
-          if (sustained) {
-            safeLinear(env.gain, 0.22 * vel, t + 0.15);
-          } else {
-            safeLinear(env.gain, 0.2 * vel, t + Math.min(0.18, tailDur * 0.35));
-            safeExp(env.gain, 0.0001, t + tailDur);
-          }
-        }
-
-        const osc1 = ac.createOscillator();
-        const osc2 = ac.createOscillator();
-        const osc3 = ac.createOscillator();
-        const g2 = ac.createGain();
-        const g3 = ac.createGain();
-        osc1.type = 'sawtooth';
-        osc2.type = 'triangle';
-        osc3.type = 'square';
-        for (const osc of [osc1, osc2, osc3]) {
-          safeSet(osc.frequency, saxFreq * (isLegato ? 0.992 : 0.988), t);
-          safeLinear(osc.frequency, saxFreq, t + (isLegato ? 0.09 : 0.045));
-          if (osc.detune) safeSet(osc.detune, microCents, t);
-        }
-        safeSet(g2.gain, 0.3, t);
-        safeSet(g3.gain, 0.14, t);
-
-        const lfo = ac.createOscillator();
-        const lfoGain = ac.createGain();
-        lfo.type = 'sine';
-        safeSet(lfo.frequency, 4.4, t);
-        safeSet(lfoGain.gain, saxFreq * 0.0065, t);
-        lfo.connect(lfoGain);
-        if (osc1.frequency) lfoGain.connect(osc1.frequency);
-
-        const mix = ac.createGain();
-        safeSet(mix.gain, 0.56, t);
-        osc1.connect(mix);
-        osc2.connect(g2);
-        g2.connect(mix);
-        osc3.connect(g3);
-        g3.connect(mix);
-
-        if (typeof ac.createBiquadFilter === 'function') {
-          const bp = ac.createBiquadFilter();
-          bp.type = 'bandpass';
-          safeSet(bp.frequency, Math.min(950, Math.max(420, saxFreq * 2.4)) * (0.90 + vel * 0.16), t);
-          safeSet(bp.Q, 1.4, t);
-          const lp = ac.createBiquadFilter();
-          lp.type = 'lowpass';
-          safeSet(lp.frequency, Math.max(480, 1350 * bright), t);
-          const dry = ac.createGain();
-          safeSet(dry.gain, 0.45, t);
-          mix.connect(bp);
-          bp.connect(lp);
-          mix.connect(dry);
-          dry.connect(lp);
-          lp.connect(env);
-        } else {
-          mix.connect(env);
-        }
-        if (!isLegato) {
-          playNoiseBurst(bus, 'bandpass', Math.min(1800, saxFreq * 3.5), 2.0, t, 0.036, 0.035, -0.14);
-        }
-        routeDry(bus, env, -0.14);
-        routeWet(bus, env, 0.38);
-        sources.push(osc1, osc2, osc3, lfo);
-      } else {
-        // Flute
-        releaseSec = 0.16;
-        stopSec = isLegato ? phraseDur + 0.06 : tailDur + 0.08;
-        safeSet(env.gain, 0.0001, t);
-        if (isLegato) {
-          const attackSec = Math.min(0.22, Math.max(0.05, phraseDur * 0.22));
-          const relSec = Math.min(0.44, Math.max(0.10, phraseDur * 0.34));
-          const sustainEnd = Math.min(t + phraseDur - 0.04, Math.max(t + attackSec + 0.03, t + phraseDur - relSec));
-          safeLinear(env.gain, 0.21 * vel, t + attackSec);
-          safeLinear(env.gain, 0.185 * vel, sustainEnd);
-          safeExp(env.gain, 0.0001, t + phraseDur);
-        } else if (sustained) {
-          safeLinear(env.gain, 0.25 * vel, t + 0.06);
-          safeLinear(env.gain, 0.22 * vel, t + 0.14);
-        } else {
-          safeLinear(env.gain, 0.25 * vel, t + 0.05);
-          safeExp(env.gain, 0.0001, t + tailDur);
-        }
-
-        const osc1 = ac.createOscillator();
-        const osc2 = ac.createOscillator();
-        const g2 = ac.createGain();
-        osc1.type = 'sine';
-        osc2.type = 'triangle';
-        safeSet(osc1.frequency, freq, t);
-        safeSet(osc2.frequency, freq * 2, t);
-        if (osc1.detune) safeSet(osc1.detune, microCents, t);
-        if (osc2.detune) safeSet(osc2.detune, microCents, t);
-        safeSet(g2.gain, 0.14 * (0.68 + vel * 0.48), t);
-
-        const lfo = ac.createOscillator();
-        const lfoGain = ac.createGain();
-        lfo.type = 'sine';
-        safeSet(lfo.frequency, 5.0, t);
-        safeSet(lfoGain.gain, freq * 0.006, t);
-        lfo.connect(lfoGain);
-        if (osc1.frequency) lfoGain.connect(osc1.frequency);
-
-        osc1.connect(env);
-        osc2.connect(g2);
-        g2.connect(env);
-        if (!isLegato) {
-          playNoiseBurst(bus, 'bandpass', Math.min(3200, freq * 2.2), 2.2, t, 0.055, 0.05, -0.22);
-        }
-
-        if (sustained && bus.noise && typeof ac.createBufferSource === 'function') {
-          const breathSrc = ac.createBufferSource();
-          breathSrc.buffer = bus.noise;
-          breathSrc.loop = true;
-          const breathG = ac.createGain();
-          safeSet(breathG.gain, 0.016, t);
-          if (typeof ac.createBiquadFilter === 'function') {
-            const bbp = ac.createBiquadFilter();
-            bbp.type = 'bandpass';
-            safeSet(bbp.frequency, Math.min(3200, freq * 2.2), t);
-            safeSet(bbp.Q, 2.2, t);
-            breathSrc.connect(bbp);
-            bbp.connect(breathG);
-          } else {
-            breathSrc.connect(breathG);
-          }
-          breathG.connect(env);
-          sources.push(breathSrc);
-        }
-
-        routeDry(bus, env, -0.22);
-        routeWet(bus, env, 0.44);
-        sources.push(osc1, osc2, lfo);
+    /** @param {{ fadeSec?: number }} [opts] */
+    function stopAll(opts = {}) {
+      renderGen++;
+      pendingRender = false;
+      lastRenderKey = '';
+      activeRenderKey = '';
+      activeHasAccomp = false;
+      activeHasPitched = false;
+      activeKeyId = '';
+      pendingRenderMeta = null;
+      isLoopPlaying = false;
+      cancelPendingSwap(false);
+      if (oldStopTimer !== undefined) {
+        clearTimeout(oldStopTimer);
+        oldStopTimer = undefined;
       }
-
-      return { env, sources, releaseFilter, releaseFilterTarget, releaseSec, stopSec };
+      const src = activeSource;
+      const gain = activeGain;
+      activeSource = null;
+      activeGain = null;
+      loopDurSec = 0;
+      if (!src) return;
+      const fadeSec = Number.isFinite(opts?.fadeSec) ? Math.max(0, Number(opts.fadeSec)) : STOP_FADE_SEC;
+      if (fadeSec > 0 && gain?.gain && liveCtx) {
+        const now = liveCtx.currentTime || 0;
+        try {
+          if (typeof gain.gain.cancelScheduledValues === 'function') gain.gain.cancelScheduledValues(now);
+          safeSet(gain.gain, Math.max(0.0001, typeof gain.gain.value === 'number' ? gain.gain.value : 1), now);
+          safeExp(gain.gain, 0.0001, now + fadeSec);
+        } catch {}
+        safeStop(src, now + fadeSec + 0.03);
+      } else {
+        safeStop(src, 0);
+      }
     }
 
     /**
+     * Immediate tactile note preview on live bus.
      * @param {number} midi
-     * @param {string} timbre
+     * @param {string} [timbre]
      * @param {number} [atTime]
      * @param {number} [velocity]
-     * @param {number} [durSec]
-     * @param {{ legato?: boolean }} [opts]
      */
-    function playMelodyNote(midi, timbre = 'glucophone', atTime, velocity = 1, durSec, opts = {}) {
-      const bus = ensureBus();
+    function playMelodyNote(midi, timbre = 'glucophone', atTime, velocity = 0.85, customTimbre) {
+      const bus = ensureLiveBus();
       if (!bus) return;
-      wakeMasterGain();
-      const { ac, master } = bus;
-      const t = Math.max(ac.currentTime || 0, atTime ?? (ac.currentTime || 0));
-      const vel = Math.max(0.15, Math.min(1, Number.isFinite(Number(velocity)) ? Number(velocity) : 1));
-      const freq = midiToFreq(midi);
-
-      if (timbre === 'trumpet' || timbre === 'saxophone' || timbre === 'flute') {
-        const v = buildWindVoice(bus, timbre, freq, t, false, vel, durSec, Boolean(opts && opts.legato));
-        for (const src of v.sources) {
-          trackSolo(src, timbre);
-          safeStart(src, t);
-          safeStop(src, t + v.stopSec);
-        }
-        return;
-      }
-
-      if (timbre === 'xylophone') {
-        const microCents = (Math.random() - 0.5) * 7;
-        const env = ac.createGain();
-        safeSet(env.gain, 0.0001, t);
-        safeLinear(env.gain, 0.34 * vel, t + 0.004);
-        safeExp(env.gain, 0.0001, t + 0.34);
-
-        const osc1 = ac.createOscillator();
-        osc1.type = 'sine';
-        safeSet(osc1.frequency, freq, t);
-        if (osc1.detune) safeSet(osc1.detune, microCents, t);
-        osc1.connect(env);
-
-        const ov1 = ac.createOscillator();
-        const ov1g = ac.createGain();
-        ov1.type = 'sine';
-        safeSet(ov1.frequency, freq * 3.0, t);
-        safeSet(ov1g.gain, 0.22 * (0.65 + vel * 0.5), t);
-        safeExp(ov1g.gain, 0.0001, t + 0.055);
-        ov1.connect(ov1g);
-        ov1g.connect(env);
-
-        const ov2 = ac.createOscillator();
-        const ov2g = ac.createGain();
-        ov2.type = 'sine';
-        safeSet(ov2.frequency, freq * 3.98, t);
-        safeSet(ov2g.gain, 0.1 * (0.55 + vel * 0.65), t);
-        safeExp(ov2g.gain, 0.0001, t + 0.035);
-        ov2.connect(ov2g);
-        ov2g.connect(env);
-
-        playNoiseBurst(bus, 'highpass', 1800, 1.0, t, 0.012, 0.06 * vel, 0.22);
-        routeDry(bus, env, 0.22);
-        routeWet(bus, env, 0.20);
-
-        safeStart(osc1, t); safeStop(osc1, t + 0.36);
-        safeStart(ov1, t); safeStop(ov1, t + 0.08);
-        safeStart(ov2, t); safeStop(ov2, t + 0.06);
-        return;
-      }
-
-      // Default: warm resonant glucophone (steel tongue drum) with bounded tail
-      const microCents = (Math.random() - 0.5) * 7;
-      const env = ac.createGain();
-      safeSet(env.gain, 0.0001, t);
-      safeLinear(env.gain, 0.34 * vel, t + 0.008);
-      safeExp(env.gain, 0.0001, t + 0.95);
-
-      const osc1 = ac.createOscillator();
-      osc1.type = 'sine';
-      safeSet(osc1.frequency, freq, t);
-      if (osc1.detune) safeSet(osc1.detune, microCents, t);
-      osc1.connect(env);
-
-      const harm2 = ac.createOscillator();
-      const harm2g = ac.createGain();
-      harm2.type = 'sine';
-      safeSet(harm2.frequency, freq * 2.0, t);
-      safeSet(harm2g.gain, 0.14 * (0.65 + vel * 0.5), t);
-      safeExp(harm2g.gain, 0.0001, t + 0.42);
-      harm2.connect(harm2g);
-      harm2g.connect(env);
-
-      const metal = ac.createOscillator();
-      const metalg = ac.createGain();
-      metal.type = 'sine';
-      safeSet(metal.frequency, freq * 2.76, t);
-      safeSet(metalg.gain, 0.08 * (0.55 + vel * 0.65), t);
-      safeExp(metalg.gain, 0.0001, t + 0.14);
-      metal.connect(metalg);
-      metalg.connect(env);
-
-      playNoiseBurst(bus, 'bandpass', Math.min(2000, freq * 2.4), 1.8, t, 0.014, 0.035 * vel);
-      env.connect(master);
-      routeWet(bus, env, 0.38);
-
-      safeStart(osc1, t); safeStop(osc1, t + 1.0);
-      safeStart(harm2, t); safeStop(harm2, t + 0.46);
-      safeStart(metal, t); safeStop(metal, t + 0.18);
-    }
-
-    /**
-     * Start a sustained wind/brass note (flute, trumpet, saxophone) until release() is called.
-     * @param {number} midi
-     * @param {string} timbre
-     * @returns {{ release: () => void }}
-     */
-    function startSustainedNote(midi, timbre = 'flute') {
-      const bus = ensureBus();
-      if (!bus) return { release: () => {} };
-      wakeMasterGain();
-      const { ac } = bus;
-      const t = ac.currentTime || 0;
-      const v = buildWindVoice(bus, timbre, midiToFreq(midi), t, true);
-      for (const src of v.sources) safeStart(src, t);
-
-      let released = false;
-      const voice = {
-        release: () => {
-          if (released) return;
-          released = true;
-          activeSustainVoices.delete(voice);
-          const now = ac.currentTime || 0;
-          try {
-            if (typeof v.env.gain?.cancelScheduledValues === 'function') {
-              v.env.gain.cancelScheduledValues(now);
-            }
-          } catch {}
-          safeSet(v.env.gain, Math.max(0.0001, v.env.gain?.value ?? 0.16), now);
-          safeExp(v.env.gain, 0.0001, now + v.releaseSec);
-          if (v.releaseFilter?.frequency) {
-            try {
-              if (typeof v.releaseFilter.frequency.cancelScheduledValues === 'function') {
-                v.releaseFilter.frequency.cancelScheduledValues(now);
-              }
-            } catch {}
-            safeExp(v.releaseFilter.frequency, v.releaseFilterTarget, now + v.releaseSec);
-          }
-          for (const src of v.sources) safeStop(src, now + v.releaseSec + 0.04);
-        }
-      };
-      activeSustainVoices.add(voice);
-      return voice;
+      const t = Math.max(bus.ac.currentTime || 0, atTime ?? (bus.ac.currentTime || 0));
+      const resolved = timbre === 'xylophone' || timbre === 'random' ? timbre : 'glucophone';
+      synthPercNote(bus, midi, resolved, t, velocity, customTimbre || cfg.randomTimbre);
     }
 
     function playTapPulse() {
-      const bus = ensureBus();
+      const bus = ensureLiveBus();
       if (!bus) return;
-      wakeMasterGain();
       const t = bus.ac.currentTime || 0;
-      const osc = bus.ac.createOscillator();
-      const g = bus.ac.createGain();
-      osc.type = 'sine';
-      safeSet(osc.frequency, 340, t);
-      safeExp(osc.frequency, 165, t + 0.045);
-      safeSet(g.gain, 0.0001, t);
-      safeLinear(g.gain, 0.11, t + 0.003);
-      safeExp(g.gain, 0.0001, t + 0.055);
-      osc.connect(g);
-      g.connect(bus.master);
-      safeStart(osc, t);
-      safeStop(osc, t + 0.065);
-      playNoiseBurst(bus, 'bandpass', 720, 2.2, t, 0.016, 0.035);
+      synthNoiseTick(bus, t);
     }
 
     /**
      * @param {any} bus
      * @param {number} t
-     * @param {number} vel
      */
-    function playShaker(bus, t, vel) {
-      playNoiseBurst(bus, 'highpass', 4200 + vel * 1100, 1.2, t, 0.038 + vel * 0.014, 0.095 * vel, 0.16);
-    }
-
-    /**
-     * @param {any} bus
-     * @param {number} t
-     * @param {number} vel
-     */
-    function playKick(bus, t, vel) {
+    function synthNoiseTick(bus, t) {
       const { ac, master } = bus;
       const osc = ac.createOscillator();
       const g = ac.createGain();
       osc.type = 'sine';
-      safeSet(osc.frequency, 125, t);
-      safeExp(osc.frequency, 44, t + 0.09);
+      safeSet(osc.frequency, 880, t);
+      safeExp(osc.frequency, 520, t + 0.035);
       safeSet(g.gain, 0.0001, t);
-      safeLinear(g.gain, 0.42 * vel, t + 0.004);
-      safeExp(g.gain, 0.0001, t + 0.24);
-      if (typeof ac.createBiquadFilter === 'function') {
-        const lp = ac.createBiquadFilter();
-        lp.type = 'lowpass';
-        safeSet(lp.frequency, 210, t);
-        osc.connect(lp);
-        lp.connect(g);
-      } else {
-        osc.connect(g);
-      }
+      safeLinear(g.gain, 0.14, t + 0.003);
+      safeExp(g.gain, 0.0001, t + 0.045);
+      osc.connect(g);
       g.connect(master);
       safeStart(osc, t);
-      safeStop(osc, t + 0.27);
-    }
-
-    /**
-     * @param {any} bus
-     * @param {number} t
-     * @param {number} vel
-     * @param {boolean} isSlap
-     */
-    function playCajon(bus, t, vel, isSlap) {
-      const { ac, master } = bus;
-      if (isSlap) {
-        playNoiseBurst(bus, 'bandpass', 1800, 1.6, t, 0.072, 0.14 * vel, 0.16);
-        const osc = ac.createOscillator();
-        const g = ac.createGain();
-        osc.type = 'triangle';
-        safeSet(osc.frequency, 290, t);
-        safeExp(osc.frequency, 160, t + 0.085);
-        safeSet(g.gain, 0.0001, t);
-        safeLinear(g.gain, 0.2 * vel, t + 0.003);
-        safeExp(g.gain, 0.0001, t + 0.09);
-        osc.connect(g);
-        routeDry(bus, g, 0.16);
-        routeWet(bus, g, 0.2);
-        safeStart(osc, t);
-        safeStop(osc, t + 0.11);
-      } else {
-        const osc = ac.createOscillator();
-        const g = ac.createGain();
-        osc.type = 'sine';
-        safeSet(osc.frequency, 98, t);
-        safeExp(osc.frequency, 54, t + 0.11);
-        safeSet(g.gain, 0.0001, t);
-        safeLinear(g.gain, 0.18 * vel, t + 0.005);
-        safeExp(g.gain, 0.0001, t + 0.14);
-        osc.connect(g);
-        routeDry(bus, g, 0.16);
-        safeStart(osc, t);
-        safeStop(osc, t + 0.16);
-      }
+      safeStop(osc, t + 0.06);
     }
 
     /**
@@ -1935,778 +2200,32 @@
      * @param {string} pattern
      * @param {number} stepIdx
      * @param {number} [atTime]
-     * @param {{ velScale?: number, isTurnaroundCell?: boolean, stepInCell?: number, stepsPerCell?: number, microOffset?: number }} [opts]
+     * @param {{ velScale?: number }} [opts]
      */
     function triggerDrumStep(preset, pattern, stepIdx, atTime, opts = {}) {
       if (preset === 'off') return;
-      const bus = ensureBus();
+      const bus = ensureLiveBus();
       if (!bus) return;
-      wakeMasterGain();
-      const now = bus.ac.currentTime || 0;
-      const t = Math.max(now, atTime ?? now);
-      const tShaker = Math.max(now, t + (opts.microOffset || 0));
-      const baseScale = Number.isFinite(opts.velScale) ? Number(opts.velScale) : 1;
-      const hum = (/** @type {number} */ v) => Math.max(0.15, Math.min(1.15, v * baseScale * (0.90 + Math.random() * 0.20)));
-      const pat = DRUM_PATTERNS[pattern] || DRUM_PATTERNS.straight;
-      const idx = stepIdx % pat.shaker.length;
-      const sh = pat.shaker[idx];
-      if (sh > 0) playShaker(bus, tShaker, hum(sh));
-      let kHit = 0;
-      if (preset === 'kick-shaker' || preset === 'beat') {
-        const k = pat.kick[idx];
-        if (k > 0 && (preset === 'beat' || idx !== 10)) {
-          kHit = k;
-          playKick(bus, t, hum(k));
-        }
-      }
-      let slapHit = 0;
-      let bassHit = 0;
-      if (preset === 'beat') {
-        const slap = pat.cajonSlap[idx];
-        if (slap > 0) { slapHit = slap; playCajon(bus, tShaker, hum(slap), true); }
-        const bass = pat.cajonBass[idx];
-        if (bass > 0) { bassHit = bass; playCajon(bus, tShaker, hum(bass), false); }
-      }
-      // Subtle turnaround ghost fill / pickup breath on the final 2 steps of the 4th bar
-      if (opts.isTurnaroundCell && typeof opts.stepsPerCell === 'number' && typeof opts.stepInCell === 'number') {
-        const isPenult = opts.stepInCell === opts.stepsPerCell - 2;
-        const isLast = opts.stepInCell === opts.stepsPerCell - 1;
-        if ((isPenult || isLast) && sh === 0 && Math.random() < 0.65) {
-          playShaker(bus, tShaker, Math.max(0.15, 0.30 * baseScale));
-        }
-        if (preset === 'beat' && isPenult && slapHit === 0 && bassHit === 0 && Math.random() < 0.55) {
-          playCajon(bus, tShaker, Math.max(0.15, 0.26 * baseScale), false);
-        }
-        if ((preset === 'kick-shaker' || preset === 'beat') && isLast && kHit === 0 && Math.random() < 0.35) {
-          playKick(bus, t, Math.max(0.15, 0.32 * baseScale));
-        }
-      }
-    }
-
-    /**
-     * @param {any} node
-     */
-    function trackAccomp(node) {
-      activeAccompNodes.add(node);
-      if (node && typeof node === 'object') {
-        node.onended = () => {
-          activeAccompNodes.delete(node);
-        };
-      }
-      return node;
-    }
-
-    /**
-     * Normalize validated melody timbres in canonical MELODY_TIMBRES order.
-     * @param {string[]} list
-     */
-    function normalizeMelodyTimbres(list) {
-      const selected = new Set(Array.isArray(list) ? list : []);
-      return MELODY_TIMBRES.map((t) => t.id).filter((id) => selected.has(id));
-    }
-
-    function getActiveMelodyTimbres() {
-      return normalizeMelodyTimbres(cfg.melodyTimbres);
-    }
-
-    /**
-     * @param {any} node
-     * @param {string} timbre
-     */
-    function trackSolo(node, timbre) {
-      let set = activeSoloNodesByTimbre.get(timbre);
-      if (!set) {
-        set = new Set();
-        activeSoloNodesByTimbre.set(timbre, set);
-      }
-      set.add(node);
-      if (node && typeof node === 'object') {
-        node.onended = () => {
-          set?.delete(node);
-        };
-      }
-      return node;
-    }
-
-    /** @param {string} [timbre] @param {number} [stopAt] */
-    function stopSoloVoices(timbre, stopAt = 0) {
-      if (timbre) {
-        const set = activeSoloNodesByTimbre.get(timbre);
-        if (set) {
-          for (const node of set) safeStop(node, 0);
-          set.clear();
-          activeSoloNodesByTimbre.delete(timbre);
-        }
-        soloPartStates.delete(timbre);
-        return;
-      }
-      for (const set of activeSoloNodesByTimbre.values()) {
-        for (const node of set) {
-          safeStop(node, stopAt);
-          if (stopAt > 0) {
-            pendingStopNodes.add(node);
-            if (node && typeof node === 'object') {
-              node.onended = () => { pendingStopNodes.delete(node); };
-            }
-          }
-        }
-        set.clear();
-      }
-      activeSoloNodesByTimbre.clear();
-      soloPartStates.clear();
-    }
-
-    /**
-     * @param {string} timbre
-     * @param {number} scaleLen
-     * @param {number} startTime
-     * @param {number} beatDurSec
-     * @param {number} activeCount
-     */
-    function getOrCreatePartState(timbre, scaleLen, startTime, beatDurSec, activeCount) {
-      const existing = soloPartStates.get(timbre);
-      if (existing) {
-        existing.lastIdx = scaleLen > 0 ? Math.max(0, Math.min(scaleLen - 1, existing.lastIdx)) : 0;
-        return existing;
-      }
-      const profile = TIMBRE_PART_PROFILES[timbre] || { yBias: 0 };
-      const effY = activeCount > 1
-        ? Math.max(0, Math.min(1, cfg.autoSoloY + (profile.yBias || 0)))
-        : cfg.autoSoloY;
-      const lastIdx = scaleLen > 0 ? Math.max(0, Math.min(scaleLen - 1, Math.round(effY * (scaleLen - 1)))) : 0;
-      const windNextNoteTime = (activeCount > 1 && profile.staggerBeats)
-        ? startTime + beatDurSec * profile.staggerBeats
-        : 0;
-      const state = { lastIdx, windNextNoteTime, windHarmFreeTime: 0, initialized: true };
-      soloPartStates.set(timbre, state);
-      return state;
-    }
-
-    /**
-     * @param {any} bus
-     * @param {{ bassMidi: number, voicingMidi: number[] }} chord
-     * @param {string} timbre
-     * @param {number} t
-     * @param {number} durSec
-     * @param {boolean} [skank]
-     * @param {number} [velScale]
-     */
-    function triggerChordPad(bus, chord, timbre, t, durSec, skank = false, velScale = 1) {
-      const { ac, master } = bus;
-      const safeDur = skank ? Math.max(0.12, durSec) : Math.max(0.25, durSec);
-      const vs = Math.max(0.7, Math.min(1.2, Number.isFinite(velScale) ? velScale : 1));
-      const lpScale = 0.88 + 0.18 * vs;
-      const env = ac.createGain();
-
-      if (timbre === 'choir') {
-        safeSet(env.gain, 0.0001, t);
-        if (skank) {
-          safeLinear(env.gain, 0.22 * vs, t + 0.025);
-          safeExp(env.gain, 0.0001, t + Math.min(0.24, safeDur) + 0.06);
-        } else {
-          safeLinear(env.gain, 0.24 * vs, t + Math.min(0.22, safeDur * 0.3));
-          safeSet(env.gain, 0.22 * vs, t + Math.max(0.23, safeDur - 0.14));
-          safeExp(env.gain, 0.0001, t + safeDur + 0.18);
-        }
-
-        const mix = ac.createGain();
-        safeSet(mix.gain, 0.78, t);
-        const stopAt = skank ? t + Math.min(0.24, safeDur) + 0.1 : t + safeDur + 0.22;
-        for (const midi of chord.voicingMidi) {
-          const f = midiToFreq(midi);
-          const o1 = trackAccomp(ac.createOscillator());
-          const o2 = trackAccomp(ac.createOscillator());
-          o1.type = 'triangle';
-          o2.type = 'sawtooth';
-          safeSet(o1.frequency, f, t);
-          safeSet(o2.frequency, f, t);
-          if (o2.detune) safeSet(o2.detune, 7, t);
-          const g2 = ac.createGain();
-          safeSet(g2.gain, 0.32, t);
-          o1.connect(mix);
-          o2.connect(g2);
-          g2.connect(mix);
-          safeStart(o1, t); safeStop(o1, stopAt);
-          safeStart(o2, t); safeStop(o2, stopAt);
-        }
-        if (typeof ac.createBiquadFilter === 'function') {
-          const f1 = ac.createBiquadFilter();
-          f1.type = 'bandpass';
-          safeSet(f1.frequency, 560, t);
-          safeSet(f1.Q, 2.2, t);
-          const f2 = ac.createBiquadFilter();
-          f2.type = 'bandpass';
-          safeSet(f2.frequency, 1150, t);
-          safeSet(f2.Q, 2.6, t);
-          const body = ac.createGain();
-          safeSet(body.gain, 0.22, t);
-          const lp = ac.createBiquadFilter();
-          lp.type = 'lowpass';
-          safeSet(lp.frequency, 1900 * lpScale, t);
-          mix.connect(f1);
-          mix.connect(f2);
-          mix.connect(body);
-          f1.connect(lp);
-          f2.connect(lp);
-          body.connect(lp);
-          lp.connect(env);
-        } else {
-          mix.connect(env);
-        }
-        routeDry(bus, env, -0.14);
-        routeWet(bus, env, skank ? 0.32 : 0.52);
-        return;
-      }
-
-      // Hammond organ pad (or crisp reggae skank chop when skank=true)
-      safeSet(env.gain, 0.0001, t);
-      if (skank) {
-        safeLinear(env.gain, 0.11 * vs, t + 0.008);
-        safeExp(env.gain, 0.0001, t + Math.min(0.18, safeDur) + 0.04);
-      } else {
-        safeLinear(env.gain, 0.085 * vs, t + Math.min(0.065, safeDur * 0.2));
-        safeSet(env.gain, 0.075 * vs, t + Math.max(0.07, safeDur - 0.08));
-        safeExp(env.gain, 0.0001, t + safeDur + 0.12);
-      }
-
-      const mix = ac.createGain();
-      safeSet(mix.gain, 0.38, t);
-      const stopAt = skank ? t + Math.min(0.18, safeDur) + 0.08 : t + safeDur + 0.16;
-      for (const midi of chord.voicingMidi) {
-        const f = midiToFreq(midi);
-        const ratios = [
-          { r: 1, g: 1 },
-          { r: 2, g: 0.35 },
-          { r: 3, g: 0.14 }
-        ];
-        for (const bar of ratios) {
-          const osc = trackAccomp(ac.createOscillator());
-          const og = ac.createGain();
-          osc.type = 'sine';
-          safeSet(osc.frequency, f * bar.r, t);
-          safeSet(og.gain, bar.g * 0.65, t);
-          osc.connect(og);
-          og.connect(mix);
-          safeStart(osc, t); safeStop(osc, stopAt);
-        }
-      }
-
-      if (!skank) {
-        const lfo = ac.createOscillator();
-        const lfoGain = ac.createGain();
-        lfo.type = 'sine';
-        safeSet(lfo.frequency, 1.6, t);
-        safeSet(lfoGain.gain, 0.014, t);
-        lfo.connect(lfoGain);
-        if (env.gain) lfoGain.connect(env.gain);
-        trackAccomp(lfo);
-        safeStart(lfo, t); safeStop(lfo, stopAt);
-      }
-
-      if (typeof ac.createBiquadFilter === 'function') {
-        const lp = ac.createBiquadFilter();
-        lp.type = 'lowpass';
-        safeSet(lp.frequency, (skank ? 2600 : 1800) * lpScale, t);
-        mix.connect(lp);
-        lp.connect(env);
-      } else {
-        mix.connect(env);
-      }
-      routeDry(bus, env, -0.14);
-      routeWet(bus, env, skank ? 0.22 : 0.34);
-    }
-
-    /**
-     * @param {any} bus
-     * @param {number} midi
-     * @param {string} timbre
-     * @param {number} t
-     * @param {number} dur
-     * @param {number} [velScale]
-     */
-    function triggerAccompArpNote(bus, midi, timbre, t, dur, velScale = 1) {
-      const { ac, master } = bus;
-      const safeDur = Math.max(0.12, dur);
-      const vs = Math.max(0.7, Math.min(1.2, Number.isFinite(velScale) ? velScale : 1));
-      const lpScale = 0.88 + 0.18 * vs;
-      const freq = midiToFreq(midi);
-      const env = ac.createGain();
-
-      if (timbre === 'choir') {
-        safeSet(env.gain, 0.0001, t);
-        safeLinear(env.gain, 0.095 * vs, t + Math.min(0.055, safeDur * 0.3));
-        safeExp(env.gain, 0.0001, t + safeDur + 0.16);
-        const mix = ac.createGain();
-        safeSet(mix.gain, 0.55, t);
-        const o1 = trackAccomp(ac.createOscillator());
-        const o2 = trackAccomp(ac.createOscillator());
-        o1.type = 'triangle';
-        o2.type = 'sawtooth';
-        safeSet(o1.frequency, freq, t);
-        safeSet(o2.frequency, freq, t);
-        if (o2.detune) safeSet(o2.detune, 6, t);
-        const g2 = ac.createGain();
-        safeSet(g2.gain, 0.28, t);
-        o1.connect(mix);
-        o2.connect(g2);
-        g2.connect(mix);
-        safeStart(o1, t); safeStop(o1, t + safeDur + 0.2);
-        safeStart(o2, t); safeStop(o2, t + safeDur + 0.2);
-        if (typeof ac.createBiquadFilter === 'function') {
-          const bp = ac.createBiquadFilter();
-          bp.type = 'bandpass';
-          safeSet(bp.frequency, 850, t);
-          safeSet(bp.Q, 1.8, t);
-          const lp = ac.createBiquadFilter();
-          lp.type = 'lowpass';
-          safeSet(lp.frequency, 1800 * lpScale, t);
-          mix.connect(bp);
-          bp.connect(lp);
-          lp.connect(env);
-        } else {
-          mix.connect(env);
-        }
-        routeDry(bus, env, -0.14);
-        routeWet(bus, env, 0.5);
-        return;
-      }
-
-      // Hammond drawbar single-note arpeggio
-      safeSet(env.gain, 0.0001, t);
-      safeLinear(env.gain, 0.11 * vs, t + 0.015);
-      safeExp(env.gain, 0.0001, t + safeDur + 0.12);
-      const mix = ac.createGain();
-      safeSet(mix.gain, 0.55, t);
-      const ratios = [
-        { r: 1, g: 1 },
-        { r: 2, g: 0.34 },
-        { r: 3, g: 0.12 }
-      ];
-      for (const bar of ratios) {
-        const osc = trackAccomp(ac.createOscillator());
-        const og = ac.createGain();
-        osc.type = 'sine';
-        safeSet(osc.frequency, freq * bar.r, t);
-        safeSet(og.gain, bar.g * 0.6, t);
-        osc.connect(og);
-        og.connect(mix);
-        safeStart(osc, t); safeStop(osc, t + safeDur + 0.16);
-      }
-      if (typeof ac.createBiquadFilter === 'function') {
-        const lp = ac.createBiquadFilter();
-        lp.type = 'lowpass';
-        safeSet(lp.frequency, 2100 * lpScale, t);
-        mix.connect(lp);
-        lp.connect(env);
-      } else {
-        mix.connect(env);
-      }
-      routeDry(bus, env, -0.14);
-      routeWet(bus, env, 0.38);
-    }
-
-    /**
-     * @param {any} bus
-     * @param {number} midi
-     * @param {number} t
-     * @param {number} vel
-     * @param {number} [dur]
-     */
-    function triggerBassNote(bus, midi, t, vel = 0.85, dur = 0.42) {
-      const { ac, master } = bus;
-      const freq = midiToFreq(midi - 12);
-      const env = ac.createGain();
-      safeSet(env.gain, 0.0001, t);
-      safeLinear(env.gain, 0.28 * vel, t + 0.012);
-      safeExp(env.gain, 0.0001, t + dur);
-
-      const o1 = trackAccomp(ac.createOscillator());
-      const o2 = trackAccomp(ac.createOscillator());
-      const g2 = ac.createGain();
-      o1.type = 'triangle';
-      o2.type = 'sawtooth';
-      safeSet(o1.frequency, freq, t);
-      safeSet(o2.frequency, freq, t);
-      safeSet(g2.gain, 0.34, t);
-
-      const mix = ac.createGain();
-      safeSet(mix.gain, 0.72, t);
-      o1.connect(mix);
-      o2.connect(g2);
-      g2.connect(mix);
-
-      if (typeof ac.createBiquadFilter === 'function') {
-        const lp = ac.createBiquadFilter();
-        lp.type = 'lowpass';
-        safeSet(lp.frequency, Math.max(420, 620 + vel * 240), t);
-        safeExp(lp.frequency, 210, t + Math.min(0.18, dur * 0.6));
-        safeSet(lp.Q, 1.4, t);
-        mix.connect(lp);
-        lp.connect(env);
-      } else {
-        mix.connect(env);
-      }
-      env.connect(master);
-      safeStart(o1, t); safeStop(o1, t + dur + 0.04);
-      safeStart(o2, t); safeStop(o2, t + dur + 0.04);
+      const t = Math.max(bus.ac.currentTime || 0, atTime ?? (bus.ac.currentTime || 0));
+      synthDrumStep(bus, preset, pattern, stepIdx, t, Number.isFinite(opts.velScale) ? Number(opts.velScale) : 1);
     }
 
     /**
      * @param {{ bassMidi: number, voicingMidi: number[] } | null} chord
-     * @param {string} timbre
      */
-    function playChordPreview(chord, timbre = 'hammond') {
+    function playChordPreview(chord) {
       if (!chord) return;
-      const bus = ensureBus();
+      const bus = ensureLiveBus();
       if (!bus) return;
-      wakeMasterGain();
       const t = bus.ac.currentTime || 0;
-      if (timbre === 'bass') {
-        triggerBassNote(bus, chord.bassMidi, t, 0.85, 0.55);
-      } else {
-        triggerChordPad(bus, chord, timbre, t, 0.55);
-      }
-    }
-
-    /**
-     * @param {number} stepIdx
-     * @param {number} cellIdx
-     * @param {number} time
-     */
-    function scheduleStep(stepIdx, cellIdx, time) {
-      const stepsPerBar = getStepsPerBar(cfg.rhythmPattern);
-      const isHalf = cfg.beatsPerCell === 2;
-      const stepsPerCell = isHalf ? stepsPerBar / 2 : stepsPerBar;
-      const stepInCell = stepIdx % stepsPerCell;
-      const barDurSec = (60 / Math.max(40, cfg.bpm)) * 4;
-      const cellDurSec = isHalf ? barDurSec / 2 : barDurSec;
-      const stepDurSec = barDurSec / stepsPerBar;
-
-      const totalBars = cfg.loopBars && cfg.loopBars > 0 ? cfg.loopBars : 4;
-      const barChordId = cfg.grid[cellIdx % totalBars];
-      const barChord = getChordById(cfg.keyId, barChordId);
-      const dyn = getHumanizeDynamics(cellIdx, stepInCell, stepsPerCell, totalBars);
-      const isTurnaroundCell = totalBars >= 4 && (cellIdx % totalBars) === totalBars - 1;
-      const now = busCtx?.currentTime || 0;
-
-      if (cfg.drumPreset !== 'off') {
-        triggerDrumStep(cfg.drumPreset, cfg.rhythmPattern, stepIdx, time, {
-          velScale: dyn.breath,
-          isTurnaroundCell,
-          stepInCell,
-          stepsPerCell,
-          microOffset: getHumanizeTimeOffset(stepIdx, stepsPerBar, 'drums')
-        });
-      }
-
-      if (cfg.accompEnabled && barChord) {
-        const acompPat = cfg.accompPattern || 'pad';
-        const accompTime = stepInCell === 0 && acompPat === 'pad'
-          ? time
-          : Math.max(now, time + getHumanizeTimeOffset(stepIdx, stepsPerBar, 'accomp'));
-        if (acompPat === 'pad') {
-          if (stepInCell === 0) {
-            const bus = ensureBus();
-            if (bus) triggerChordPad(bus, barChord, cfg.accompTimbre, accompTime, cellDurSec, false, dyn.breath);
-          }
-        } else if (acompPat === 'pulse') {
-          const pulseTable = isHalf ? ACCOMP_PULSE_STEPS_HALF : ACCOMP_PULSE_STEPS;
-          const hits = pulseTable[cfg.rhythmPattern] || pulseTable.straight;
-          if (hits.includes(stepInCell)) {
-            const bus = ensureBus();
-            const isSkank = cfg.rhythmPattern === 'reggae';
-            const pulseDur = isSkank
-              ? Math.min(0.18, stepDurSec * 1.15)
-              : Math.max(0.2, stepDurSec * (cfg.rhythmPattern === 'triplet' ? 2.2 : 2.8));
-            if (bus) triggerChordPad(bus, barChord, cfg.accompTimbre, accompTime, pulseDur, isSkank, dyn.velMul);
-          }
-        } else if (acompPat === 'arp') {
-          const isTriplet = cfg.rhythmPattern === 'triplet';
-          if (isTriplet || stepInCell % 2 === 0) {
-            const arpStep = isTriplet ? stepInCell : Math.floor(stepInCell / 2);
-            const arpDur = stepDurSec * (isTriplet ? 1.35 : 2.2);
-            const voicing = barChord.voicingMidi;
-            if (voicing && voicing.length > 0) {
-              const midi = voicing[ARP_NOTE_ORDER[arpStep % ARP_NOTE_ORDER.length] % voicing.length];
-              const bus = ensureBus();
-              if (bus) triggerAccompArpNote(bus, midi, cfg.accompTimbre, accompTime, arpDur, dyn.velMul);
-            }
-          }
-        }
-      }
-
-      if (cfg.bassEnabled) {
-        const hasGridChords = cfg.grid.slice(0, totalBars).some(Boolean);
-        const bassChord = hasGridChords ? barChord : getChordById(cfg.keyId, 'III');
-        if (bassChord) {
-          const bassPat = cfg.bassPattern || 'groove';
-          const bassTime = stepInCell === 0
-            ? time
-            : Math.max(now, time + getHumanizeTimeOffset(stepIdx, stepsPerBar, 'bass'));
-          let bassHitPlayed = false;
-          if (bassPat === 'drone') {
-            if (stepInCell === 0) {
-              const bus = ensureBus();
-              if (bus) triggerBassNote(bus, bassChord.bassMidi, bassTime, 0.88 * dyn.breath, Math.max(0.45, cellDurSec * 0.96));
-              bassHitPlayed = true;
-            }
-          } else if (bassPat === 'octave') {
-            const octTable = isHalf ? BASS_OCTAVE_PATTERNS_HALF : BASS_OCTAVE_PATTERNS;
-            const pat = octTable[cfg.rhythmPattern] || octTable.straight;
-            const hit = pat.find((p) => p.step === stepInCell);
-            if (hit) {
-              const bus = ensureBus();
-              if (bus) triggerBassNote(bus, bassChord.bassMidi + hit.interval, bassTime, Math.max(0.25, Math.min(1.1, hit.vel * dyn.velMul)), stepDurSec * 2.8);
-              bassHitPlayed = true;
-            }
-          } else {
-            const table = isHalf ? BASS_PATTERNS_HALF : BASS_PATTERNS;
-            const pat = table[cfg.rhythmPattern] || table.straight;
-            const hit = pat.find((p) => p.step === stepInCell);
-            if (hit) {
-              const bus = ensureBus();
-              if (bus) triggerBassNote(bus, bassChord.bassMidi + hit.interval, bassTime, Math.max(0.25, Math.min(1.1, hit.vel * dyn.velMul)), stepDurSec * 3.1);
-              bassHitPlayed = true;
-            }
-          }
-          if (isTurnaroundCell && bassPat !== 'drone' && !bassHitPlayed && stepInCell === stepsPerCell - 2 && Math.random() < 0.40) {
-            const bus = ensureBus();
-            if (bus) triggerBassNote(bus, bassChord.bassMidi + 7, bassTime, 0.42 * dyn.breath, stepDurSec * 1.6);
-          }
-        }
-      }
-
-      if (cfg.autoSoloEnabled) {
-        const activeTimbres = getActiveMelodyTimbres();
-        const activeComp = cfg.accompEnabled ? findMatchingComposition(cfg.grid, totalBars) : null;
-        const scale = activeComp && barChordId
-          ? getCompositionSoloScale(cfg.keyId, barChordId)
-          : getScaleNotes(cfg.keyId);
-        const cellContourBias = activeComp?.id === 'battery' ? (BATTERY_CELL_Y_BIAS[cellIdx % 4] || 0) : 0;
-        const phaseIdx = Math.min(3, Math.floor((stepInCell / Math.max(1, stepsPerCell)) * 4));
-        if (activeTimbres.length > 0 && scale.length > 0) {
-          const isTriplet = cfg.rhythmPattern === 'triplet';
-          const stepsPerBeat = stepsPerBar / 4;
-          const isBeat = stepIdx % stepsPerBeat === 0;
-          const isEighth = isTriplet || stepIdx % 2 === 0;
-          const activeCount = activeTimbres.length;
-          const mixScale = activeCount > 1 ? 1 / Math.pow(activeCount, 0.42) : 1;
-          const activeWindCount = activeTimbres.filter(isSustainTimbre).length;
-          const activePercCount = activeCount - activeWindCount;
-          const beatDurSec = 60 / Math.max(40, cfg.bpm);
-          /** @type {{ noteIdx: number, midi: number, velocity: number, time: number, timbre: string } | null} */
-          let triggeredInfo = null;
-
-          for (const timbre of activeTimbres) {
-            const profile = TIMBRE_PART_PROFILES[timbre] || { yBias: 0 };
-            const part = getOrCreatePartState(timbre, scale.length, time, beatDurSec, activeCount);
-            const baseEffY = activeCount > 1
-              ? cfg.autoSoloY + (profile.yBias || 0)
-              : cfg.autoSoloY;
-            const effY = Math.max(0, Math.min(1, baseEffY + cellContourBias));
-
-            if (isSustainTimbre(timbre)) {
-              const forceChordStart = Boolean(activeComp && stepInCell === 0);
-              if (forceChordStart || time >= part.windNextNoteTime - 0.005) {
-                const baseParams = getWindPhraseParams(cfg.autoSoloX, beatDurSec);
-                const beatMul = activeCount > 1 ? (profile.beatMul || 1) : 1;
-                const minSteps = isTriplet ? 1 : 2;
-                const spanSteps = activeComp
-                  ? (cfg.autoSoloX < 0.35
-                    ? stepsPerCell
-                    : cfg.autoSoloX < 0.72
-                      ? Math.max(minSteps, Math.round(stepsPerCell / 2))
-                      : Math.max(minSteps, Math.round(stepsPerCell / 4)))
-                  : Math.max(minSteps, Math.round(baseParams.phraseBeats * beatMul * stepsPerBeat));
-                const intervalSec = spanSteps * stepDurSec;
-                const crossfadeSec = Math.min(0.32, Math.max(0.08, intervalSec * 0.22));
-                const noteDur = Math.min(5.2, intervalSec + crossfadeSec);
-                const polyProb = activeWindCount > 1 ? baseParams.polyProb * 0.28 : baseParams.polyProb;
-                let noteMidi;
-                if (activeComp && barChordId) {
-                  const picked = pickCompositionSoloNote(activeComp.id, cfg.keyId, barChordId, phaseIdx, effY);
-                  part.lastIdx = picked.idx;
-                  noteMidi = picked.midi;
-                } else {
-                  part.lastIdx = pickNextAutoSoloNote(part.lastIdx, effY, scale.length);
-                  noteMidi = scale[part.lastIdx].midi;
-                }
-                const rawVel = Math.max(0.55, Math.min(0.88, 0.55 + (isBeat ? 0.12 : 0) + Math.random() * 0.21));
-                const soloTime = Math.max(now, time + getHumanizeTimeOffset(stepIdx, stepsPerBar, 'solo-wind'));
-                playMelodyNote(noteMidi, timbre, soloTime, Math.max(0.2, Math.min(1, rawVel * mixScale * dyn.breath)), noteDur, { legato: true });
-                part.windNextNoteTime = time + intervalSec;
-                if (scale.length >= 2 && time >= part.windHarmFreeTime - 0.005 && Math.random() < polyProb) {
-                  const harmIdx = pickHarmonyNoteIdx(part.lastIdx, scale.length);
-                  if (harmIdx >= 0 && harmIdx < scale.length && harmIdx !== part.lastIdx) {
-                    const harmDelay = Math.min(0.14, noteDur * 0.08);
-                    const harmDur = Math.max(0.24, Math.min(4.8, noteDur * 0.88));
-                    const harmVel = Math.max(0.2, Math.min(1, Math.max(0.36, rawVel * 0.62) * mixScale * dyn.breath));
-                    playMelodyNote(scale[harmIdx].midi, timbre, soloTime + harmDelay, harmVel, harmDur, { legato: true });
-                    part.windHarmFreeTime = time + harmDelay + harmDur * 0.85;
-                  }
-                }
-                if (!triggeredInfo) {
-                  triggeredInfo = { noteIdx: part.lastIdx, midi: noteMidi, velocity: rawVel, time: soloTime, timbre };
-                }
-              }
-            } else {
-              const density = getAutoSoloDensity(cfg.autoSoloX);
-              const triggerProb = activeComp && stepInCell === 0
-                ? 1
-                : activePercCount > 1 && profile.percRole === 'sparkle'
-                  ? (isBeat ? density * 0.45 : (isEighth ? density * 0.85 : (cfg.autoSoloX > 0.65 ? (cfg.autoSoloX - 0.65) * 0.55 : 0)))
-                  : (isEighth ? density : (cfg.autoSoloX > 0.65 ? (cfg.autoSoloX - 0.65) * 0.65 : 0));
-              if (triggerProb > 0 && Math.random() < triggerProb) {
-                let noteMidi;
-                if (activeComp && barChordId) {
-                  const picked = pickCompositionSoloNote(activeComp.id, cfg.keyId, barChordId, phaseIdx, effY);
-                  part.lastIdx = picked.idx;
-                  noteMidi = picked.midi;
-                } else {
-                  part.lastIdx = pickNextAutoSoloNote(part.lastIdx, effY, scale.length);
-                  noteMidi = scale[part.lastIdx].midi;
-                }
-                const rawVel = Math.max(0.55, Math.min(0.95, 0.55 + (isBeat ? 0.16 : 0) + Math.random() * (isBeat ? 0.24 : 0.25)));
-                const noteDur = Math.min(0.68, stepDurSec * (isEighth ? 2.2 : 1.5));
-                const soloTime = Math.max(now, time + getHumanizeTimeOffset(stepIdx, stepsPerBar, 'solo'));
-                playMelodyNote(noteMidi, timbre, soloTime, Math.max(0.2, Math.min(1, rawVel * mixScale * dyn.velMul)), noteDur);
-                if (!triggeredInfo) {
-                  triggeredInfo = { noteIdx: part.lastIdx, midi: noteMidi, velocity: rawVel, time: soloTime, timbre };
-                }
-              }
-            }
-          }
-
-          if (triggeredInfo && typeof cfg.onSoloNote === 'function') {
-            const ac = busCtx || (typeof getSharedAudioCtx === 'function' ? getSharedAudioCtx() : null);
-            const delayMs = ac ? Math.max(0, Math.round((time - (ac.currentTime || 0)) * 1000)) : 0;
-            const info = triggeredInfo;
-            const tid = window.setTimeout(() => {
-              uiTimers.delete(tid);
-              cfg.onSoloNote?.(info);
-            }, delayMs);
-            uiTimers.add(tid);
-          }
-        }
-      }
-
-      if (typeof cfg.onStep === 'function') {
-        const ac = busCtx || (typeof getSharedAudioCtx === 'function' ? getSharedAudioCtx() : null);
-        const delayMs = ac ? Math.max(0, Math.round((time - (ac.currentTime || 0)) * 1000)) : 0;
-        const beatsPerBar = 4;
-        const stepsPerBeat = stepsPerBar / beatsPerBar;
-        const beatIdx = stepIdx % stepsPerBeat === 0 ? Math.floor(stepIdx / stepsPerBeat) : -1;
-        const info = { barIdx: cellIdx, cellIdx, stepIdx, stepsPerBar, beatIdx, isDownbeat: stepIdx === 0, isCellStart: stepInCell === 0, time };
-        const tid = window.setTimeout(() => {
-          uiTimers.delete(tid);
-          cfg.onStep?.(info);
-        }, delayMs);
-        uiTimers.add(tid);
-      }
-    }
-
-    function schedulerTick() {
-      if (!isRunning) return;
-      const bus = ensureBus();
-      if (!bus) return;
-      const stepsPerBar = getStepsPerBar(cfg.rhythmPattern);
-      const isHalf = cfg.beatsPerCell === 2;
-      const stepsPerCell = isHalf ? stepsPerBar / 2 : stepsPerBar;
-      const stepDurSec = (60 / Math.max(40, cfg.bpm)) * (4 / stepsPerBar);
-      const totalBars = cfg.loopBars && cfg.loopBars > 0 ? cfg.loopBars : 4;
-      const now = bus.ac.currentTime || 0;
-      if (nextStepTime < now - LOOKAHEAD_SEC) nextStepTime = now + 0.02;
-
-      while (nextStepTime < now + LOOKAHEAD_SEC) {
-        scheduleStep(stepCursor, cellCursor, nextStepTime);
-        nextStepTime += stepDurSec;
-        stepCursor = (stepCursor + 1) % stepsPerBar;
-        if (stepCursor % stepsPerCell === 0) {
-          cellCursor = (cellCursor + 1) % totalBars;
-        }
-      }
-    }
-
-    function shouldRun() {
-      if ((cfg.autoSoloEnabled && getActiveMelodyTimbres().length > 0) || cfg.drumPreset !== 'off' || cfg.bassEnabled) return true;
-      if (cfg.accompEnabled && cfg.loopBars && cfg.loopBars > 0) {
-        return cfg.grid.slice(0, cfg.loopBars).some(Boolean);
-      }
-      return false;
-    }
-
-    function syncRunning() {
-      const want = shouldRun();
-      if (want && !isRunning) {
-        const bus = ensureBus();
-        if (!bus) return;
-        wakeMasterGain();
-        isRunning = true;
-        stepCursor = 0;
-        cellCursor = 0;
-        soloPartStates.clear();
-        nextStepTime = (bus.ac.currentTime || 0) + 0.03;
-        schedulerTick();
-        schedulerTimer = window.setInterval(schedulerTick, SCHEDULER_TICK_MS);
-      } else if (!want && isRunning) {
-        stopAll();
-      }
-    }
-
-    /** @param {{ fadeSec?: number }} [opts] */
-    function stopAll(opts = {}) {
-      isRunning = false;
-      if (schedulerTimer !== undefined) {
-        clearInterval(schedulerTimer);
-        schedulerTimer = undefined;
-      }
-      for (const tid of uiTimers) clearTimeout(tid);
-      uiTimers.clear();
-      const fadeSec = Number.isFinite(opts?.fadeSec) ? Math.max(0, Number(opts.fadeSec)) : STOP_FADE_SEC;
-      if (fadeSec > 0 && masterGain?.gain && busCtx && (activeAccompNodes.size > 0 || activeSoloNodesByTimbre.size > 0)) {
-        const now = busCtx.currentTime || 0;
-        const stopAt = now + fadeSec + 0.02;
-        try {
-          if (typeof masterGain.gain.cancelScheduledValues === 'function') masterGain.gain.cancelScheduledValues(now);
-          const cur = Math.max(0.0001, typeof masterGain.gain.value === 'number' ? masterGain.gain.value : cfg.masterVolume);
-          safeSet(masterGain.gain, cur, now);
-          safeExp(masterGain.gain, 0.0001, now + fadeSec);
-        } catch {
-          masterGain.gain.value = 0;
-        }
-        masterMutedByStop = true;
-        for (const node of activeAccompNodes) {
-          safeStop(node, stopAt);
-          pendingStopNodes.add(node);
-          if (node && typeof node === 'object') {
-            node.onended = () => { pendingStopNodes.delete(node); };
-          }
-        }
-        activeAccompNodes.clear();
-        stopSoloVoices(undefined, stopAt);
-      } else {
-        for (const node of activeAccompNodes) safeStop(node, 0);
-        activeAccompNodes.clear();
-        stopSoloVoices(undefined, 0);
-      }
-      for (const voice of Array.from(activeSustainVoices)) voice.release();
-      activeSustainVoices.clear();
+      synthHammondChord(bus, chord, t, 0.55);
     }
 
     /** @param {Partial<typeof cfg>} patch */
     function setConfig(patch) {
-      const prevKey = cfg.keyId;
-      const prevTimbres = getActiveMelodyTimbres();
-      const prevAutoSolo = cfg.autoSoloEnabled;
       cfg = { ...cfg, ...patch };
-      if (Array.isArray(patch.melodyTimbres)) {
-        cfg.melodyTimbres = normalizeMelodyTimbres(patch.melodyTimbres);
-        cfg.melodyTimbre = cfg.melodyTimbres[0] || '';
-      } else if (patch.melodyTimbre !== undefined) {
-        cfg.melodyTimbres = patch.melodyTimbre && MELODY_TIMBRES.some((t) => t.id === patch.melodyTimbre)
-          ? [patch.melodyTimbre]
-          : [];
-        cfg.melodyTimbre = cfg.melodyTimbres[0] || '';
+      if (patch.melodyTimbre !== undefined) {
+        cfg.melodyTimbre = MELODY_TIMBRES.some((t) => t.id === patch.melodyTimbre) ? patch.melodyTimbre : '';
       }
       if (patch.beatsPerCell !== undefined) {
         cfg.beatsPerCell = patch.beatsPerCell === 4 ? 4 : 2;
@@ -2720,38 +2239,41 @@
       if (Array.isArray(patch.grid)) cfg.grid = [...patch.grid];
       if (patch.masterVolume !== undefined) setMasterVolume(patch.masterVolume);
       if (patch.spatialMode !== undefined) setSpatialMode(patch.spatialMode);
-      const nextTimbres = getActiveMelodyTimbres();
-      if (prevAutoSolo && !cfg.autoSoloEnabled) {
-        stopSoloVoices();
-      } else {
-        for (const t of prevTimbres) {
-          if (!nextTimbres.includes(t)) stopSoloVoices(t);
-        }
-      }
-      if (cfg.keyId !== prevKey) {
-        const scaleLen = getScaleNotes(cfg.keyId).length;
-        for (const st of soloPartStates.values()) {
-          st.lastIdx = scaleLen > 0 ? Math.max(0, Math.min(scaleLen - 1, st.lastIdx)) : 0;
-        }
-      }
-      if (cfg.loopBars && cellCursor >= cfg.loopBars) cellCursor = 0;
-      const stepsPerBar = getStepsPerBar(cfg.rhythmPattern);
-      if (stepCursor >= stepsPerBar) stepCursor = 0;
+    }
+
+    function getPlaybackPhase() {
+      const currentTime = liveCtx ? (liveCtx.currentTime || 0) : 0;
+      return {
+        playing: isLoopPlaying,
+        loopStartTime,
+        loopDurSec,
+        currentTime
+      };
     }
 
     return {
       playMelodyNote,
-      startSustainedNote,
       playTapPulse,
       triggerDrumStep,
       playChordPreview,
       setMasterVolume,
+      setDuckGain,
       setSpatialMode,
       setConfig,
-      getConfig: () => ({ ...cfg, melodyTimbres: [...cfg.melodyTimbres], grid: [...cfg.grid] }),
+      getConfig: () => ({ ...cfg, grid: [...cfg.grid] }),
+      requestRender,
+      renderLoopBuffer,
       syncRunning,
       stopAll,
-      isRunning: () => isRunning
+      getPlaybackPhase,
+      getPendingState,
+      getActiveKeyId: () => activeKeyId || cfg.keyId,
+      isAccompPending: () => Boolean(getPendingState().accomp),
+      setPendingChangeListener: (/** @type {(() => void) | null} */ fn) => {
+        onPendingChange = typeof fn === 'function' ? fn : null;
+      },
+      isPlaying: () => isLoopPlaying,
+      isRunning: () => isLoopPlaying
     };
   }
 
@@ -2759,13 +2281,12 @@
     JAM_KEYS,
     GLUCOPHONE_BASE_PETALS,
     JAM_CHORDS,
-    CHORD_PRESETS,
-    JAM_COMPOSITIONS,
     MELODY_TIMBRES,
-    isSustainTimbre,
     DRUM_PRESETS,
     RHYTHM_PATTERNS,
     ACCOMP_TIMBRES,
+    CHORD_PRESETS,
+    ACCOMP_PRESETS,
     BASS_PATTERN_MODES,
     ACCOMP_PATTERNS,
     SPATIAL_MODES,
@@ -2773,18 +2294,13 @@
     midiToNoteName,
     getTransposedPetals,
     getScaleNotes,
-    findMatchingComposition,
-    isBatteryProgression,
-    getCompositionSoloScale,
-    getBatteryCoverScale,
-    pickCompositionSoloNote,
-    pickBatteryCoverNote,
     getAutoSoloDensity,
-    pickNextAutoSoloNote,
-    pickHarmonyNoteIdx,
-    getWindPhraseParams,
+    SOLO_MOTIF_LIBRARY,
+    buildCuratedMotif,
+    generateSoloMotif,
+    generateRandomTimbre,
+    resolveMotifEvents,
     getHumanizeDynamics,
-    getHumanizeTimeOffset,
     getPetalIdxByKeyCode,
     getTransposedChords,
     getChordById,

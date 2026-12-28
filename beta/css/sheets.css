@@ -273,6 +273,9 @@
 .sheet-modal-title {
   font-size: 14px; font-weight: 600; color: var(--text); letter-spacing: 0.01em;
 }
+.info-sheet {
+  height: max(var(--player-h), 196px);
+}
 .info-head-text {
   display: flex; flex-direction: column; gap: 1px; min-width: 0;
 }
@@ -282,7 +285,9 @@
 .info-body {
   flex: 1; min-height: 0; overflow-y: auto;
   display: flex; flex-direction: column; justify-content: space-between; gap: 10px;
+  scrollbar-width: none; -ms-overflow-style: none;
 }
+.info-body::-webkit-scrollbar { display: none; }
 .info-actions {
   display: flex; flex-wrap: wrap; gap: 12px;
   justify-content: center; align-items: center; margin: auto 0;

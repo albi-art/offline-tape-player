@@ -23,13 +23,14 @@
    *   getAudioCtx: () => AudioContext | null,
    *   hasAnyAmbientOn: () => boolean,
    *   isTtsActive?: () => boolean,
+   *   isJamActive?: () => boolean,
    *   syncAmbientLayerGains: (fadeMs: number, noiseTau: number) => void,
    *   setBgNoise: (enable: boolean, opts?: { persist?: boolean, silent?: boolean, fadeMs?: number }) => void,
    *   setAmbient: (kind: 'purr' | 'fire', enable: boolean, opts?: { persist?: boolean, silent?: boolean, fadeMs?: number }) => void
    * }} deps
    */
   function createKeepaliveController(deps) {
-    const { el, state: s, getAudioCtx, hasAnyAmbientOn, isTtsActive, syncAmbientLayerGains, setBgNoise, setAmbient } = deps;
+    const { el, state: s, getAudioCtx, hasAnyAmbientOn, isTtsActive, isJamActive, syncAmbientLayerGains, setBgNoise, setAmbient } = deps;
 
     /** @type {HTMLAudioElement | null} */
     let keepaliveAudio = null;
@@ -59,7 +60,7 @@
     }
 
     function shouldHoldKeepalive() {
-      return !keepaliveSleepSuppressed && (hasAnyAmbientOn() || Boolean(s.chimeOn) || Boolean(isTtsActive?.()));
+      return !keepaliveSleepSuppressed && (hasAnyAmbientOn() || Boolean(s.chimeOn) || Boolean(isTtsActive?.()) || Boolean(isJamActive?.()));
     }
 
     function captureAmbientSet() {
@@ -364,6 +365,12 @@
       syncAmbientKeepalive({ userAction: Boolean(active && userAction) });
     }
 
+    /** @param {boolean} [active] */
+    function onJamChange(active = true) {
+      if (active) keepaliveSleepSuppressed = false;
+      syncAmbientKeepalive({ userAction: Boolean(active) });
+    }
+
     function suppressKeepaliveForSleep() {
       keepaliveSleepSuppressed = true;
       stopAmbientKeepalive();
@@ -411,6 +418,7 @@
       restoreAmbientSet,
       onChimeChange,
       onTtsChange,
+      onJamChange,
       suppressForSleep: suppressKeepaliveForSleep,
       toggleAmbientFromHeadset
     };

@@ -58,9 +58,10 @@
         return;
       }
       const remMs = ts - Date.now();
-      const is30 = remMs > 15 * 60 * 1000;
-      s.sleepPreset = is30 ? '30' : '15';
-      s.sleepTotalMs = (is30 ? 30 : 15) * 60 * 1000;
+      const is45 = remMs > 30 * 60 * 1000;
+      const is30 = !is45 && remMs > 15 * 60 * 1000;
+      s.sleepPreset = is45 ? '45' : (is30 ? '30' : '15');
+      s.sleepTotalMs = (is45 ? 45 : (is30 ? 30 : 15)) * 60 * 1000;
       s.sleepEndMs = ts;
       s.sleepWaitReturn = true;
       sleepTimer = window.setTimeout(finishSleepTimer, remMs);
@@ -69,7 +70,10 @@
     }
 
     function updateSleepBarUI() {
-      if (!el.sheetBtn || !el.sheetSleepFill) return;
+      if (!el.sheetBtn || !el.sheetSleepFill) {
+        ctx.jam?.syncSleepBarUI?.();
+        return;
+      }
       if (el.sheetBtn.classList.contains('sleep-dragging')) return;
       if (s.sleepEndMs > 0 && Date.now() >= s.sleepEndMs) {
         finishSleepTimer();
@@ -83,6 +87,7 @@
         setTip(el.sheetBtn, s.uiHidden
           ? `Click: Show Player · ${chimeTxt}`
           : `Click: Cassette / Minimal · Double-Click: Hide Player · ${chimeTxt}`);
+        ctx.jam?.syncSleepBarUI?.();
         return;
       }
       if (s.sleepEndOfTrack) {
@@ -91,6 +96,7 @@
         const pct = dur > 0 ? clamp(((dur - ct) / dur) * 100, 0, 100) : 100;
         el.sheetSleepFill.style.width = `${pct.toFixed(2)}%`;
         setTip(el.sheetBtn, 'Sleep: End of track · Drag left to cancel');
+        ctx.jam?.syncSleepBarUI?.();
         return;
       }
       const remMs = Math.max(0, s.sleepEndMs - Date.now());
@@ -98,6 +104,7 @@
       const pct = s.sleepTotalMs > 0 ? clamp((remMs / s.sleepTotalMs) * basePct, 0, basePct) : 0;
       el.sheetSleepFill.style.width = `${pct.toFixed(2)}%`;
       setTip(el.sheetBtn, `Sleep: ${formatTime(Math.ceil(remMs / 1000))} · Drag left to cancel`);
+      ctx.jam?.syncSleepBarUI?.();
     }
 
     function clearSleepTimer({ silent = true } = {}) {
@@ -135,8 +142,10 @@
       updateSleepBarUI();
 
       const shouldFade = !immediate && Boolean(el.audio.src && !el.audio.paused && s.curVolume > 0.01);
-      const fadeMs = shouldFade ? SLEEP_FADE_MS : 0;
+      const jamPlaying = Boolean(ctx.jam?.isPlaying?.());
+      const fadeMs = (shouldFade || (!immediate && jamPlaying)) ? SLEEP_FADE_MS : 0;
       if (shouldFade) ctx.sound.rampAudioVolume(el.audio.volume, 0, fadeMs);
+      if (jamPlaying) ctx.jam?.sleepFadeOut?.(fadeMs);
       ctx.sound.suppressKeepaliveForSleep?.();
       if (s.bgNoiseOn) ctx.sound.setBgNoise(false, { persist: false, silent: true, fadeMs: fadeMs || 450 });
       for (const kind of ['purr', 'fire']) {

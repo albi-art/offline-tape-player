@@ -470,6 +470,83 @@ test('[beta/index.html] right reel Obsidian note arms on unset first click, open
   const mdHtml = api.renderMarkdown('[Note](obsidian://open?file=Inbox) and obsidian://open?file=Log');
   assert.ok(mdHtml.includes('href="obsidian://open?file=Inbox"'));
   assert.ok(mdHtml.includes('href="obsidian://open?file=Log"'));
+
+  // Right reel gestures: double-click -> Obsidian settings, single click -> open note, hold (400ms) -> Jam Mode
+  const { window: win2, advanceTime } = loadPlayerModule('beta/index.html');
+  win2.Element = class Element {};
+  const reelListeners = new Map();
+  const openedUrls = [];
+  let jamOpens = 0;
+  const origCreateEl = win2.document.createElement.bind(win2.document);
+  win2.document.createElement = (tag) => {
+    const node = origCreateEl(tag);
+    if (tag === 'a') node.click = () => openedUrls.push(node.href);
+    return node;
+  };
+  const makeCls = () => {
+    const set = new Set();
+    return {
+      add: (...cs) => cs.forEach((c) => set.add(c)),
+      remove: (...cs) => cs.forEach((c) => set.delete(c)),
+      contains: (c) => set.has(c)
+    };
+  };
+  const obsPopup = { classList: makeCls() };
+  const reelR = {
+    setAttribute() {},
+    addEventListener: (t, fn) => {
+      if (!reelListeners.has(t)) reelListeners.set(t, []);
+      reelListeners.get(t).push(fn);
+    }
+  };
+  const toasts = [];
+  const obsState = { appClean: false };
+  const obsCtrl = win2.TapeBeta.obsidian.createObsidianController({
+    el: { reelR, obsPopup, plSheet: { classList: makeCls() }, aboutSheet: { classList: makeCls() }, playerSheet: { classList: makeCls() } },
+    state: obsState,
+    KEYS: { obsidian: 'tape_obsidian' },
+    ui: { setTip() {}, showToast: (msg) => toasts.push(msg) },
+    setSheets() {},
+    jam: { open: () => { jamOpens += 1; } }
+  });
+  obsCtrl.bindEvents();
+  // Unset & not Clean Mode -> arms and shows toast
+  assert.equal(obsCtrl.openObsidianNote(), '');
+  assert.equal(toasts.length, 1);
+  advanceTime(2600);
+  // Clean Mode -> opens obsidian:// immediately on first click with no toast
+  toasts.length = 0;
+  obsState.appClean = true;
+  assert.equal(obsCtrl.openObsidianNote(), 'obsidian://open');
+  assert.equal(toasts.length, 0);
+  // Explicitly saved empty fields -> persists flag and opens immediately even outside Clean Mode
+  obsState.appClean = false;
+  obsCtrl.saveObsidianConfig('', '', { explicit: true });
+  assert.deepEqual(JSON.parse(win2.localStorage.getItem('tape_obsidian')), { note: '', heading: '', empty: true });
+  obsCtrl.loadObsidianConfig();
+  assert.equal(obsCtrl.openObsidianNote(), 'obsidian://open');
+  assert.equal(toasts.length, 0);
+
+  openedUrls.length = 0;
+  obsCtrl.saveObsidianConfig('Inbox', '');
+  // Double-click (<=300ms) opens settings without opening obsidian://
+  reelListeners.get('click')[0]({});
+  advanceTime(150);
+  reelListeners.get('click')[0]({});
+  assert.equal(obsPopup.classList.contains('open'), true);
+  assert.equal(openedUrls.length, 0);
+  obsCtrl.closeObsidianModal();
+  // Single click waits 300ms then opens obsidian://
+  reelListeners.get('click')[0]({});
+  assert.equal(openedUrls.length, 0);
+  advanceTime(320);
+  assert.deepEqual(openedUrls, ['obsidian://open?file=Inbox']);
+  // Hold (400ms) opens Jam Mode without opening obsidian:// or settings
+  reelListeners.get('pointerdown')[0]({ pointerType: 'touch', button: 0 });
+  advanceTime(420);
+  assert.equal(jamOpens, 1);
+  assert.equal(obsPopup.classList.contains('open'), false);
+  assert.equal(openedUrls.length, 1);
 });
 
 test('[beta/index.html] session QR copy button closes dialog and second Cmd/Ctrl+C copies and closes', async () => {
@@ -3781,920 +3858,336 @@ test('[beta/index.html] returning from sleep settles expired timer, reschedules 
   ctx.timers.clearSleepTimer();
 });
 
-test('[beta/index.html] jamAudio transposes petals/chords, computes tap-tempo BPM, and synthesizes all timbres and drum patterns', () => {
+test('[beta/index.html] jamAudio solo motif engine, X/Y shaping, strictly two instruments, and OfflineAudioContext seamless loop', async () => {
   const { window, advanceTime } = loadPlayerModule('beta/index.html');
   const ja = window.TapeBeta.jamAudio;
   assert.ok(ja, 'TapeBeta.jamAudio should be defined');
 
-  // 10 symmetric petals (2 full pentatonic octaves) and 6 chords keep Arabic degrees while transposing pitches across Am, C#m, F#m
+  // Three radio-logic percussion solo instruments (glucophone, xylophone, guided random timbre), no winds, no choir, no compositions
+  assert.deepEqual(Array.from(ja.MELODY_TIMBRES.map((t) => t.id)), ['glucophone', 'xylophone', 'random']);
+  const rt = ja.generateRandomTimbre(() => 0.42);
+  assert.ok(rt && typeof rt.name === 'string' && rt.name.length > 0);
+  assert.ok(rt.wave === 'sine' || rt.wave === 'triangle');
+  assert.ok(rt.attack >= 0.003 && rt.attack <= 0.02);
+  assert.ok(rt.decay >= 0.28 && rt.decay <= 1.05);
+  assert.ok([1.5, 2.0, 2.76, 3.0, 4.0].includes(rt.ov1Ratio));
+  assert.deepEqual(Array.from(ja.ACCOMP_TIMBRES.map((a) => a.id)), ['hammond']);
+  assert.equal(ja.JAM_COMPOSITIONS, undefined);
+  assert.deepEqual(Array.from(ja.CHORD_PRESETS.map((p) => p.id)), ['circle', 'square', 'diamond', 'oval']);
+  assert.strictEqual(ja.ACCOMP_PRESETS, ja.CHORD_PRESETS);
+  assert.deepEqual(Array.from(ja.ACCOMP_PATTERNS.map((p) => p.id)), ['pad', 'pulse', 'arp']);
+
+  // Transposition across F#m / Am / C#m
   assert.deepEqual(Array.from(ja.JAM_KEYS.map((k) => k.id)), ['F#m', 'Am', 'C#m']);
-  assert.equal(ja.getTransposedPetals('invalid')[0].midi, 57);
-  assert.equal(ja.getTransposedPetals('Am').length, 10);
-  for (const keyId of ['Am', 'C#m', 'F#m']) {
-    const petals = ja.getTransposedPetals(keyId);
-    assert.deepEqual(Array.from(petals.map((p) => p.degree)), ['6', '1', '2', '3', '5', '6', '1', '2', '3', '5']);
-    assert.deepEqual(Array.from(petals.map((p) => p.octaveShift)), [-1, 0, 0, 0, 0, 0, 1, 1, 1, 1]);
-    assert.deepEqual(Array.from(petals.map((p) => p.label)), ['6.', '1', '2', '3', '5', '6', '1˙', '2˙', '3˙', '5˙']);
-  }
   assert.equal(ja.getTransposedPetals('Am')[0].midi, 57);
   assert.equal(ja.getTransposedPetals('C#m')[0].midi, 61);
   assert.equal(ja.getTransposedPetals('F#m')[0].midi, 54);
-  assert.deepEqual(Array.from(ja.getTransposedPetals('Am').map((p) => p.keyLabel)), ['1', '0', '2', '9', '3', '8', '4', '7', '5', '6']);
-  assert.equal(ja.getPetalIdxByKeyCode('Digit1'), 0);
-  assert.equal(ja.getPetalIdxByKeyCode('Digit2'), 2);
-  assert.equal(ja.getPetalIdxByKeyCode('Digit3'), 4);
-  assert.equal(ja.getPetalIdxByKeyCode('Digit4'), 6);
-  assert.equal(ja.getPetalIdxByKeyCode('Digit5'), 8);
-  assert.equal(ja.getPetalIdxByKeyCode('Digit6'), 9);
-  assert.equal(ja.getPetalIdxByKeyCode('Digit7'), 7);
-  assert.equal(ja.getPetalIdxByKeyCode('Digit8'), 5);
-  assert.equal(ja.getPetalIdxByKeyCode('Digit9'), 3);
-  assert.equal(ja.getPetalIdxByKeyCode('Digit0'), 1);
-  assert.equal(ja.getPetalIdxByKeyCode('KeyV'), -1);
-  assert.deepEqual(
-    Array.from(ja.getTransposedPetals('Am').filter((p) => p.isRoot).map((p) => p.idx)),
-    [6]
-  );
-  assert.deepEqual(
-    Array.from(ja.getTransposedPetals('C#m').filter((p) => p.isRoot).map((p) => p.idx)),
-    [6]
-  );
-  assert.deepEqual(
-    Array.from(ja.getTransposedPetals('F#m').filter((p) => p.isRoot).map((p) => p.idx)),
-    [6]
-  );
-  assert.equal(ja.getTransposedPetals('Am')[6].midi, 72);
-  assert.equal(ja.getTransposedPetals('C#m')[6].midi, 76);
-  assert.equal(ja.getTransposedPetals('F#m')[6].midi, 69);
+  assert.equal(ja.getChordById('Am', 'i').name, '6m');
+  assert.equal(ja.getChordById('Am', 'III').name, '1');
 
-  assert.deepEqual(Array.from(ja.getTransposedChords('Am').map((c) => c.name)), ['1', '5', '6m', '4', '3\u2077', '2\u2077', '4m', '2m']);
-  assert.deepEqual(Array.from(ja.getTransposedChords('C#m').map((c) => c.name)), ['1', '5', '6m', '4', '3\u2077', '2\u2077', '4m', '2m']);
-  assert.deepEqual(Array.from(ja.getTransposedChords('F#m').map((c) => c.name)), ['1', '5', '6m', '4', '3\u2077', '2\u2077', '4m', '2m']);
-  assert.equal(ja.JAM_CHORDS.find((c) => c.id === 'ivm').names.Am, 'Fm');
-  assert.equal(ja.JAM_CHORDS.find((c) => c.id === 'ivm').names['C#m'], 'Am');
-  assert.equal(ja.JAM_CHORDS.find((c) => c.id === 'ivm').names['F#m'], 'Dm');
-  assert.equal(ja.JAM_CHORDS.find((c) => c.id === 'ii').names.Am, 'Dm');
-  assert.equal(ja.JAM_CHORDS.find((c) => c.id === 'ii').names['C#m'], 'F#m');
-  assert.equal(ja.JAM_CHORDS.find((c) => c.id === 'ii').names['F#m'], 'Bm');
-  assert.equal(ja.getTransposedChords('C#m')[0].bassMidi, ja.getTransposedChords('Am')[0].bassMidi + 4);
-  assert.equal(ja.getTransposedChords('F#m')[0].bassMidi, ja.getTransposedChords('Am')[0].bassMidi - 3);
-
-  // Instrument order: percussive (Glucophone, Xylophone) then sustained (Flute, Trumpet, Saxophone)
-  assert.deepEqual(
-    Array.from(ja.MELODY_TIMBRES.map((t) => t.id)),
-    ['glucophone', 'xylophone', 'flute', 'trumpet', 'saxophone']
-  );
-  assert.deepEqual(
-    Array.from(ja.ACCOMP_TIMBRES.map((a) => a.id)),
-    ['hammond', 'choir']
-  );
-  assert.equal(ja.isSustainTimbre('glucophone'), false);
-  assert.equal(ja.isSustainTimbre('xylophone'), false);
-  assert.equal(ja.isSustainTimbre('flute'), true);
-  assert.equal(ja.isSustainTimbre('trumpet'), true);
-  assert.equal(ja.isSustainTimbre('saxophone'), true);
-
-  // English labels and theme-derived chord colors (no Cyrillic, no rainbow HSL)
-  const allLabels = [
-    ...ja.MELODY_TIMBRES.map((t) => t.label),
-    ...ja.DRUM_PRESETS.map((d) => d.label),
-    ...ja.RHYTHM_PATTERNS.map((r) => r.label),
-    ...ja.ACCOMP_TIMBRES.map((a) => a.label),
-    ...ja.BASS_PATTERN_MODES.map((b) => b.label),
-    ...ja.ACCOMP_PATTERNS.map((a) => a.label)
-  ];
-  for (const label of allLabels) {
-    assert.doesNotMatch(label, /[А-Яа-яЁё]/, `Label must be English: ${label}`);
-  }
-  assert.deepEqual(Array.from(ja.BASS_PATTERN_MODES.map((b) => b.id)), ['drone', 'groove', 'octave']);
-  assert.deepEqual(Array.from(ja.ACCOMP_PATTERNS.map((a) => a.id)), ['pad', 'pulse', 'arp']);
-  for (const c of ja.JAM_CHORDS) {
-    assert.match(c.bg, /var\(--(?:accent|accent-hi|text)-rgb\)/, `Chord ${c.id} bg should derive from app theme vars`);
-    assert.match(c.border, /var\(--(?:accent|accent-hi|text)-rgb\)/, `Chord ${c.id} border should derive from app theme vars`);
-  }
-  const uniqueDegrees = [];
-  for (const c of Array.from(ja.getTransposedChords('Am')).sort((a, b) => a.degreeNum - b.degreeNum)) {
-    if (!uniqueDegrees.some((u) => u.degreeNum === c.degreeNum)) uniqueDegrees.push(c);
-  }
-  assert.deepEqual(uniqueDegrees.map((c) => c.degreeNum), [1, 2, 3, 4, 5, 6]);
-  const extractAlpha = (str) => Number(str.match(/,\s*([0-9.]+)\)$/)?.[1]);
-  for (let i = 1; i < uniqueDegrees.length; i++) {
-    assert.ok(
-      extractAlpha(uniqueDegrees[i].bg) > extractAlpha(uniqueDegrees[i - 1].bg),
-      `Chord degree ${uniqueDegrees[i].degreeNum} bg alpha should exceed degree ${uniqueDegrees[i - 1].degreeNum}`
-    );
-    assert.ok(
-      extractAlpha(uniqueDegrees[i].border) > extractAlpha(uniqueDegrees[i - 1].border),
-      `Chord degree ${uniqueDegrees[i].degreeNum} border alpha should exceed degree ${uniqueDegrees[i - 1].degreeNum}`
-    );
-  }
-
-  assert.deepEqual(
-    Array.from(ja.CHORD_PRESETS.map((p) => p.id)),
-    ['circle', 'square', 'diamond', 'oval']
-  );
-  assert.deepEqual(Array.from(ja.CHORD_PRESETS[0].chords), ['i', 'VI', 'III', 'VII']);
-  assert.deepEqual(Array.from(ja.CHORD_PRESETS[1].chords), ['III', 'VII', 'i', 'VI']);
-  assert.deepEqual(Array.from(ja.CHORD_PRESETS[2].chords), ['VI', 'V7', 'i', 'IV7']);
-  assert.deepEqual(Array.from(ja.CHORD_PRESETS[3].chords), ['i', 'VII', 'III', 'i']);
-
-  assert.deepEqual(
-    Array.from(ja.JAM_COMPOSITIONS.map((c) => c.id)),
-    ['standby', 'vinyl', 'sun', 'sunset', 'lofi', 'battery']
-  );
-  const validTimbreIds = new Set(ja.MELODY_TIMBRES.map((t) => t.id));
-  for (const comp of ja.JAM_COMPOSITIONS) {
-    assert.doesNotMatch(comp.label, /[А-Яа-яЁё]/, `Composition label must be English: ${comp.label}`);
-    assert.equal(comp.chords.length, 4);
-    assert.ok(comp.melodyTimbres.length >= 1 && comp.melodyTimbres.every((id) => validTimbreIds.has(id)));
-    assert.equal(ja.findMatchingComposition(comp.chords, 4)?.id, comp.id);
-    for (const cid of comp.chords) {
-      assert.ok(ja.getChordById(comp.keyId, cid), `Missing chord ${cid} in ${comp.id}`);
-    }
-  }
-
-  // Steps per bar
-  assert.equal(ja.getStepsPerBar('straight'), 16);
-  assert.equal(ja.getStepsPerBar('syncopated'), 16);
-  assert.equal(ja.getStepsPerBar('triplet'), 12);
-  assert.equal(ja.getStepsPerBar('reggae'), 16);
-
-  // Tap-tempo calculation: averages, resets after >2s gap, clamps 55..160
-  assert.equal(ja.computeTapTempoBpm([1000]), null);
+  // Tap-tempo BPM math
   assert.equal(ja.computeTapTempoBpm([0, 500, 1000, 1500]), 120);
-  assert.equal(ja.computeTapTempoBpm([0, 500, 4000, 4750]), 80); // ignores pre-gap taps
-  assert.equal(ja.computeTapTempoBpm([0, 100, 200]), 160);
-  assert.equal(ja.computeTapTempoBpm([0, 1800, 3600]), 55);
+  assert.equal(ja.computeTapTempoBpm([0, 1500, 3000]), 40);
+  assert.equal(ja.computeTapTempoBpm([0, 1800, 3600]), 40);
+  assert.equal(ja.computeTapTempoBpm([0, 200]), 160);
+  assert.equal(ja.computeTapTempoBpm([0, 2500]), null);
 
-  // Minimal mock AudioContext verifying all 5 melody timbres, 3 drum presets × 3 patterns, and 3 accomp timbres
-  let oscCount = 0;
-  let bufSrcCount = 0;
-  const oscFreqs = [];
-  const makeParam = (onSet) => ({
-    value: 0,
-    setValueAtTime: (v) => { onSet?.(v); },
-    linearRampToValueAtTime: (v) => { onSet?.(v); },
-    exponentialRampToValueAtTime: (v) => { onSet?.(v); },
-    cancelScheduledValues: () => {}
+  // Curated library of 12 recognizable motif archetypes (16-step & 12-step triplet)
+  assert.equal(ja.SOLO_MOTIF_LIBRARY.length, 12);
+  assert.equal(new Set(ja.SOLO_MOTIF_LIBRARY.map((m) => m.id)).size, 12);
+  for (let i = 0; i < 12; i++) {
+    const cm16 = ja.buildCuratedMotif(i, { loopBars: 4, beatsPerCell: 2, rhythmPattern: 'straight' });
+    assert.equal(cm16.curated, true);
+    assert.equal(cm16.barsInLoop, 2);
+    assert.equal(cm16.totalSteps, 32);
+    assert.ok(cm16.events.length >= 6);
+    const cm12 = ja.buildCuratedMotif(i, { loopBars: 4, beatsPerCell: 4, rhythmPattern: 'triplet' });
+    assert.equal(cm12.barsInLoop, 4);
+    assert.equal(cm12.totalSteps, 48);
+    assert.ok(ja.resolveMotifEvents(cm16, { keyId: 'Am', x: 0, y: 0.5 }).length >= 1);
+  }
+
+  // Deterministic solo motif generation (2-bar at half-bar/chord, 4-bar at 1 bar/chord)
+  let s = 42;
+  const rand = () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
+  const m2 = ja.generateSoloMotif({ loopBars: 4, beatsPerCell: 2, rhythmPattern: 'straight', randFn: rand });
+  assert.equal(m2.barsInLoop, 2);
+  assert.equal(m2.totalSteps, 32);
+  assert.ok(m2.events.length >= 4);
+
+  const m4 = ja.generateSoloMotif({ loopBars: 4, beatsPerCell: 4, rhythmPattern: 'straight', randFn: rand });
+  assert.equal(m4.barsInLoop, 4);
+  assert.equal(m4.totalSteps, 64);
+
+  // X/Y corrector: X controls density (sparse left <= dense right), Y shifts register (low <= high)
+  const sparse = ja.resolveMotifEvents(m2, { keyId: 'Am', x: 0.0, y: 0.5 });
+  const dense = ja.resolveMotifEvents(m2, { keyId: 'Am', x: 1.0, y: 0.5 });
+  assert.ok(sparse.length >= 1, 'Even at X=0 skeleton stays alive');
+  assert.ok(dense.length >= sparse.length, 'Higher X keeps more motif notes');
+  assert.equal(dense.length, m2.events.length, 'X=1 plays full motif');
+
+  const lowReg = ja.resolveMotifEvents(m2, { keyId: 'Am', x: 1.0, y: 0.0 });
+  const highReg = ja.resolveMotifEvents(m2, { keyId: 'Am', x: 1.0, y: 1.0 });
+  const avgLow = lowReg.reduce((a, e) => a + e.midi, 0) / lowReg.length;
+  const avgHigh = highReg.reduce((a, e) => a + e.midi, 0) / highReg.length;
+  assert.ok(avgHigh > avgLow, 'Higher Y shifts motif register up in key');
+
+  // OfflineAudioContext seamless loop render with tail wrap-around + loop=true source swap
+  const makeAudioBuffer = (channels, length, sampleRate) => {
+    const chData = Array.from({ length: channels }, () => new Float32Array(length));
+    return { numberOfChannels: channels, length, sampleRate, getChannelData: (c) => chData[c] };
+  };
+  const makeParam = (val = 0) => ({
+    value: val,
+    setValueAtTime(v) { this.value = v; },
+    linearRampToValueAtTime(v) { this.value = v; },
+    exponentialRampToValueAtTime(v) { this.value = v; },
+    cancelScheduledValues() {}
   });
-  const makeNode = () => ({ connect: () => {}, disconnect: () => {} });
-  const mockAc = {
-    currentTime: 1,
-    sampleRate: 44100,
-    destination: makeNode(),
-    createGain: () => ({ ...makeNode(), gain: makeParam() }),
-    createOscillator: () => {
-      oscCount++;
-      const freqParam = makeParam((v) => oscFreqs.push(v));
-      return { ...makeNode(), type: 'sine', frequency: freqParam, detune: makeParam(), start: () => {}, stop: () => {} };
-    },
-    createBiquadFilter: () => ({ ...makeNode(), type: 'lowpass', frequency: makeParam(), Q: makeParam() }),
-    createBuffer: (ch, len) => ({
-      numberOfChannels: ch,
-      length: len,
-      getChannelData: () => new Float32Array(len)
-    }),
-    createBufferSource: () => {
-      bufSrcCount++;
-      return { ...makeNode(), buffer: null, start: () => {}, stop: () => {} };
+  const makeNode = () => ({ connect() {}, disconnect() {}, start() {}, stop() {} });
+  const startedSources = [];
+  const scheduledOscs = [];
+  let offlineRenders = 0;
+
+  window.OfflineAudioContext = class FakeOfflineCtx {
+    constructor(channels, length, sampleRate) {
+      this.channels = channels;
+      this.length = length;
+      this.sampleRate = sampleRate;
+      this.currentTime = 0;
+      this.destination = {};
     }
-  };
-
-  const engine = ja.createJamAudioEngine(() => mockAc);
-  for (const t of ja.MELODY_TIMBRES) {
-    assert.doesNotThrow(() => engine.playMelodyNote(60, t.id));
-  }
-  assert.ok(oscCount >= 10);
-  assert.ok(bufSrcCount >= 4);
-
-  // Sustained wind/brass voices start cleanly and release idempotently
-  for (const st of ['flute', 'trumpet', 'saxophone']) {
-    const voice = engine.startSustainedNote(64, st);
-    assert.ok(voice && typeof voice.release === 'function');
-    assert.doesNotThrow(() => voice.release());
-    assert.doesNotThrow(() => voice.release());
-  }
-
-  // Saxophone is pitched 1 octave down (~220 Hz for MIDI 69 / A4) in both one-shot and sustain modes
-  oscFreqs.length = 0;
-  engine.playMelodyNote(69, 'saxophone');
-  assert.ok(oscFreqs.some((f) => Math.abs(f - 220) < 1), `Expected one-shot sax fundamental ~220 Hz, got ${oscFreqs}`);
-  oscFreqs.length = 0;
-  const saxVoice = engine.startSustainedNote(69, 'saxophone');
-  assert.ok(oscFreqs.some((f) => Math.abs(f - 220) < 1), `Expected sustained sax fundamental ~220 Hz, got ${oscFreqs}`);
-  saxVoice.release();
-
-  assert.doesNotThrow(() => engine.playTapPulse());
-
-  for (const d of ja.DRUM_PRESETS) {
-    for (const p of ja.RHYTHM_PATTERNS) {
-      const steps = ja.getStepsPerBar(p.id);
-      for (let i = 0; i < steps; i++) {
-        assert.doesNotThrow(() => engine.triggerDrumStep(d.id, p.id, i, 1));
-      }
-    }
-  }
-
-  const chord = ja.getChordById('Am', 'i');
-  for (const a of ja.ACCOMP_TIMBRES) {
-    assert.doesNotThrow(() => engine.playChordPreview(chord, a.id));
-  }
-  // Bass register is dropped 1 octave (~55 Hz A1 for Am baseBass 45)
-  oscFreqs.length = 0;
-  engine.playChordPreview(chord, 'bass');
-  assert.ok(oscFreqs.some((f) => Math.abs(f - 55) < 0.5), `Expected bass fundamental ~55 Hz, got ${oscFreqs}`);
-  engine.stopAll();
-
-  // Half-bar (2 beats) vs full-bar (4 beats) sequencer cell progression
-  const seenCellsHalf = [];
-  engine.setConfig({ bpm: 120, drumPreset: 'shaker', rhythmPattern: 'straight', beatsPerCell: 2, loopBars: 4, grid: ['III', 'VII', 'i', 'VI'], onStep: (info) => { if (info.isCellStart) seenCellsHalf.push(info.cellIdx); } });
-  mockAc.currentTime = 1;
-  engine.syncRunning();
-  for (let i = 0; i < 24; i++) {
-    mockAc.currentTime += 0.05;
-    advanceTime(50);
-  }
-  engine.stopAll();
-  assert.deepEqual(seenCellsHalf.slice(0, 2), [0, 1], `Expected half-bar cells [0, 1] over ~2.4 beats, got ${seenCellsHalf}`);
-
-  const seenCellsFull = [];
-  engine.setConfig({ bpm: 120, drumPreset: 'shaker', rhythmPattern: 'straight', beatsPerCell: 4, loopBars: 4, grid: ['III', 'VII', 'i', 'VI'], onStep: (info) => { if (info.isCellStart) seenCellsFull.push(info.cellIdx); } });
-  mockAc.currentTime = 1;
-  engine.syncRunning();
-  for (let i = 0; i < 24; i++) {
-    mockAc.currentTime += 0.05;
-    advanceTime(50);
-  }
-  engine.stopAll();
-  assert.deepEqual(seenCellsFull, [0], `Expected full-bar to stay on cell [0] over ~2.4 beats, got ${seenCellsFull}`);
-
-  // Bass patterns: drone, groove, octave (octave jumps +12 semitones over bass register)
-  for (const bp of ['drone', 'groove', 'octave']) {
-    for (const pat of ['straight', 'syncopated', 'triplet']) {
-      oscFreqs.length = 0;
-      engine.setConfig({ bpm: 120, drumPreset: 'off', accompEnabled: false, bassEnabled: true, bassPattern: bp, rhythmPattern: pat, beatsPerCell: 4, loopBars: 4, grid: ['i', 'VI', 'III', 'VII'], onStep: null });
-      mockAc.currentTime = 1;
-      engine.syncRunning();
-      for (let i = 0; i < 30; i++) { mockAc.currentTime += 0.05; advanceTime(50); }
-      engine.stopAll();
-      if (bp === 'drone') {
-        const distinctFreqs = new Set(oscFreqs.map((f) => Math.round(f)));
-        assert.equal(distinctFreqs.size, 1, `Drone bass (${pat}) should sustain single root pitch per cell, got ${Array.from(distinctFreqs)}`);
-      }
-      if (bp === 'octave') {
-        assert.ok(oscFreqs.some((f) => Math.abs(f - 55) < 0.5), `Octave bass (${pat}) should include root ~55 Hz`);
-        assert.ok(oscFreqs.some((f) => Math.abs(f - 110) < 0.5), `Octave bass (${pat}) should include octave ~110 Hz`);
-      }
-    }
-  }
-
-  // Accompaniment patterns: pad, pulse, arp across hammond/choir and straight/triplet
-  for (const ap of ['pad', 'pulse', 'arp']) {
-    for (const timbre of ['hammond', 'choir']) {
-      for (const pat of ['straight', 'triplet']) {
-        oscCount = 0;
-        engine.setConfig({ bpm: 120, drumPreset: 'off', bassEnabled: false, accompEnabled: true, accompTimbre: timbre, accompPattern: ap, rhythmPattern: pat, beatsPerCell: 4, loopBars: 4, grid: ['III', 'i', 'VI', 'VII'], onStep: null });
-        mockAc.currentTime = 1;
-        engine.syncRunning();
-        for (let i = 0; i < 36; i++) { mockAc.currentTime += 0.05; advanceTime(50); }
-        engine.stopAll();
-        if (ap === 'arp') {
-          assert.ok(oscCount >= 6, `Arp (${timbre}, ${pat}) should trigger multiple notes per cell, got ${oscCount} oscs`);
-        } else {
-          assert.ok(oscCount >= 4, `${ap} (${timbre}, ${pat}) should synthesize voices, got ${oscCount} oscs`);
-        }
-      }
-    }
-  }
-
-  // Reggae groove: One Drop bass + crisp offbeat skank pulse across hammond/choir
-  for (const bp of ['groove', 'octave']) {
-    oscCount = 0;
-    engine.setConfig({ bpm: 80, drumPreset: 'beat', accompEnabled: false, bassEnabled: true, bassPattern: bp, rhythmPattern: 'reggae', beatsPerCell: 4, loopBars: 4, grid: ['i', 'VI', 'III', 'VII'], onStep: null });
-    mockAc.currentTime = 1;
-    engine.syncRunning();
-    for (let i = 0; i < 40; i++) { mockAc.currentTime += 0.05; advanceTime(50); }
-    engine.stopAll();
-    assert.ok(oscCount >= 2, `Reggae bass (${bp}) should synthesize notes`);
-  }
-  for (const timbre of ['hammond', 'choir']) {
-    oscCount = 0;
-    engine.setConfig({ bpm: 80, drumPreset: 'off', bassEnabled: false, accompEnabled: true, accompTimbre: timbre, accompPattern: 'pulse', rhythmPattern: 'reggae', beatsPerCell: 4, loopBars: 4, grid: ['III', 'i', 'VI', 'VII'], onStep: null });
-    mockAc.currentTime = 1;
-    engine.syncRunning();
-    for (let i = 0; i < 40; i++) { mockAc.currentTime += 0.05; advanceTime(50); }
-    engine.stopAll();
-    assert.ok(oscCount >= 4, `Reggae skank (${timbre}) should synthesize offbeat chops`);
-  }
-
-  // Single shared ConvolverNode with compact 1.8s impulse and 3 reusable send buses
-  const convolvers = [];
-  let gainCreations = 0;
-  const spaceAc = {
-    ...mockAc,
-    createGain: () => {
-      gainCreations++;
-      return { ...makeNode(), gain: makeParam() };
-    },
-    createConvolver: () => {
-      const conv = { ...makeNode(), buffer: null };
-      convolvers.push(conv);
-      return conv;
-    }
-  };
-  const spaceEngine = ja.createJamAudioEngine(() => spaceAc);
-  spaceEngine.playMelodyNote(60, 'glucophone');
-  assert.equal(convolvers.length, 1);
-  assert.equal(convolvers[0].buffer.length, Math.floor(44100 * 2.4));
-  const gainsAfterFirstNote = gainCreations;
-  spaceEngine.playMelodyNote(64, 'glucophone');
-  assert.equal(convolvers.length, 1, 'Convolver must be reused across notes');
-  assert.equal(gainCreations - gainsAfterFirstNote, 4, 'Only envelope + 2 harmonics + attack click should allocate GainNodes (zero per-note reverb send nodes)');
-  spaceEngine.stopAll();
-
-  // Auto-Solo helpers: scale ordering, density curve, bounded step selection
-  const scaleAm = ja.getScaleNotes('Am');
-  assert.equal(scaleAm.length, 10);
-  for (let i = 1; i < scaleAm.length; i++) assert.ok(scaleAm[i].midi >= scaleAm[i - 1].midi);
-  assert.ok(ja.getAutoSoloDensity(0) >= 0.25 && ja.getAutoSoloDensity(0) <= 0.35);
-  assert.ok(ja.getAutoSoloDensity(1) >= 0.70 && ja.getAutoSoloDensity(1) <= 0.85);
-  for (const prev of [-5, 0, 4, 9, 25]) {
-    for (const y of [0, 0.25, 0.5, 0.75, 1]) {
-      const next = ja.pickNextAutoSoloNote(prev, y, scaleAm.length, () => 0.42);
-      assert.ok(next >= 0 && next < scaleAm.length, `Out-of-bounds note index ${next}`);
-    }
-  }
-
-  // Lookahead Auto-Solo scheduler fires onSoloNote with velocity in [0.55..0.95] and clamps on key change
-  const soloEvents = [];
-  let fakeNow = 0;
-  const origRand = vm.runInContext('Math.random', window);
-  vm.runInContext('Math.random = () => 0.1', window);
-  try {
-    const soloEngine = ja.createJamAudioEngine(() => ({ ...mockAc, currentTime: fakeNow }));
-    soloEngine.setConfig({
-      bpm: 120,
-      keyId: 'Am',
-      melodyTimbre: 'glucophone',
-      autoSoloEnabled: true,
-      autoSoloX: 0.9,
-      autoSoloY: 0.8,
-      drumPreset: 'off',
-      bassEnabled: false,
-      accompEnabled: false,
-      onSoloNote: (info) => soloEvents.push(info)
-    });
-    soloEngine.syncRunning();
-    assert.equal(soloEngine.isRunning(), true);
-    advanceTime(300);
-    assert.ok(soloEvents.length >= 1, 'Expected auto-solo lookahead to schedule notes');
-    for (const ev of soloEvents) {
-      assert.ok(ev.velocity >= 0.55 && ev.velocity <= 0.95, `Expected vel in [0.55, 0.95], got ${ev.velocity}`);
-      assert.ok(ev.noteIdx >= 0 && ev.noteIdx < 10);
-    }
-    soloEngine.setConfig({ keyId: 'F#m' });
-    soloEngine.stopAll();
-    assert.equal(soloEngine.isRunning(), false);
-  } finally {
-    vm.runInContext('(fn) => { Math.random = fn; }', window)(origRand);
-  }
-
-  // Ended accompaniment oscillators unregister via onended so activeAccompNodes does not leak
-  let stoppedAfterEnd = 0;
-  const trackedOscs = [];
-  const gcAc = {
-    ...mockAc,
-    createOscillator: () => {
-      const osc = {
-        ...makeNode(),
-        type: 'sine',
-        frequency: makeParam(),
-        detune: makeParam(),
-        onended: null,
-        start: () => {},
-        stop: (t) => { if (t === 0) stoppedAfterEnd++; }
-      };
-      trackedOscs.push(osc);
+    createBuffer(c, l, sr) { return makeAudioBuffer(c, l, sr); }
+    createGain() { return { ...makeNode(), gain: makeParam(1) }; }
+    createOscillator() {
+      const osc = { ...makeNode(), type: 'sine', frequency: makeParam(440), detune: makeParam(0) };
+      scheduledOscs.push(osc);
       return osc;
     }
-  };
-  const gcEngine = ja.createJamAudioEngine(() => gcAc);
-  gcEngine.playChordPreview(chord, 'hammond');
-  assert.ok(trackedOscs.length > 0 && trackedOscs.every((o) => typeof o.onended === 'function'), 'Expected onended cleanup on tracked accomp oscillators');
-  for (const osc of trackedOscs) osc.onended();
-  gcEngine.stopAll();
-  assert.equal(stoppedAfterEnd, 0, 'Already-ended oscillators should not remain tracked or be stopped again');
-});
-
-test('[beta/index.html] wind Auto-Solo plays sustained legato phrases with occasional 2-voice polyphony and clean voice tracking', () => {
-  const { window, advanceTime } = loadPlayerModule('beta/index.html');
-  const ja = window.TapeBeta.jamAudio;
-
-  // Harmony picker: valid distinct index across full & small scales
-  assert.equal(ja.pickHarmonyNoteIdx(0, 1), -1);
-  for (const len of [2, 3, 10]) {
-    for (let i = 0; i < len; i++) {
-      for (const r of [0, 0.3, 0.64, 0.66, 0.99]) {
-        const h = ja.pickHarmonyNoteIdx(i, len, () => r);
-        assert.ok(h >= 0 && h < len, `Expected harmony index in [0, ${len - 1}], got ${h}`);
-        assert.notEqual(h, i, `Expected harmony index distinct from primary ${i}`);
-      }
+    createBiquadFilter() { return { ...makeNode(), type: 'lowpass', frequency: makeParam(1000), Q: makeParam(1) }; }
+    createBufferSource() { return { ...makeNode(), buffer: null, loop: false }; }
+    createStereoPanner() { return { ...makeNode(), pan: makeParam(0) }; }
+    createDynamicsCompressor() { return { ...makeNode(), threshold: makeParam(-10), knee: makeParam(18), ratio: makeParam(4) }; }
+    createConvolver() { return { ...makeNode(), buffer: null }; }
+    async startRendering() {
+      offlineRenders += 1;
+      const buf = makeAudioBuffer(this.channels, this.length, this.sampleRate);
+      // Put a known tail impulse past loop boundary to confirm foldTailIntoLoopBuffer wraps it into index 0
+      const loopSamples = Math.round(8 * 8000);
+      if (this.length > loopSamples) buf.getChannelData(0)[loopSamples] = 0.25;
+      buf.getChannelData(0)[0] = 0.5;
+      return buf;
     }
-  }
-
-  // Phrase timing params: slower/longer on left, faster on right, always continuous with crossfade overlap
-  const slow = ja.getWindPhraseParams(0, 0.7);
-  const fast = ja.getWindPhraseParams(1, 0.7);
-  assert.ok(slow.noteDur > fast.noteDur, 'Left side should produce longer sustained wind notes');
-  assert.ok(slow.noteDur > slow.stepAdvanceSec, 'Slow wind notes must overlap into the next note');
-  assert.ok(fast.noteDur > fast.stepAdvanceSec, 'Fast wind notes must overlap into the next note');
-  assert.equal(slow.entryProb, 1);
-  assert.equal(fast.entryProb, 1);
-  assert.ok(fast.polyProb > slow.polyProb);
-  assert.ok(ja.getWindPhraseParams(0, 5.0).noteDur <= 5.2);
-  assert.ok(ja.getWindPhraseParams(1, 0.25).noteDur >= 0.24);
-
-  const makeMockAc = () => {
-    const oscs = [];
-    const convolvers = [];
-    const gains = [];
-    let gainCreations = 0;
-    let noiseCalls = 0;
-    let now = 0;
-    const mkParam = () => {
-      const events = [];
-      return {
-        value: 0,
-        events,
-        setValueAtTime: (v, t) => events.push({ fn: 'set', v, t }),
-        linearRampToValueAtTime: (v, t) => events.push({ fn: 'linear', v, t }),
-        exponentialRampToValueAtTime: (v, t) => events.push({ fn: 'exp', v, t }),
-        cancelScheduledValues: () => {}
-      };
-    };
-    const mkNode = () => ({ connect: () => {}, disconnect: () => {} });
-    const ac = {
-      sampleRate: 44100,
-      destination: {},
-      get currentTime() { return now; },
-      set currentTime(v) { now = v; },
-      createGain: () => {
-        gainCreations++;
-        const g = { ...mkNode(), gain: mkParam() };
-        gains.push(g);
-        return g;
-      },
-      createOscillator: () => {
-        const osc = {
-          ...mkNode(),
-          type: 'sine',
-          frequency: mkParam(),
-          detune: mkParam(),
-          onended: null,
-          starts: [],
-          stops: [],
-          start: (t) => osc.starts.push(t),
-          stop: (t) => osc.stops.push(t)
-        };
-        oscs.push(osc);
-        return osc;
-      },
-      createBiquadFilter: () => ({ ...mkNode(), type: 'lowpass', frequency: mkParam(), Q: mkParam() }),
-      createBuffer: (_ch, len) => ({ length: len, getChannelData: () => new Float32Array(len) }),
-      createBufferSource: () => {
-        noiseCalls++;
-        return { ...mkNode(), buffer: null, loop: false, start: () => {}, stop: () => {} };
-      },
-      createConvolver: () => {
-        const conv = { ...mkNode(), buffer: null };
-        convolvers.push(conv);
-        return conv;
-      },
-      createDynamicsCompressor: () => ({ ...mkNode(), threshold: mkParam(), knee: mkParam(), ratio: mkParam() })
-    };
-    return { ac, oscs, convolvers, gains, getGainCreations: () => gainCreations, getNoiseCalls: () => noiseCalls };
   };
 
-  // Legato envelope, single ConvolverNode, no per-note reverb send GainNodes, and stopAll/timbre-switch cleanup
-  for (const timbre of ['flute', 'trumpet', 'saxophone']) {
-    const mock = makeMockAc();
-    const eng = ja.createJamAudioEngine(() => mock.ac);
-    eng.setConfig({ melodyTimbre: timbre });
-    eng.playMelodyNote(69, timbre, 0, 0.8, 1.5, { legato: true });
-    assert.equal(mock.convolvers.length, 1);
-    const gainsAfterFirst = mock.getGainCreations();
-    const oscsAfterFirst = mock.oscs.length;
-    const firstOsc = mock.oscs[0];
-    assert.ok(firstOsc.stops[0] - firstOsc.starts[0] >= 1.4, `${timbre} legato should sustain >= 1.4s`);
-    assert.ok(firstOsc.stops[0] - firstOsc.starts[0] <= 2.6, `${timbre} legato should stay bounded <= 2.6s`);
-    assert.ok(mock.oscs.every((o) => typeof o.onended === 'function'), `${timbre} solo oscillators must track onended`);
-
-    // Verify smooth swell-in attack (>= 0.14s) on the voice envelope gain node
-    const envWithSwell = mock.gains.find((g) => g.gain.events.some((e) => e.fn === 'linear' && e.t >= 0.14));
-    assert.ok(envWithSwell, `${timbre} legato must have smooth swell-in attack >= 0.14s`);
-
-    // Second legato note reuses single ConvolverNode and adds zero reverb send GainNodes
-    const perNoteGainsBefore = gainsAfterFirst;
-    eng.playMelodyNote(72, timbre, 0.5, 0.7, 1.5, { legato: true });
-    assert.equal(mock.convolvers.length, 1);
-    const secondNoteGains = mock.getGainCreations() - perNoteGainsBefore;
-    const expectedGains = timbre === 'flute' ? 3 : timbre === 'trumpet' ? 3 : 6;
-    assert.equal(secondNoteGains, expectedGains, `${timbre} legato should allocate only voice gains (zero reverb send nodes)`);
-
-    // Mark first note's oscillators as ended; timbre switch should only stop still-active second note's oscillators
-    for (let i = 0; i < oscsAfterFirst; i++) mock.oscs[i].onended();
-    eng.setConfig({ melodyTimbre: timbre === 'flute' ? 'xylophone' : 'flute' });
-    const endedFirstStoppedZero = mock.oscs.slice(0, oscsAfterFirst).filter((o) => o.stops.includes(0)).length;
-    const activeSecondStoppedZero = mock.oscs.slice(oscsAfterFirst).filter((o) => o.stops.includes(0)).length;
-    assert.equal(endedFirstStoppedZero, 0);
-    assert.ok(activeSecondStoppedZero > 0, `${timbre} switching timbre should stop active legato solo voices`);
-
-    eng.playMelodyNote(74, timbre, 1.0, 0.8, 1.5, { legato: true });
-    eng.stopAll();
-    const lastOsc = mock.oscs[mock.oscs.length - 1];
-    assert.ok(lastOsc.stops.length >= 2 && lastOsc.stops[lastOsc.stops.length - 1] <= 0.4, `${timbre} stopAll should fade out and stop active legato solo voices cleanly`);
-  }
-
-  // Lookahead Auto-Solo with flute schedules overlapping legato phrases + staggered 2-voice polyphony
-  const seqMock = makeMockAc();
-  const soloEvents = [];
-  const origVmRand = vm.runInContext('Math.random', window);
-  vm.runInContext('Math.random = () => 0.1', window); // Always triggers entry and polyphony inside VM realm
-  try {
-    const seqEng = ja.createJamAudioEngine(() => seqMock.ac);
-    seqEng.setConfig({
-      bpm: 120,
-      keyId: 'Am',
-      melodyTimbre: 'flute',
-      autoSoloEnabled: true,
-      autoSoloX: 0.8,
-      autoSoloY: 0.6,
-      drumPreset: 'off',
-      bassEnabled: false,
-      accompEnabled: false,
-      onSoloNote: (info) => soloEvents.push(info)
-    });
-    seqEng.syncRunning();
-    assert.equal(seqEng.isRunning(), true);
-    seqMock.ac.currentTime = 0.0;
-    advanceTime(350);
-    // Primary flute voice = 3 oscs (osc1, osc2, lfo); with polyphony = 6 oscs (2 staggered voices)
-    assert.equal(soloEvents.length, 1, 'Flute Auto-Solo should hold legato phrase instead of firing rapid staccato hits');
-    assert.equal(seqMock.oscs.length, 6, 'Expected 2-voice polyphony (6 oscillators for 2 flute voices)');
-    const t0 = seqMock.oscs[0].starts[0];
-    const tHarm = seqMock.oscs[3].starts[0];
-    assert.ok(tHarm > t0, 'Harmony voice should enter slightly staggered after primary voice');
-    assert.notEqual(
-      seqMock.oscs[0].frequency.events[0].v,
-      seqMock.oscs[3].frequency.events[0].v,
-      'Harmony voice pitch must differ from primary voice'
-    );
-    const scaleFreqs = ja.getScaleNotes('Am').map((n) => ja.midiToFreq(n.midi));
-    const harmFreq = seqMock.oscs[3].frequency.events[0].v;
-    assert.ok(scaleFreqs.some((f) => Math.abs(f - harmFreq) < 0.05), 'Harmony voice must stay inside current key scale');
-    seqEng.stopAll();
-    assert.equal(seqEng.isRunning(), false);
-
-    // Multi-timbre Auto-Solo: glucophone + flute play together, and removing flute stops only flute voices
-    const multiMock = makeMockAc();
-    const multiEng = ja.createJamAudioEngine(() => multiMock.ac);
-    multiEng.setConfig({
-      bpm: 120,
-      keyId: 'Am',
-      melodyTimbres: ['glucophone', 'flute'],
-      autoSoloEnabled: true,
-      autoSoloX: 0.85,
-      autoSoloY: 0.6,
-      drumPreset: 'off',
-      bassEnabled: false,
-      accompEnabled: false
-    });
-    multiEng.syncRunning();
-    multiMock.ac.currentTime = 0.0;
-    advanceTime(300);
-    const glucoOscs = multiMock.oscs.filter((o) => typeof o.onended !== 'function');
-    const fluteOscs = multiMock.oscs.filter((o) => typeof o.onended === 'function');
-    assert.ok(glucoOscs.length >= 3 && fluteOscs.length >= 3, 'Expected glucophone and flute parts to play simultaneously');
-    multiEng.setConfig({ melodyTimbres: ['glucophone'] });
-    assert.ok(fluteOscs.every((o) => o.stops.includes(0)), 'Removing flute should stop active flute oscillators');
-    assert.equal(multiEng.isRunning(), true, 'Remaining glucophone keeps engine running');
-    multiEng.stopAll();
-
-    // Multi-wind counterpoint: flute + saxophone stagger saxophone entry after beat 0
-    const windMock = makeMockAc();
-    const windEng = ja.createJamAudioEngine(() => windMock.ac);
-    windEng.setConfig({
-      bpm: 120,
-      keyId: 'Am',
-      melodyTimbres: ['flute', 'saxophone'],
-      autoSoloEnabled: true,
-      autoSoloX: 0.8,
-      autoSoloY: 0.55,
-      drumPreset: 'off',
-      bassEnabled: false,
-      accompEnabled: false
-    });
-    windEng.syncRunning();
-    for (const t of [0.0, 0.15, 0.30]) {
-      windMock.ac.currentTime = t;
-      advanceTime(50);
-    }
-    const starts = Array.from(new Set(windMock.oscs.map((o) => Number(o.starts[0].toFixed(3))))).sort((a, b) => a - b);
-    assert.ok(starts.length >= 2 && starts[starts.length - 1] - starts[0] >= 0.2, 'Expected staggered flute + saxophone entries');
-    windEng.stopAll();
-
-    // Battery cover mode: Andalusian harmonic-minor chord-following Auto-Solo (with G# leading tone on V7)
-    assert.equal(ja.isBatteryProgression(['i', 'VII', 'VI', 'V7'], 4), true);
-    assert.equal(ja.isBatteryProgression(['i', 'VI', 'III', 'VII'], 4), false);
-    assert.equal(ja.isBatteryProgression(['i', 'VII', 'VI', 'V7'], 2), false);
-    for (const cid of ['i', 'VII', 'VI', 'V7']) {
-      const scAm = ja.getBatteryCoverScale('Am', cid);
-      const scCm = ja.getBatteryCoverScale('C#m', cid);
-      const scFm = ja.getBatteryCoverScale('F#m', cid);
-      assert.equal(scAm.length, 10);
-      for (let i = 1; i < scAm.length; i++) assert.ok(scAm[i].midi >= scAm[i - 1].midi);
-      assert.equal(scCm[0].midi, scAm[0].midi + 4);
-      assert.equal(scFm[0].midi, scAm[0].midi - 3);
-    }
-    const v7Am = ja.getBatteryCoverScale('Am', 'V7').map((n) => n.midi);
-    assert.ok(v7Am.includes(68), 'Expected harmonic-minor G# leading tone (MIDI 68) on Am V7 chord');
-
-    // Descending Andalusian motif guide-tone line (A4 -> G4 -> F4 -> E4) and transposition
-    const anchorsAm = ['i', 'VII', 'VI', 'V7'].map((cid) => ja.pickBatteryCoverNote('Am', cid, 0, 0.5, () => 0.1).midi);
-    assert.deepEqual(anchorsAm, [69, 67, 65, 64]);
-    assert.equal(ja.pickBatteryCoverNote('Am', 'V7', 1, 0.5, () => 0.1).midi, 68);
-    assert.equal(ja.pickBatteryCoverNote('C#m', 'i', 0, 0.5, () => 0.1).midi, 73);
-    assert.equal(ja.pickBatteryCoverNote('F#m', 'i', 0, 0.5, () => 0.1).midi, 66);
-    // Sunset borrowed minor-iv (4m) hits Ab4 (68 in Am, transposed to F4 65 in F#m)
-    assert.equal(ja.pickCompositionSoloNote('sunset', 'Am', 'ivm', 0, 0.5, () => 0.1).midi, 68);
-    assert.equal(ja.pickCompositionSoloNote('sunset', 'F#m', 'ivm', 0, 0.5, () => 0.1).midi, 65);
-
-    // Wind Auto-Solo in Battery mode locks onto each chord change without silence gaps
-    const batWindEvents = [];
-    const batWindMock = makeMockAc();
-    const batWindEng = ja.createJamAudioEngine(() => batWindMock.ac);
-    vm.runInContext('Math.random = () => 0.1', window);
-    batWindEng.setConfig({
-      bpm: 120,
-      keyId: 'Am',
-      melodyTimbres: ['flute'],
-      autoSoloEnabled: true,
-      autoSoloX: 0.2,
-      autoSoloY: 0.5,
-      drumPreset: 'off',
-      bassEnabled: false,
-      accompEnabled: true,
-      beatsPerCell: 2,
-      loopBars: 4,
-      grid: ['i', 'VII', 'VI', 'V7'],
-      onSoloNote: (info) => batWindEvents.push(info)
-    });
-    batWindEng.syncRunning();
-    for (let i = 0; i < 45; i++) {
-      batWindMock.ac.currentTime = i * 0.1;
-      advanceTime(50);
-    }
-    batWindEng.stopAll();
-    assert.ok(batWindEvents.length >= 4, 'Expected wind Auto-Solo to hit every chord downbeat in Battery mode');
-    const windNotes = [];
-    for (let i = 0; i < batWindMock.oscs.length; i += 3) {
-      windNotes.push({ start: batWindMock.oscs[i].starts[0], stop: batWindMock.oscs[i].stops[0] });
-    }
-    assert.ok(windNotes.length >= 3, 'Expected >= 3 consecutive flute notes');
-    for (let i = 1; i < windNotes.length; i++) {
-      assert.ok(windNotes[i - 1].stop > windNotes[i].start, 'Expected zero silence gaps across Battery chord changes');
-    }
-
-    // Zero-CPU humanization: breathing dynamics, micro-timing bounds, velocity brightness, and micro-detune
-    const dStart = ja.getHumanizeDynamics(0, 0, 8, 4, () => 0.5);
-    const dMid = ja.getHumanizeDynamics(2, 0, 8, 4, () => 0.5);
-    assert.ok(dStart.breath >= 0.90 && dStart.breath <= 1.06);
-    assert.ok(dMid.breath > dStart.breath, '4-bar breathing wave should peak mid-phrase relative to bar 0');
-    assert.ok(dStart.velMul >= 0.75 && dStart.velMul <= 1.18);
-    assert.equal(ja.getHumanizeTimeOffset(0, 16, 'solo', () => 1), 0, 'Downbeats must stay anchored at 0ms');
-    assert.ok(ja.getHumanizeTimeOffset(3, 16, 'solo', () => 1) <= 0.012);
-    assert.ok(ja.getHumanizeTimeOffset(3, 16, 'solo-wind', () => 1) <= 0.005);
-
-    const briMock = makeMockAc();
-    const briEng = ja.createJamAudioEngine(() => briMock.ac);
-    briEng.playMelodyNote(69, 'glucophone', 0, 0.25);
-    const quietHarm = briMock.gains[briMock.gains.length - 2].gain.events[0].v;
-    const detuneEvs = briMock.oscs[0].detune.events;
-    assert.ok(detuneEvs.length === 1 && Math.abs(detuneEvs[0].v) <= 3.5, 'Micro-detune must stay within ±3.5 cents');
-    assert.ok(Math.abs(briMock.oscs[0].frequency.events[0].v - ja.midiToFreq(69)) < 0.001, 'Oscillator frequency must stay exact');
-    briEng.playMelodyNote(69, 'glucophone', 0.2, 0.95);
-    const loudHarm = briMock.gains[briMock.gains.length - 2].gain.events[0].v;
-    assert.ok(loudHarm > quietHarm, 'Louder notes should carry brighter harmonic overtones');
-    briEng.stopAll();
-
-    // Static stereo panner stage: 4 shared StereoPannerNodes reused across all notes/instruments
-    const panners = [];
-    const panAc = {
-      ...makeMockAc().ac,
-      createStereoPanner: () => {
-        const p = {
-          pan: { value: 0, setValueAtTime(v) { this.value = v; } },
-          connections: [],
-          connect(dest) { this.connections.push(dest); },
-          disconnect() {}
-        };
-        panners.push(p);
-        return p;
-      }
-    };
-    const panGainTargets = [];
-    const origPanCreateGain = panAc.createGain.bind(panAc);
-    panAc.createGain = () => {
-      const g = origPanCreateGain();
-      g.connections = [];
-      g.connect = (dest) => { g.connections.push(dest); panGainTargets.push({ g, dest }); };
+  const liveAcGains = [];
+  const liveAc = {
+    sampleRate: 8000,
+    currentTime: 0,
+    destination: {},
+    createBuffer: (c, l, sr) => makeAudioBuffer(c, l, sr),
+    createGain: () => {
+      const g = { ...makeNode(), gain: makeParam(1) };
+      liveAcGains.push(g);
       return g;
-    };
-    const panEng = ja.createJamAudioEngine(() => panAc);
-    panEng.playMelodyNote(69, 'flute', 0, 0.8, 1.0, { legato: true });
-    assert.equal(panners.length, 4, 'Expected exactly 4 pre-allocated static StereoPannerNodes');
-    assert.deepEqual(panners.map((p) => p.pan.value), [-0.22, -0.14, 0.16, 0.22]);
-    assert.ok(panGainTargets.some((x) => x.dest === panners[0]), 'Flute should route to left panner (-0.22)');
-    panEng.playMelodyNote(69, 'trumpet', 0.1, 0.8, 1.0, { legato: true });
-    panEng.playMelodyNote(69, 'xylophone', 0.2, 0.8);
-    panEng.playMelodyNote(69, 'glucophone', 0.3, 0.8);
-    assert.equal(panners.length, 4, 'Stereo panners must be reused with zero per-note allocations');
-    assert.ok(panGainTargets.some((x) => x.dest === panners[3]), 'Trumpet/xylophone should route to right panner (+0.22)');
-
-    // Lazy master Spatial Audio (Off -> Speakers -> Headphones) & master volume control
-    const spPanners = [];
-    const spGains = [];
-    const spOscs = [];
-    const spAc = {
-      ...makeMockAc().ac,
-      createStereoPanner: () => {
-        const p = {
-          pan: { value: 0, setValueAtTime(v) { this.value = v; } },
-          connect() {},
-          disconnect() {}
-        };
-        spPanners.push(p);
-        return p;
-      },
-      createGain: () => {
-        const g = {
-          gain: {
-            value: 0,
-            events: [],
-            setValueAtTime(v, t) { this.value = v; this.events.push({ fn: 'set', v, t }); },
-            linearRampToValueAtTime(v, t) { this.value = v; this.events.push({ fn: 'linear', v, t }); },
-            exponentialRampToValueAtTime(v, t) { this.value = v; this.events.push({ fn: 'exp', v, t }); },
-            cancelScheduledValues() {}
-          },
-          connect() {},
-          disconnect() {}
-        };
-        spGains.push(g);
-        return g;
-      },
-      createOscillator: () => {
-        const o = {
-          type: 'sine',
-          frequency: { value: 0, setValueAtTime(v) { this.value = v; } },
-          detune: { value: 0, setValueAtTime(v) { this.value = v; } },
-          connect() {},
-          start() {},
-          stop() {},
-          setPeriodicWave() {}
-        };
-        spOscs.push(o);
-        return o;
-      }
-    };
-    const spEng = ja.createJamAudioEngine(() => spAc);
-    spEng.playMelodyNote(69, 'glucophone', 0, 0.8);
-    assert.equal(spPanners.length, 4, 'When Spatial is Off, no spatial LFO/panner nodes should be created');
-    spEng.setMasterVolume(0.4);
-    assert.ok(Math.abs(spGains[0].gain.value - 0.4) < 0.001, 'setMasterVolume should update master gain');
-    spEng.setSpatialMode(1);
-    assert.equal(spPanners.length, 6, 'Speakers + Headphones panners should attach lazily once');
-    spEng.setSpatialMode(2);
-    assert.equal(spPanners.length, 6, 'Switching Spatial modes must reuse attached bus');
-    spEng.setSpatialMode(0);
-    assert.equal(spPanners.length, 6);
-    spEng.playMelodyNote(69, 'flute', 0, 0.8, 1.5, { legato: true });
-    const dyingOsc = spOscs[spOscs.length - 1];
-    const dyingStops = [];
-    dyingOsc.stop = (t) => dyingStops.push(t);
-    spEng.stopAll();
-    const masterEvs = spGains[0].gain.events;
-    assert.ok(masterEvs.some((e) => e.fn === 'exp' && e.v === 0.0001 && e.t >= 0.30 && e.t <= 0.35), 'stopAll should schedule slower 320ms exponential fade-out');
-    assert.ok(dyingStops.some((t) => t > 0.31 && t <= 0.4), 'Active oscillators should stop right after fade-out');
-    spEng.playMelodyNote(72, 'glucophone', 0.01, 0.8);
-    assert.ok(dyingStops.includes(0), 'Resuming playback cancels dying fade-out voices immediately');
-    assert.ok(masterEvs.some((e) => e.fn === 'linear' && Math.abs(e.v - 0.4) < 0.001), 'Resuming should ramp masterGain back to masterVolume');
-    spEng.stopAll();
-    panEng.stopAll();
-
-    const batEvents = [];
-    const batMock = makeMockAc();
-    const batEng = ja.createJamAudioEngine(() => batMock.ac);
-    vm.runInContext('Math.random = () => 0.1', window);
-    batEng.setConfig({
-      bpm: 120,
-      keyId: 'Am',
-      melodyTimbres: ['glucophone'],
-      autoSoloEnabled: true,
-      autoSoloX: 0.9,
-      autoSoloY: 0.5,
-      drumPreset: 'off',
-      bassEnabled: false,
-      accompEnabled: true,
-      beatsPerCell: 2,
-      loopBars: 4,
-      grid: ['i', 'VII', 'VI', 'V7'],
-      onSoloNote: (info) => batEvents.push(info)
-    });
-    batEng.syncRunning();
-    for (let i = 0; i < 45; i++) {
-      batMock.ac.currentTime = i * 0.1;
-      advanceTime(50);
+    },
+    createStereoPanner: () => ({ ...makeNode(), pan: makeParam(0) }),
+    createDynamicsCompressor: () => ({ ...makeNode(), threshold: makeParam(-10), knee: makeParam(18), ratio: makeParam(4) }),
+    createBufferSource: () => {
+      const src = {
+        buffer: null,
+        loop: false,
+        startedAt: -1,
+        stopped: false,
+        connect() {},
+        disconnect() {},
+        start(when, offset) { this.startedAt = when; this.offset = offset; startedSources.push(src); },
+        stop() { this.stopped = true; }
+      };
+      return src;
     }
-    batEng.stopAll();
-    const v7Set = new Set(v7Am);
-    assert.ok(batEvents.length >= 4, 'Expected Auto-Solo events across the 4-bar Battery loop');
-    assert.ok(
-      batEvents.some((ev) => v7Set.has(ev.midi) && (ev.midi === 56 || ev.midi === 68 || ev.midi === 80)),
-      'Expected Battery Auto-Solo to hit E7 harmonic-minor leading tone (G#) during the V7 bar'
-    );
+  };
 
-    // Turning accompaniment off reverts Auto-Solo back to standard Am pentatonic (no G#)
-    const stdEvents = [];
-    const stdMock = makeMockAc();
-    const stdEng = ja.createJamAudioEngine(() => stdMock.ac);
-    stdEng.setConfig({
-      bpm: 120,
-      keyId: 'Am',
-      melodyTimbres: ['glucophone'],
-      autoSoloEnabled: true,
-      autoSoloX: 0.9,
-      autoSoloY: 0.5,
-      drumPreset: 'off',
-      bassEnabled: false,
-      accompEnabled: false,
-      beatsPerCell: 2,
-      loopBars: 4,
-      grid: ['i', 'VII', 'VI', 'V7'],
-      onSoloNote: (info) => stdEvents.push(info)
-    });
-    stdEng.syncRunning();
-    for (let i = 0; i < 45; i++) {
-      stdMock.ac.currentTime = i * 0.1;
-      advanceTime(50);
-    }
-    stdEng.stopAll();
-    const stdSet = new Set(ja.getScaleNotes('Am').map((n) => n.midi));
-    assert.ok(stdEvents.length >= 4 && stdEvents.every((ev) => stdSet.has(ev.midi)), 'Expected standard pentatonic when accompaniment is off');
+  const eng = ja.createJamAudioEngine(() => liveAc);
+  eng.setConfig({
+    bpm: 60,
+    keyId: 'Am',
+    beatsPerCell: 2,
+    loopBars: 4,
+    drumPreset: 'shaker',
+    bassEnabled: true,
+    accompEnabled: true,
+    accompPattern: 'pad',
+    grid: ['i', 'VI', 'III', 'VII'],
+    autoSoloEnabled: true,
+    melodyTimbre: 'glucophone',
+    soloMotif: m2,
+    autoSoloX: 0.7,
+    autoSoloY: 0.6
+  });
+  const flushMicrotasks = () => new Promise((r) => setImmediate(r));
+  eng.syncRunning();
+  await flushMicrotasks();
+  assert.equal(offlineRenders, 1);
+  assert.equal(startedSources.length, 1);
+  assert.equal(startedSources[0].loop, true);
+  assert.ok(Math.abs(startedSources[0].buffer.getChannelData(0)[0] - 0.75) < 0.001, 'Tail overhang must fold cleanly into loop start');
+  assert.equal(eng.isPlaying(), true);
 
-    // Gap-free continuous wind phrasing at both slow (60 BPM, x=0) and fast (160 BPM, x=1) speeds even when random=0.99
-    vm.runInContext('Math.random = () => 0.99', window);
-    for (const { bpm, x, stepCount, stepSec } of [
-      { bpm: 60, x: 0, stepCount: 60, stepSec: 0.15 },
-      { bpm: 160, x: 1, stepCount: 14, stepSec: 0.1 }
-    ]) {
-      const gapMock = makeMockAc();
-      const gapEng = ja.createJamAudioEngine(() => gapMock.ac);
-      gapEng.setConfig({
-        bpm,
-        keyId: 'Am',
-        melodyTimbres: ['flute'],
-        autoSoloEnabled: true,
-        autoSoloX: x,
-        autoSoloY: 0.5,
-        drumPreset: 'off',
-        bassEnabled: false,
-        accompEnabled: false
-      });
-      gapEng.syncRunning();
-      for (let i = 0; i < stepCount; i++) {
-        gapMock.ac.currentTime = i * stepSec;
-        advanceTime(50);
-      }
-      // Flute allocates 3 oscs per voice (osc1, osc2, lfo); pick primary osc of each consecutive note
-      const notes = [];
-      for (let i = 0; i < gapMock.oscs.length; i += 3) {
-        notes.push({ start: gapMock.oscs[i].starts[0], stop: gapMock.oscs[i].stops[0] });
-      }
-      assert.ok(notes.length >= 3, `Expected >= 3 consecutive flute notes at bpm=${bpm}, x=${x}, got ${notes.length}`);
-      for (let i = 1; i < notes.length; i++) {
-        assert.ok(
-          notes[i - 1].stop > notes[i].start,
-          `Expected zero gap between notes at bpm=${bpm}, x=${x}: prev stop ${notes[i - 1].stop} <= next start ${notes[i].start}`
-        );
-      }
-      gapEng.stopAll();
-    }
-  } finally {
-    vm.runInContext('(fn) => { Math.random = fn; }', window)(origVmRand);
-  }
+  // Second render swaps buffer smoothly and stops old source
+  liveAc.currentTime = 2.0;
+  eng.setConfig({ melodyTimbre: 'xylophone', autoSoloY: 0.8 });
+  eng.syncRunning();
+  await flushMicrotasks();
+  assert.equal(offlineRenders, 2);
+  assert.equal(startedSources.length, 2);
+  assert.equal(startedSources[0].stopped, true);
+  assert.equal(startedSources[1].loop, true);
+
+  // Turning accompaniment off resets Bass to single tonic anchor (III / degree 1) even with leftover grid chords
+  scheduledOscs.length = 0;
+  eng.setConfig({
+    bpm: 60,
+    keyId: 'Am',
+    drumPreset: 'off',
+    bassEnabled: true,
+    bassPattern: 'drone',
+    accompEnabled: false,
+    autoSoloEnabled: false,
+    grid: ['III', 'i', 'VI', 'VII']
+  });
+  eng.syncRunning();
+  await flushMicrotasks();
+  const tonicFreq = ja.midiToFreq(48 - 12);
+  assert.ok(scheduledOscs.length >= 4);
+  assert.ok(scheduledOscs.every((o) => Math.abs(o.frequency.value - tonicFreq) < 0.01), 'Bass anchors to tonic root when accomp is off');
+
+  // Quantized Accompaniment entry: enabling Accomp mid-loop waits for loop start (t = 8.0, offset = 0)
+  eng.stopAll({ fadeSec: 0 });
+  startedSources.length = 0;
+  liveAc.currentTime = 0;
+  eng.setConfig({
+    bpm: 60,
+    keyId: 'Am',
+    beatsPerCell: 2,
+    loopBars: 4,
+    drumPreset: 'shaker',
+    bassEnabled: false,
+    accompEnabled: false,
+    autoSoloEnabled: false
+  });
+  eng.syncRunning();
+  await flushMicrotasks();
+  assert.equal(startedSources.length, 1);
+  assert.equal(eng.isAccompPending(), false);
+  const drumsSrc = startedSources[0];
+
+  // Enable Accomp at t = 3.0 -> queued for next loop boundary (8.0s, offset 0)
+  liveAc.currentTime = 3.0;
+  eng.setConfig({ accompEnabled: true, grid: ['III', 'i', 'VI', 'VII'] });
+  eng.syncRunning();
+  await flushMicrotasks();
+  assert.equal(startedSources.length, 2);
+  assert.equal(eng.isAccompPending(), true);
+  assert.equal(drumsSrc.stopped, false, 'Active drums loop continues until boundary');
+  assert.equal(startedSources[1].startedAt, 8.0);
+  assert.equal(startedSources[1].offset, 0);
+
+  // Turning Accomp off at t = 4.0 cancels pending swap without interrupting drums
+  liveAc.currentTime = 4.0;
+  eng.setConfig({ accompEnabled: false });
+  eng.syncRunning();
+  await flushMicrotasks();
+  assert.equal(eng.isAccompPending(), false);
+  assert.equal(startedSources[1].stopped, true);
+  assert.equal(drumsSrc.stopped, false);
+
+  // Re-enabling Accomp at t = 5.0 queues for 8.0s, and advancing promotes cleanly
+  liveAc.currentTime = 5.0;
+  eng.setConfig({ accompEnabled: true, grid: ['III', 'i', 'VI', 'VII'] });
+  eng.syncRunning();
+  await flushMicrotasks();
+  assert.equal(startedSources.length, 3);
+  assert.equal(eng.isAccompPending(), true);
+  assert.equal(startedSources[2].startedAt, 8.0);
+  assert.equal(startedSources[2].offset, 0);
+  advanceTime(3100);
+  assert.equal(eng.isAccompPending(), false);
+  assert.equal(drumsSrc.stopped, true);
+  assert.equal(eng.isPlaying(), true);
+  assert.equal(eng.getActiveKeyId(), 'Am');
+
+  // Quantized Key switch: changing Key mid-loop with pitched layers waits for loop start (t = 16.0, offset = 0)
+  liveAc.currentTime = 11.0;
+  eng.setConfig({ keyId: 'C#m' });
+  eng.syncRunning();
+  assert.deepEqual({ ...eng.getPendingState() }, { active: true, accomp: false, key: true, keyId: 'C#m' });
+  await flushMicrotasks();
+  assert.equal(startedSources.length, 4);
+  assert.deepEqual({ ...eng.getPendingState() }, { active: true, accomp: false, key: true, keyId: 'C#m' });
+  assert.equal(eng.getActiveKeyId(), 'Am');
+  assert.equal(startedSources[2].stopped, false, 'Active loop continues in previous key until boundary');
+  assert.equal(startedSources[3].startedAt, 16.0);
+  assert.equal(startedSources[3].offset, 0);
+  advanceTime(5100);
+  assert.equal(eng.getActiveKeyId(), 'C#m');
+  assert.deepEqual({ ...eng.getPendingState() }, { active: false, accomp: false, key: false, keyId: null });
+  assert.equal(startedSources[2].stopped, true);
+
+  // Switching Key mid-loop and reverting before boundary cancels pending swap cleanly
+  liveAc.currentTime = 19.0;
+  eng.setConfig({ keyId: 'F#m' });
+  eng.syncRunning();
+  await flushMicrotasks();
+  assert.equal(startedSources.length, 5);
+  assert.deepEqual({ ...eng.getPendingState() }, { active: true, accomp: false, key: true, keyId: 'F#m' });
+  liveAc.currentTime = 20.0;
+  eng.setConfig({ keyId: 'C#m' });
+  eng.syncRunning();
+  await flushMicrotasks();
+  assert.deepEqual({ ...eng.getPendingState() }, { active: false, accomp: false, key: false, keyId: null });
+  assert.equal(startedSources[4].stopped, true);
+  assert.equal(startedSources[3].stopped, false);
+  assert.equal(eng.getActiveKeyId(), 'C#m');
+
+  // Unpitched Drums only: switching Key applies immediately without waiting
+  eng.stopAll({ fadeSec: 0 });
+  startedSources.length = 0;
+  liveAc.currentTime = 0;
+  eng.setConfig({
+    bpm: 60,
+    keyId: 'Am',
+    drumPreset: 'shaker',
+    bassEnabled: false,
+    accompEnabled: false,
+    autoSoloEnabled: false
+  });
+  eng.syncRunning();
+  await flushMicrotasks();
+  liveAc.currentTime = 3.0;
+  eng.setConfig({ keyId: 'F#m' });
+  eng.syncRunning();
+  await flushMicrotasks();
+  assert.deepEqual({ ...eng.getPendingState() }, { active: false, accomp: false, key: false, keyId: null });
+  assert.equal(eng.getActiveKeyId(), 'F#m');
+  assert.equal(startedSources[1].startedAt, 3.0);
+
+  // Chime duck multiplier ramps masterGain smoothly and survives unchanged setConfig({ masterVolume })
+  const masterNode = liveAcGains[0];
+  const baseMasterVol = eng.getConfig().masterVolume;
+  eng.setDuckGain(0, 1400);
+  assert.equal(masterNode.gain.value, 0, 'Ducking ramps masterGain to 0');
+  eng.setConfig({ masterVolume: baseMasterVol });
+  assert.equal(masterNode.gain.value, 0, 'Unchanged setConfig({ masterVolume }) does not clobber active chime duck');
+  eng.setDuckGain(1, 1500);
+  assert.equal(masterNode.gain.value, baseMasterVol, 'Restoring ramps masterGain back to masterVolume');
+
+  eng.stopAll({ fadeSec: 0 });
+  assert.equal(eng.isPlaying(), false);
+  assert.equal(startedSources[startedSources.length - 1].stopped, true);
 });
 
-test('[beta/index.html] Jam Mode lifecycle: X/Y Auto-Solo pad, event-driven canvas, no blur/rAF, rhythm/chords, hotkeys modal, and exit', () => {
+test('[beta/index.html] Jam Mode lifecycle: radio solo motif, 5-min rotation, 1-click accomp cycle, X/Y corrector, no blur/rAF', () => {
   const { api, window, advanceTime } = loadPlayerModule('beta/index.html');
   window.Element = class Element {};
   window.HTMLElement = class HTMLElement extends window.Element {};
@@ -4727,81 +4220,109 @@ test('[beta/index.html] Jam Mode lifecycle: X/Y Auto-Solo pad, event-driven canv
       contains: (c) => set.has(c)
     };
   };
-  let canvasDraws = 0;
-  const fakeCtx2d = {
-    clearRect: () => { canvasDraws++; },
-    fillRect: () => {},
-    strokeRect: () => {},
-    beginPath: () => {},
-    moveTo: () => {},
-    lineTo: () => {},
-    arc: () => {},
-    stroke: () => {},
-    fill: () => {},
-    fillText: () => {}
+  let canvasDrawCount = 0;
+  let soloHitOnCount = 0;
+  const canvasCls = makeCls();
+  const origCanvasToggle = canvasCls.toggle;
+  canvasCls.toggle = (c, f) => {
+    const on = origCanvasToggle(c, f);
+    if (c === 'solo-hit' && on) soloHitOnCount += 1;
+    return on;
   };
-  const xyCanvasStub = Object.assign(new window.Element(), {
+  const xyWrapStub = { classList: makeCls() };
+  const canvasStub = {
     width: 320,
     height: 320,
-    getContext: () => fakeCtx2d,
+    classList: canvasCls,
+    getContext: () => ({ clearRect() { canvasDrawCount += 1; }, beginPath() {}, moveTo() {}, lineTo() {}, arc() {}, fill() {}, stroke() {}, save() {}, restore() {}, clip() {}, fillText() {} }),
     getBoundingClientRect: () => ({ left: 0, top: 0, width: 320, height: 320 }),
-    setPointerCapture: () => {},
-    hasPointerCapture: () => false,
-    releasePointerCapture: () => {},
     addEventListener: (t, fn) => {
       if (!canvasListeners.has(t)) canvasListeners.set(t, []);
       canvasListeners.get(t).push(fn);
     }
-  });
-  const modalStub = Object.assign(new window.Element(), { classList: makeCls(), setAttribute: () => {} });
-  const hkBtnStub = Object.assign(new window.Element(), { classList: makeCls(), setAttribute: () => {} });
-  api.el.jamOverlay.addEventListener = (t, fn) => {
-    if (!overlayListeners.has(t)) overlayListeners.set(t, []);
-    overlayListeners.get(t).push(fn);
   };
-  api.el.jamOverlay.querySelector = (sel) => {
-    if (sel === '#jamXyCanvas') return xyCanvasStub;
-    if (sel === '#jamHotkeysModal') return modalStub;
-    if (sel === '#jamHotkeysBtn') return hkBtnStub;
-    return null;
+  const hkModalStub = { classList: makeCls(), setAttribute() {} };
+  const hkBtnStub = { classList: makeCls(), setAttribute() {} };
+  const hkGridStub = { innerHTML: '' };
+  const makeIconStub = () => {
+    const attrs = new Map();
+    return {
+      innerHTML: '',
+      offsetWidth: 0,
+      classList: makeCls(),
+      setAttribute: (k, v) => attrs.set(k, String(v)),
+      getAttribute: (k) => attrs.get(k) ?? null
+    };
   };
-  api.el.jamOverlay.querySelectorAll = () => [];
-
-  let breathOn = false;
+  const centerStyleVars = new Map();
+  const centerStub = {
+    classList: makeCls(),
+    style: { setProperty: (k, v) => centerStyleVars.set(k, String(v)) },
+    setAttribute() {},
+    addEventListener() {}
+  };
+  const motifNextStub = makeIconStub();
+  const randTimbreStub = makeIconStub();
+  const exitSummaryStub = { classList: makeCls(), setAttribute() {} };
+  const exitSummaryTimeStub = { textContent: '' };
+  const overlayStub = {
+    innerHTML: '',
+    classList: makeCls(),
+    setAttribute() {},
+    addEventListener: (t, fn) => {
+      if (!overlayListeners.has(t)) overlayListeners.set(t, []);
+      overlayListeners.get(t).push(fn);
+    },
+    querySelector: (sel) => {
+      if (sel === '#jamXyCanvas') return canvasStub;
+      if (sel === '#jamXyWrap') return xyWrapStub;
+      if (sel === '#jamCenter') return centerStub;
+      if (sel === '#jamHotkeysModal') return hkModalStub;
+      if (sel === '#jamHotkeysBtn') return hkBtnStub;
+      if (sel === '#jamHotkeysGrid') return hkGridStub;
+      if (sel === '#jamMotifNextBtn') return motifNextStub;
+      if (sel === '[data-jam-timbre="random"]') return randTimbreStub;
+      if (sel === '#jamExitSummary') return exitSummaryStub;
+      if (sel === '#jamExitSummaryTime') return exitSummaryTimeStub;
+      return null;
+    },
+    querySelectorAll: () => []
+  };
+  api.el.jamOverlay = overlayStub;
   let mainPaused = false;
   let mainPlayCalls = 0;
-  api.el.audio.src = 'blob:song';
+  let breathOn = false;
+  api.el.audio.src = 'blob:track';
   api.el.audio.paused = false;
+  api.el.audio.volume = 0.8;
   api.el.audio.pause = () => { mainPaused = true; api.el.audio.paused = true; };
-  api.el.audio.play = () => { mainPaused = false; api.el.audio.paused = false; mainPlayCalls++; return Promise.resolve(); };
+  api.el.audio.play = () => { mainPlayCalls++; api.el.audio.paused = false; return Promise.resolve(); };
 
-  const ambientCalls = [];
+  let phasePlaying = false;
+  const fakeEngine = {
+    setConfig() {},
+    setMasterVolume() {},
+    setSpatialMode() {},
+    syncRunning() {},
+    stopAll() {},
+    playMelodyNote() {},
+    playTapPulse() {},
+    getPlaybackPhase: () => ({ playing: phasePlaying, loopStartTime: 0, loopDurSec: 8, currentTime: 0 })
+  };
+  window.TapeBeta.jamAudio.createJamAudioEngine = () => fakeEngine;
+
   const ctx = {
     el: api.el,
-    state: api.getState(),
-    ui: { showToast: () => {}, hideTooltip: () => {} },
-    sound: {
-      getSharedAudioCtx: () => null,
-      toggleAllAmbient: (opts) => { ambientCalls.push(['all', opts?.fadeMs]); },
-      setBgNoise: (on) => { ambientCalls.push(['noise', on]); ctx.state.bgNoiseOn = Boolean(on); },
-      setAmbient: (kind, on) => { ambientCalls.push([kind, on]); if (ctx.state.ambient?.[kind]) ctx.state.ambient[kind].on = Boolean(on); }
-    },
-    clock: {
-      getState: () => ({ analogClockOn: true, calendarOn: false, breathOn }),
-      setClockBreath: (v) => { breathOn = Boolean(v); }
-    }
+    state: { curVolume: 0.8, isMuted: false, bgNoiseOn: false, ambient: { purr: { on: false }, fire: { on: false } } },
+    ui: { showToast() {}, hideTooltip() {} },
+    clock: { getState: () => ({ breathOn }), setClockBreath: (v) => { breathOn = Boolean(v); } },
+    sound: { getSharedAudioCtx: () => null, syncJamKeepalive() {} }
   };
   ctx.jam = window.TapeBeta.jam.createJamController(ctx);
-  ctx.jam.init();
-
   window.TapeBeta.hotkeys.bindHotkeys({
     el: api.el,
-    getState: () => ({ curVolume: 1, shuffleOn: false, loopOn: false, bgNoiseOn: false, uiHidden: false, minimalView: false, clock: ctx.clock.getState() }),
+    getState: () => ({ curVolume: 0.8, clock: ctx.clock.getState() }),
     actions: {
-      closeObsidianModal: () => {},
-      closeQrPopup: () => {},
-      closePastePrompt: () => {},
-      setSheets: () => {},
       closeJamMode: () => ctx.jam.close(),
       isJamHotkeysOpen: () => ctx.jam.isHotkeysOpen(),
       toggleJamHotkeys: () => ctx.jam.toggleHotkeys(),
@@ -4812,233 +4333,689 @@ test('[beta/index.html] Jam Mode lifecycle: X/Y Auto-Solo pad, event-driven canv
       cycleJamKey: () => ctx.jam.cycleKey(),
       cycleJamMelodyTimbre: () => ctx.jam.cycleMelodyTimbre(),
       toggleJamMelodyTimbres: () => ctx.jam.toggleMelodyTimbres(),
+      nextJamMotif: () => ctx.jam.nextMotif(true),
+      toggleJamRandomMotif: () => ctx.jam.toggleRandomMotifMode(true),
+      rerollJamRandomTimbre: () => ctx.jam.rerollRandomTimbre(true),
+      randomizeJamMotif: () => ctx.jam.randomizeMotif(true),
       cycleJamDrumPreset: () => ctx.jam.cycleDrumPreset(),
-      disableJamDrums: () => ctx.jam.disableDrums(),
       toggleJamDrums: () => ctx.jam.toggleDrums(),
       cycleJamRhythmPattern: () => ctx.jam.cycleRhythmPattern(),
       cycleJamAccompTimbre: () => ctx.jam.cycleAccompTimbre(),
-      disableJamAccomp: () => ctx.jam.disableAccomp(),
       toggleJamAccomp: () => ctx.jam.toggleAccomp(),
       toggleJamBass: () => ctx.jam.toggleBass(true),
       cycleJamSpatial: () => ctx.jam.cycleSpatialMode(),
+      toggleJamAmbient: () => ctx.jam.toggleAmbientAll(),
       adjustJamVolume: (d) => ctx.jam.adjustMasterVolume(d),
       toggleJamNotes: () => ctx.jam.toggleNotesHidden(),
-      tapJamCenter: () => ctx.jam.tapCenter(),
+      toggleJamPadFloat: () => ctx.jam.togglePadFloat(true),
       pressJamSpace: () => ctx.jam.pressSpaceTempo(),
       releaseJamSpace: () => ctx.jam.releaseSpaceTempo()
     }
   });
 
-  // 1. Open Jam via Shift+J: X/Y canvas replaces circular glucophone petals
+  // 1. Open Jam via Shift+J: strictly 2 solo buttons, no compositions / wind / ambient / accomp panel
   api.el.launcher.classList.remove('hidden');
   keyListeners[0]({ key: 'J', code: 'KeyJ', shiftKey: true, ctrlKey: false, metaKey: false, altKey: false, preventDefault: () => {} });
   assert.equal(ctx.jam.isOpen(), true);
+  assert.equal(ctx.jam.getState().notesHidden, true);
+  assert.equal(overlayStub.classList.contains('notes-hidden'), true);
+  keyListeners[0]({ key: 'n', code: 'KeyN', shiftKey: false, ctrlKey: false, metaKey: false, altKey: false, preventDefault: () => {} });
+  assert.equal(ctx.jam.getState().notesHidden, false);
+  assert.equal(overlayStub.classList.contains('notes-hidden'), false);
+  keyListeners[0]({ key: 'n', code: 'KeyN', shiftKey: false, ctrlKey: false, metaKey: false, altKey: false, preventDefault: () => {} });
+  assert.equal(ctx.jam.getState().notesHidden, true);
+  assert.equal(overlayStub.classList.contains('notes-hidden'), true);
   assert.equal(mainPaused, true);
-  assert.match(api.el.jamOverlay.innerHTML, /id="jamXyCanvas"/);
-  assert.match(api.el.jamOverlay.innerHTML, /id="jamExitBtn"/);
-  assert.match(api.el.jamOverlay.innerHTML, /id="jamAmbientBtn"/);
-  assert.match(api.el.jamOverlay.innerHTML, /id="jamAmbientPanel"/);
-  assert.match(api.el.jamOverlay.innerHTML, /id="jamVolSlider"/);
-  assert.match(api.el.jamOverlay.innerHTML, /id="jamSpatialBtn"/);
-  ctx.jam.toggleAmbientLayer('fire');
-  ctx.jam.toggleAmbientLayer('noise');
-  ctx.jam.toggleAmbientAll();
-  assert.deepEqual(ambientCalls, [['fire', true], ['noise', true], ['all', 600]]);
-  ctx.state.bgNoiseOn = false;
-  if (ctx.state.ambient?.fire) ctx.state.ambient.fire.on = false;
-  assert.match(api.el.jamOverlay.innerHTML, /id="jamHotkeysBtn"/);
-  assert.match(api.el.jamOverlay.innerHTML, /id="jamHotkeysModal"/);
-  assert.doesNotMatch(api.el.jamOverlay.innerHTML, /class="jam-petal/);
-  assert.match(api.el.jamOverlay.innerHTML, /class="jam-pill jam-key-pill"[^>]*aria-label="A \(F#m\)"[^>]*><\/button>/);
-  assert.match(api.el.jamOverlay.innerHTML, /class="jam-pill jam-key-pill"[^>]*aria-label="C \(Am\)"[^>]*><\/button>/);
-  assert.match(api.el.jamOverlay.innerHTML, /class="jam-pill jam-key-pill"[^>]*aria-label="E \(C#m\)"[^>]*><\/button>/);
-  assert.match(api.el.jamOverlay.innerHTML, /id="jamScenesBtn"/);
-  for (const cid of ['battery', 'standby', 'vinyl', 'sun', 'sunset', 'lofi']) {
-    assert.match(api.el.jamOverlay.innerHTML, new RegExp(`data-jam-comp="${cid}"`));
-  }
+  assert.match(overlayStub.innerHTML, /id="jamMotifNextBtn"/);
+  assert.match(overlayStub.innerHTML, /data-jam-timbre="glucophone"/);
+  assert.match(overlayStub.innerHTML, /data-jam-timbre="xylophone"/);
+  assert.match(overlayStub.innerHTML, /data-jam-timbre="random"/);
+  assert.ok(overlayStub.innerHTML.indexOf('id="jamMotifNextBtn"') > overlayStub.innerHTML.indexOf('data-jam-timbre="random"'));
+  assert.ok(overlayStub.innerHTML.indexOf('id="jamGrooveToggleBtn"') > overlayStub.innerHTML.indexOf('id="jamAccompWrap"'));
+  assert.doesNotMatch(overlayStub.innerHTML, /data-jam-timbre="(flute|trumpet|saxophone)"/);
+  assert.doesNotMatch(overlayStub.innerHTML, /jamScenesBtn/);
+  assert.match(overlayStub.innerHTML, /id="jamAmbientBtn"/);
+  assert.match(overlayStub.innerHTML, /id="jamAmbientPanel"/);
+  assert.match(overlayStub.innerHTML, /id="jamAccompWrap"/);
+  assert.match(overlayStub.innerHTML, /id="jamAccompPanel"[\s\S]*data-jam-accomp-pattern="pad"[\s\S]*data-jam-accomp-pattern="pulse"[\s\S]*data-jam-accomp-pattern="arp"/);
+  assert.doesNotMatch(overlayStub.innerHTML, /id="jamAccompPanel"[\s\S]*data-jam-preset=/);
+
+  // 2. Radio-logic solo (no long-tap on instruments) + Next Motif button (click: next curated, hold 350ms / R: random melody)
+  ctx.jam.selectMelodyTimbre('glucophone');
+  let st = ctx.jam.getState();
+  assert.equal(st.autoSoloActive, true);
+  assert.equal(st.melodyTimbre, 'glucophone');
+  assert.equal(st.motifMode, 'curated');
+  assert.equal(st.curatedMotifIdx, 0);
+  const firstMotif = st.soloMotif;
+  assert.equal(firstMotif.curated, true);
+  assert.ok(firstMotif && firstMotif.events.length > 0);
+
+  // Holding a solo instrument no longer changes motifs
+  const glucoBtnStub = Object.assign(new window.Element(), {
+    getAttribute: (k) => (k === 'data-jam-timbre' ? 'glucophone' : null),
+    closest: (sel) => (sel.includes('[data-jam-timbre]') ? glucoBtnStub : null)
+  });
+  overlayListeners.get('pointerdown')[0]({ pointerType: 'touch', button: 0, pointerId: 31, target: glucoBtnStub });
+  advanceTime(400);
+  assert.strictEqual(ctx.jam.getState().soloMotif, firstMotif, 'Solo instrument buttons no longer trigger motif hold');
+
+  // Tap active instrument turns solo off
+  ctx.jam.selectMelodyTimbre('glucophone');
   assert.equal(ctx.jam.getState().autoSoloActive, false);
+  assert.equal(ctx.jam.getState().melodyTimbre, '');
 
-  // Applying a composition scene sets chords, tempo, key, backing, curated solo timbres, and X/Y pad
-  ctx.jam.applyComposition('sunset');
-  let cs = ctx.jam.getState();
-  assert.equal(cs.keyId, 'F#m');
-  assert.equal(cs.bpm, 78);
-  assert.equal(cs.accompTimbre, 'choir');
-  assert.deepEqual(Array.from(cs.grid), ['III', 'VI', 'ivm', 'III']);
-  assert.deepEqual(Array.from(cs.melodyTimbres), ['flute', 'saxophone']);
-  assert.equal(cs.autoSoloActive, true);
-  ctx.jam.applyComposition('vinyl');
-  cs = ctx.jam.getState();
-  assert.equal(cs.keyId, 'Am');
-  assert.equal(cs.bpm, 92);
-  assert.equal(cs.accompPattern, 'arp');
-  assert.equal(cs.bassPattern, 'octave');
-  assert.deepEqual(Array.from(cs.grid), ['III', 'i', 'ii', 'VII']);
-  assert.deepEqual(Array.from(cs.melodyTimbres), ['xylophone', 'trumpet']);
+  // Picking 'random' timbre rolls a fresh guided procedural timbre + triggers dice-roll animation
+  ctx.jam.selectMelodyTimbre('random');
+  assert.equal(ctx.jam.getState().autoSoloActive, true);
+  assert.equal(ctx.jam.getState().melodyTimbre, 'random');
+  const firstRandTimbre = ctx.jam.getState().randomTimbre;
+  assert.ok(firstRandTimbre && typeof firstRandTimbre.decay === 'number');
+  assert.equal(randTimbreStub.classList.contains('dice-rolling'), true);
+
+  // Holding 'random' timbre button (350ms) rerolls timbre with dice animation
+  const randBtnDom = Object.assign(new window.Element(), {
+    getAttribute: (k) => (k === 'data-jam-timbre' ? 'random' : null),
+    closest: (sel) => (sel.includes('[data-jam-timbre="random"]') || sel.includes('[data-jam-timbre]') ? randBtnDom : null)
+  });
+  overlayListeners.get('pointerdown')[0]({ pointerType: 'touch', button: 0, pointerId: 35, target: randBtnDom });
+  advanceTime(360);
+  assert.notStrictEqual(ctx.jam.getState().randomTimbre, firstRandTimbre, 'Holding random timbre rerolls a new patch');
+  assert.equal(randTimbreStub.classList.contains('dice-rolling'), true);
+
+  // Clicking #jamMotifNextBtn in curated mode advances to next curated motif (#1) and shows nextMotif icon
+  const nextBtnStub = Object.assign(new window.Element(), {
+    id: 'jamMotifNextBtn',
+    closest: (sel) => (sel.includes('#jamMotifNextBtn') ? nextBtnStub : null)
+  });
+  overlayListeners.get('click')[0]({ target: nextBtnStub });
+  assert.equal(ctx.jam.getState().motifMode, 'curated');
+  assert.equal(ctx.jam.getState().curatedMotifIdx, 1);
+  assert.equal(motifNextStub.getAttribute('data-icon'), 'nextMotif');
+  assert.equal(motifNextStub.classList.contains('active'), false);
+  assert.notStrictEqual(ctx.jam.getState().soloMotif, firstMotif);
+  const secondMotif = ctx.jam.getState().soloMotif;
+
+  // Holding #jamMotifNextBtn (350ms) toggles to random melody mode and swaps icon to shuffle + active
+  overlayListeners.get('pointerdown')[0]({ pointerType: 'touch', button: 0, pointerId: 33, target: nextBtnStub });
+  advanceTime(360);
+  assert.equal(ctx.jam.getState().motifMode, 'random');
+  assert.equal(motifNextStub.getAttribute('data-icon'), 'shuffle');
+  assert.equal(motifNextStub.classList.contains('active'), true);
+  assert.equal(ctx.jam.getState().soloMotif.curated, false);
+  assert.notStrictEqual(ctx.jam.getState().soloMotif, secondMotif);
+  const randMotif = ctx.jam.getState().soloMotif;
+
+  // Short click in random mode generates another random melody
+  overlayListeners.get('click')[0]({ target: nextBtnStub }); // suppressed post-hold click
+  overlayListeners.get('click')[0]({ target: nextBtnStub });
+  assert.equal(ctx.jam.getState().motifMode, 'random');
+  assert.notStrictEqual(ctx.jam.getState().soloMotif, randMotif);
+  const randMotif2 = ctx.jam.getState().soloMotif;
+
+  // Holding #jamMotifNextBtn again toggles back to curated mode and restores nextMotif icon
+  overlayListeners.get('pointerdown')[0]({ pointerType: 'touch', button: 0, pointerId: 34, target: nextBtnStub });
+  advanceTime(360);
+  assert.equal(ctx.jam.getState().motifMode, 'curated');
+  assert.equal(motifNextStub.getAttribute('data-icon'), 'nextMotif');
+  assert.equal(motifNextStub.classList.contains('active'), false);
+  assert.notStrictEqual(ctx.jam.getState().soloMotif, randMotif2);
+
+  // Per-note pad pulse uses GPU CSS .solo-hit (zero canvas redraws) in foreground and stops when hidden
+  const jamCss = readRepoFile('beta/css/jam.css');
+  assert.match(jamCss, /\.jam-xy-canvas\.solo-hit\s*\{/);
+  assert.match(jamCss, /\.jam-strip-cell\.playing\s+\.jam-strip-seg\s*\{[^}]*transition:/);
+  phasePlaying = true;
+  ctx.jam.onVisibilityChange(false);
+  const drawsBefore = canvasDrawCount;
+  const hitsBefore = soloHitOnCount;
+  advanceTime(2500);
+  assert.ok(soloHitOnCount > hitsBefore, 'Pad pulses via CSS .solo-hit on solo motif notes while visible');
+  assert.equal(canvasDrawCount, drawsBefore, 'Per-note pad pulse does not redraw Canvas 2D');
+  ctx.jam.onVisibilityChange(true);
+  assert.equal(canvasStub.classList.contains('solo-hit'), false);
+  assert.equal(xyWrapStub.classList.contains('solo-hit'), false);
+  const hitsHidden = soloHitOnCount;
+  advanceTime(2500);
+  assert.equal(soloHitOnCount, hitsHidden, 'No pad pulse timers fire while hidden');
+  phasePlaying = false;
+  ctx.jam.onVisibilityChange(false);
+
+  // R hotkey toggles random melody mode ON/OFF; M switches motif in active mode; Shift+R rerolls random timbre
+  keyListeners[0]({ key: 'r', code: 'KeyR', shiftKey: false, ctrlKey: false, metaKey: false, altKey: false, preventDefault: () => {} });
+  assert.equal(ctx.jam.getState().motifMode, 'random');
+  assert.equal(motifNextStub.getAttribute('data-icon'), 'shuffle');
+  const rMotif1 = ctx.jam.getState().soloMotif;
+  keyListeners[0]({ key: 'm', code: 'KeyM', shiftKey: false, ctrlKey: false, metaKey: false, altKey: false, preventDefault: () => {} });
+  assert.equal(ctx.jam.getState().motifMode, 'random');
+  assert.notStrictEqual(ctx.jam.getState().soloMotif, rMotif1, 'M rolls another random motif when random mode is active');
+  keyListeners[0]({ key: 'r', code: 'KeyR', shiftKey: false, ctrlKey: false, metaKey: false, altKey: false, preventDefault: () => {} });
+  assert.equal(ctx.jam.getState().motifMode, 'curated');
+  assert.equal(motifNextStub.getAttribute('data-icon'), 'nextMotif');
+  const curIdxBeforeM = ctx.jam.getState().curatedMotifIdx;
+  keyListeners[0]({ key: 'm', code: 'KeyM', shiftKey: false, ctrlKey: false, metaKey: false, altKey: false, preventDefault: () => {} });
+  assert.equal(ctx.jam.getState().curatedMotifIdx, (curIdxBeforeM + 1) % 12, 'M cycles curated motif');
+  const prevRandTimbre = ctx.jam.getState().randomTimbre;
+  randTimbreStub.classList.remove('dice-rolling');
+  keyListeners[0]({ key: 'R', code: 'KeyR', shiftKey: true, ctrlKey: false, metaKey: false, altKey: false, preventDefault: () => {} });
+  assert.equal(ctx.jam.getState().melodyTimbre, 'random');
+  assert.notStrictEqual(ctx.jam.getState().randomTimbre, prevRandTimbre, 'Shift+R rerolls random timbre');
+  assert.equal(randTimbreStub.classList.contains('dice-rolling'), true);
+
+  // Returning to curated via nextCuratedMotif() restores curated mode
+  ctx.jam.nextCuratedMotif(false);
+  assert.equal(ctx.jam.getState().motifMode, 'curated');
+  assert.equal(ctx.jam.getState().soloMotif.curated, true);
+  const curatedAgain = ctx.jam.getState().soloMotif;
+
+  ctx.jam.selectMelodyTimbre('xylophone');
+  assert.equal(ctx.jam.getState().melodyTimbre, 'xylophone');
+  assert.strictEqual(ctx.jam.getState().soloMotif, curatedAgain, 'Switching instrument keeps current motif');
+
+  // Auto-rotate motif after 5 minutes
+  advanceTime(5 * 60 * 1000 + 50);
+  assert.notStrictEqual(ctx.jam.getState().soloMotif, curatedAgain, 'Motif auto-rotates every 5 minutes');
+
+  // Shift+I mutes solo
+  keyListeners[0]({ key: 'I', code: 'KeyI', shiftKey: true, ctrlKey: false, metaKey: false, altKey: false, preventDefault: () => {} });
+  assert.equal(ctx.jam.getState().autoSoloActive, false);
+  assert.equal(ctx.jam.getState().melodyTimbre, '');
+
+  // 3. 1-click geometric chord preset cycle preserves Hammond playing style (pad / pulse / arp)
+  assert.equal(ctx.jam.getState().accompEnabled, false);
+  assert.equal(ctx.jam.getState().accompPattern, 'pad');
+  ctx.jam.setAccompPattern('arp');
+  assert.equal(ctx.jam.getState().accompEnabled, true);
+  assert.equal(ctx.jam.getState().accompPattern, 'arp');
+  assert.equal(ctx.jam.getState().accompPresetIdx, 0);
+  assert.deepEqual(Array.from(ctx.jam.getState().grid), ['III', 'i', 'VI', 'VII']);
+
+  ctx.jam.cycleAccompPreset();
+  assert.equal(ctx.jam.getState().accompEnabled, true);
+  assert.equal(ctx.jam.getState().accompPresetIdx, 1);
+  assert.equal(ctx.jam.getState().accompPattern, 'arp');
+  assert.deepEqual(Array.from(ctx.jam.getState().grid), ['III', 'VII', 'i', 'VI']);
+
+  ctx.jam.cycleAccompPreset();
+  assert.equal(ctx.jam.getState().accompEnabled, true);
+  assert.equal(ctx.jam.getState().accompPresetIdx, 2);
+  assert.equal(ctx.jam.getState().accompPattern, 'arp');
+  assert.deepEqual(Array.from(ctx.jam.getState().grid), ['VI', 'V7', 'i', 'IV7']);
+
+  ctx.jam.cycleAccompPreset();
+  assert.equal(ctx.jam.getState().accompEnabled, true);
+  assert.equal(ctx.jam.getState().accompPresetIdx, 3);
+  assert.equal(ctx.jam.getState().accompPattern, 'arp');
+  assert.deepEqual(Array.from(ctx.jam.getState().grid), ['VI', 'VII', 'i', 'i']);
+
+  ctx.jam.cycleAccompPreset();
+  assert.equal(ctx.jam.getState().accompEnabled, false);
+  assert.equal(ctx.jam.getState().accompPresetIdx, -1);
+  assert.equal(ctx.jam.getState().accompPattern, 'arp');
+
+  // Calling #jamAccompBtn click cycles back to circle while keeping selected style
+  const accompBtnDom = Object.assign(new window.Element(), {
+    id: 'jamAccompBtn',
+    closest: (sel) => (sel.includes('#jamAccompBtn') ? accompBtnDom : null)
+  });
+  overlayListeners.get('click')[0]({ target: accompBtnDom });
+  assert.equal(ctx.jam.getState().accompEnabled, true);
+  assert.equal(ctx.jam.getState().accompPresetIdx, 0);
+  assert.equal(ctx.jam.getState().accompPattern, 'arp');
+
+  // Style flyout opens on 'accomp' and clicking a pattern switches style without resetting preset
+  ctx.jam.openPanel('accomp');
+  assert.equal(ctx.jam.getState().activePanel, 'accomp');
+  ctx.jam.cycleAccompPreset();
+  assert.equal(ctx.jam.getState().accompPresetIdx, 1);
+  const pulsePatDom = Object.assign(new window.Element(), {
+    getAttribute: (k) => (k === 'data-jam-accomp-pattern' ? 'pulse' : null),
+    closest: (sel) => (sel.includes('[data-jam-accomp-pattern]') ? pulsePatDom : null)
+  });
+  overlayListeners.get('click')[0]({ target: pulsePatDom });
+  assert.equal(ctx.jam.getState().accompPattern, 'pulse');
+  assert.equal(ctx.jam.getState().accompPresetIdx, 1);
+  ctx.jam.openPanel(null);
+
+  // 4. First X/Y pad tap starts shaker drums and keeps last shaping coords on release
+  assert.equal(ctx.jam.getState().drumPreset, 'off');
+  assert.equal(centerStub.classList.contains('swinging'), false, 'Metronome stays still without drums/bass');
+  canvasListeners.get('pointerdown')[0]({ pointerType: 'touch', button: 0, pointerId: 1, clientX: 64, clientY: 256, preventDefault: () => {} });
+  for (const fn of winListeners.get('pointerup') || []) fn({ pointerId: 1, clientX: 64, clientY: 256 });
+  assert.equal(ctx.jam.getState().drumPreset, 'shaker');
+  assert.equal(centerStub.classList.contains('swinging'), true, 'Metronome swings when drums are active');
+  assert.equal(centerStyleVars.get('--jam-beat-dur'), '1.000s');
   ctx.jam.setDrumPreset('off');
-  ctx.jam.setBassEnabled(false);
-  ctx.jam.setAccompEnabled(false);
-  ctx.jam.setMelodyTimbre('glucophone');
-  ctx.jam.stopAutoSolo();
-
-  // Master volume syncs bidirectionally with player volume & 3-mode Spatial Audio cycling (Shift+S & Alt+ArrowUp/Down)
-  ctx.jam.setMasterVolume(0.5);
-  assert.equal(ctx.jam.getState().masterVolume, 0.5);
-  assert.equal(ctx.state.curVolume, 0.5, 'Jam volume should sync to player state.curVolume');
-  keyListeners[0]({ key: 'ArrowUp', code: 'ArrowUp', shiftKey: false, ctrlKey: false, metaKey: false, altKey: true, preventDefault: () => {} });
-  assert.ok(Math.abs(ctx.jam.getState().masterVolume - 0.55) < 0.001);
-  assert.ok(Math.abs(ctx.state.curVolume - 0.55) < 0.001);
-  ctx.jam.syncVolumeFromPlayer(0.72);
-  assert.equal(ctx.jam.getState().masterVolume, 0.72);
-  assert.equal(ctx.jam.getState().spatialMode, 0);
-  keyListeners[0]({ key: 'S', code: 'KeyS', shiftKey: true, ctrlKey: false, metaKey: false, altKey: false, preventDefault: () => {} });
-  assert.equal(ctx.jam.getState().spatialMode, 1);
-  keyListeners[0]({ key: 'S', code: 'KeyS', shiftKey: true, ctrlKey: false, metaKey: false, altKey: false, preventDefault: () => {} });
-  assert.equal(ctx.jam.getState().spatialMode, 2);
-  keyListeners[0]({ key: 'S', code: 'KeyS', shiftKey: true, ctrlKey: false, metaKey: false, altKey: false, preventDefault: () => {} });
-  assert.equal(ctx.jam.getState().spatialMode, 0);
-
-  // Instrument multi-select and toggle-off solo without stopping backing
+  assert.equal(centerStub.classList.contains('swinging'), false);
+  ctx.jam.toggleBass(false);
+  assert.equal(centerStub.classList.contains('swinging'), true, 'Metronome swings when bass is active');
+  ctx.jam.setBpm(120);
+  assert.equal(centerStyleVars.get('--jam-beat-dur'), '0.500s');
+  ctx.jam.toggleGroove();
+  assert.equal(centerStub.classList.contains('swinging'), false, 'Metronome stops while paused');
+  ctx.jam.toggleGroove();
+  assert.equal(centerStub.classList.contains('swinging'), true);
+  ctx.jam.setBpm(60);
+  ctx.jam.toggleBass(false);
   ctx.jam.setDrumPreset('shaker');
-  ctx.jam.setXy(0.5, 0.5, { activate: true, preview: false });
-  assert.deepEqual(Array.from(ctx.jam.getState().melodyTimbres), ['glucophone']);
   assert.equal(ctx.jam.getState().autoSoloActive, true);
-  ctx.jam.toggleMelodyTimbre('flute');
-  assert.deepEqual(Array.from(ctx.jam.getState().melodyTimbres), ['glucophone', 'flute']);
-  assert.equal(ctx.jam.getState().autoSoloActive, true);
-  ctx.jam.toggleMelodyTimbre('glucophone');
-  assert.deepEqual(Array.from(ctx.jam.getState().melodyTimbres), ['flute']);
-  assert.equal(ctx.jam.getState().autoSoloActive, true);
-  ctx.jam.toggleMelodyTimbre('flute');
-  assert.deepEqual(Array.from(ctx.jam.getState().melodyTimbres), []);
-  assert.equal(ctx.jam.getState().autoSoloActive, false, 'Deselecting last instrument mutes solo');
-  assert.equal(ctx.jam.getState().drumPreset, 'shaker', 'Drums stay active when solo is muted');
-  ctx.jam.toggleMelodyTimbre('trumpet');
-  assert.deepEqual(Array.from(ctx.jam.getState().melodyTimbres), ['trumpet']);
-  assert.equal(ctx.jam.getState().autoSoloActive, true, 'Selecting an instrument restores solo');
-
-  // Shift+I mutes all active instruments and restores the exact previously active set
-  ctx.jam.setMelodyTimbres(['glucophone', 'flute']);
-  assert.deepEqual(Array.from(ctx.jam.getState().melodyTimbres), ['glucophone', 'flute']);
-  keyListeners[0]({ key: 'I', code: 'KeyI', shiftKey: true, ctrlKey: false, metaKey: false, altKey: false, preventDefault: () => {} });
-  assert.deepEqual(Array.from(ctx.jam.getState().melodyTimbres), []);
-  assert.equal(ctx.jam.getState().autoSoloActive, false, 'Shift+I should mute all solo instruments');
-  assert.equal(ctx.jam.getState().drumPreset, 'shaker', 'Shift+I should keep drums active');
-  keyListeners[0]({ key: 'I', code: 'KeyI', shiftKey: true, ctrlKey: false, metaKey: false, altKey: false, preventDefault: () => {} });
-  assert.deepEqual(Array.from(ctx.jam.getState().melodyTimbres), ['glucophone', 'flute']);
-  assert.equal(ctx.jam.getState().autoSoloActive, true, 'Second Shift+I should restore previously active instruments');
-
-  ctx.jam.setMelodyTimbre('glucophone');
-  ctx.jam.setDrumPreset('off');
-  ctx.jam.stopAutoSolo();
-
-  // 2. X/Y touchbar sets density (X) & pitch center (Y), keeps auto-solo active after release, and redraws on demand
-  const drawsBefore = canvasDraws;
-  canvasListeners.get('pointerdown')[0]({ pointerType: 'touch', button: 0, pointerId: 1, clientX: 256, clientY: 64, preventDefault: () => {} });
-  assert.equal(ctx.jam.getState().autoSoloActive, true);
-  assert.equal(ctx.jam.getState().drumPreset, 'shaker', 'First pad click enables shaker drums');
-  assert.ok(Math.abs(ctx.jam.getState().xyX - 0.8) < 0.01);
-  assert.ok(Math.abs(ctx.jam.getState().xyY - 0.8) < 0.01);
-  assert.ok(canvasDraws > drawsBefore);
-  for (const fn of winListeners.get('pointermove') || []) fn({ pointerId: 1, clientX: 64, clientY: 256 });
   assert.ok(Math.abs(ctx.jam.getState().xyX - 0.2) < 0.01);
   assert.ok(Math.abs(ctx.jam.getState().xyY - 0.2) < 0.01);
-  for (const fn of winListeners.get('pointerup') || []) fn({ pointerId: 1, clientX: 64, clientY: 256 });
-  assert.equal(ctx.jam.getState().autoSoloActive, true, 'Auto-solo keeps playing after releasing finger');
 
-  // Subsequent pad clicks do not re-enable drums after manual off
-  ctx.jam.setDrumPreset('off');
-  canvasListeners.get('pointerdown')[0]({ pointerType: 'touch', button: 0, pointerId: 2, clientX: 64, clientY: 256, preventDefault: () => {} });
-  for (const fn of winListeners.get('pointerup') || []) fn({ pointerId: 2, clientX: 64, clientY: 256 });
-  assert.equal(ctx.jam.getState().drumPreset, 'off', 'Subsequent pad clicks keep drums off');
-
-  // Same-spot tap tempo directly on the X/Y pad (3+ rhythmic taps within 26px)
-  advanceTime(2500);
-  const initialBpm = ctx.jam.getState().bpm;
-  canvasListeners.get('pointerdown')[0]({ pointerType: 'touch', button: 0, pointerId: 10, clientX: 64, clientY: 256, preventDefault: () => {} });
-  for (const fn of winListeners.get('pointerup') || []) fn({ pointerId: 10, clientX: 64, clientY: 256 });
-  advanceTime(500);
-  canvasListeners.get('pointerdown')[0]({ pointerType: 'touch', button: 0, pointerId: 11, clientX: 68, clientY: 252, preventDefault: () => {} });
-  for (const fn of winListeners.get('pointerup') || []) fn({ pointerId: 11, clientX: 68, clientY: 252 });
-  assert.equal(ctx.jam.getState().bpm, initialBpm, 'Two taps on same spot must not change BPM yet');
-  advanceTime(500);
-  canvasListeners.get('pointerdown')[0]({ pointerType: 'touch', button: 0, pointerId: 12, clientX: 64, clientY: 256, preventDefault: () => {} });
-  for (const fn of winListeners.get('pointerup') || []) fn({ pointerId: 12, clientX: 64, clientY: 256 });
-  assert.equal(ctx.jam.getState().bpm, 120, 'Third tap on same spot sets BPM to 120');
-  advanceTime(500);
-  canvasListeners.get('pointerdown')[0]({ pointerType: 'touch', button: 0, pointerId: 13, clientX: 64, clientY: 256, preventDefault: () => {} });
-  for (const fn of winListeners.get('pointerup') || []) fn({ pointerId: 13, clientX: 64, clientY: 256 });
-  assert.equal(ctx.jam.getState().bpm, 120, 'Fourth tap on same spot keeps BPM at 120');
-
-  // Distant taps across the pad must not alter BPM
-  advanceTime(2500);
-  for (const [id, tx, ty] of [[14, 64, 256], [15, 220, 120], [16, 64, 256]]) {
-    canvasListeners.get('pointerdown')[0]({ pointerType: 'touch', button: 0, pointerId: id, clientX: tx, clientY: ty, preventDefault: () => {} });
-    for (const fn of winListeners.get('pointerup') || []) fn({ pointerId: id, clientX: tx, clientY: ty });
-    advanceTime(400);
-  }
-  assert.equal(ctx.jam.getState().bpm, 120, 'Moving around the pad must not trigger tap tempo');
-
-  // Dragging past threshold cancels pad tap tempo sequence
-  advanceTime(2500);
-  for (let i = 0; i < 3; i++) {
-    const id = 20 + i;
-    canvasListeners.get('pointerdown')[0]({ pointerType: 'touch', button: 0, pointerId: id, clientX: 64, clientY: 256, preventDefault: () => {} });
-    for (const fn of winListeners.get('pointermove') || []) fn({ pointerId: id, clientX: 90, clientY: 256 });
-    for (const fn of winListeners.get('pointerup') || []) fn({ pointerId: id, clientX: 90, clientY: 256 });
-    advanceTime(300);
-  }
-  assert.equal(ctx.jam.getState().bpm, 120, 'Dragging on pad must not trigger tap tempo');
-  ctx.jam.setXy(0.2, 0.2, { activate: true, preview: false });
-
-  // Arrow keys nudge X/Y coordinates
+  // Arrow keys nudge X/Y register & density
   keyListeners[0]({ key: 'ArrowRight', code: 'ArrowRight', shiftKey: false, ctrlKey: false, metaKey: false, altKey: false, preventDefault: () => {} });
   keyListeners[0]({ key: 'ArrowUp', code: 'ArrowUp', shiftKey: false, ctrlKey: false, metaKey: false, altKey: false, preventDefault: () => {} });
   assert.ok(Math.abs(ctx.jam.getState().xyX - 0.3) < 0.01);
   assert.ok(Math.abs(ctx.jam.getState().xyY - 0.3) < 0.01);
 
-  // Stopping groove stops auto-solo too; resuming restores it
-  ctx.jam.toggleGroove();
-  assert.equal(ctx.jam.getState().autoSoloActive, false);
-  ctx.jam.toggleGroove();
-  assert.equal(ctx.jam.getState().autoSoloActive, true);
+  // 4b. Pad Float: right-click on pad toggles on/off, background contextmenu still toggles Clean Mode
+  const padTargetStub = Object.assign(new window.Element(), {
+    id: 'jamXyCanvas',
+    closest: (sel) => (sel.includes('#jamXyCanvas') ? padTargetStub : null)
+  });
+  const bgTargetStub = Object.assign(new window.Element(), {
+    closest: () => null
+  });
+  assert.equal(ctx.jam.getState().padFloatActive, false);
+  overlayListeners.get('contextmenu')[0]({ target: padTargetStub, preventDefault: () => {} });
+  assert.equal(ctx.jam.getState().padFloatActive, true);
+  overlayListeners.get('contextmenu')[0]({ target: padTargetStub, preventDefault: () => {} });
+  assert.equal(ctx.jam.getState().padFloatActive, false);
+  const cleanBefore = ctx.jam.getState().notesHidden;
+  overlayListeners.get('contextmenu')[0]({ target: bgTargetStub, preventDefault: () => {} });
+  assert.equal(ctx.jam.getState().notesHidden, !cleanBefore);
+  overlayListeners.get('contextmenu')[0]({ target: bgTargetStub, preventDefault: () => {} });
+  assert.equal(ctx.jam.getState().notesHidden, cleanBefore);
 
-  // 3. Hotkeys modal (.) opens and first Escape closes modal before second Escape exits Jam
+  // Two-finger touch tap on pad toggles Pad Float ON without permanently shifting coords from finger #1
+  const xBefore2f = ctx.jam.getState().xyX;
+  const yBefore2f = ctx.jam.getState().xyY;
+  canvasListeners.get('pointerdown')[0]({ pointerType: 'touch', button: 0, pointerId: 10, clientX: 280, clientY: 40, preventDefault: () => {} });
+  canvasListeners.get('pointerdown')[0]({ pointerType: 'touch', button: 0, pointerId: 11, clientX: 260, clientY: 60, preventDefault: () => {} });
+  for (const fn of winListeners.get('pointerup') || []) fn({ pointerId: 10, clientX: 280, clientY: 40 });
+  for (const fn of winListeners.get('pointerup') || []) fn({ pointerId: 11, clientX: 260, clientY: 60 });
+  assert.equal(ctx.jam.getState().padFloatActive, true);
+  assert.ok(Math.abs(ctx.jam.getState().xyX - xBefore2f) < 0.001);
+  assert.ok(Math.abs(ctx.jam.getState().xyY - yBefore2f) < 0.001);
+
+  // Visual glide redraws smoothly (~60ms cadence) while floating, and pauses completely when hidden
+  const drawsFloatStart = canvasDrawCount;
+  advanceTime(250);
+  assert.ok(canvasDrawCount >= drawsFloatStart + 3, 'Pad Float glides smoothly between bar waypoints');
+
+  // Advancing time drifts (xyX, xyY) smoothly within [0.14, 0.86]; hidden tab pauses canvas glide while continuing gentle audio drift
+  advanceTime(5000);
+  const floatedX = ctx.jam.getState().xyX;
+  const floatedY = ctx.jam.getState().xyY;
+  assert.ok(floatedX !== xBefore2f || floatedY !== yBefore2f, 'Pad Float moves cursor smoothly over time');
+  assert.ok(floatedX >= 0.14 && floatedX <= 0.86 && floatedY >= 0.14 && floatedY <= 0.86);
+  ctx.jam.onVisibilityChange(true);
+  const drawsFloatHidden = canvasDrawCount;
+  advanceTime(13000);
+  assert.equal(canvasDrawCount, drawsFloatHidden, 'Pad Float stops visual glide timers while hidden');
+  const bgFloatedX = ctx.jam.getState().xyX;
+  const bgFloatedY = ctx.jam.getState().xyY;
+  assert.ok(bgFloatedX !== floatedX || bgFloatedY !== floatedY, 'Pad Float continues gentle audio drift while hidden');
+  assert.ok(bgFloatedX >= 0.14 && bgFloatedX <= 0.86 && bgFloatedY >= 0.14 && bgFloatedY <= 0.86);
+  ctx.jam.onVisibilityChange(false);
+
+  // F hotkey toggles Pad Float OFF
+  keyListeners[0]({ key: 'f', code: 'KeyF', shiftKey: false, ctrlKey: false, metaKey: false, altKey: false, preventDefault: () => {} });
+  assert.equal(ctx.jam.getState().padFloatActive, false);
+
+  // 5. Hotkeys modal (.) closes before Escape exits Jam
   keyListeners[0]({ key: '.', code: 'Period', shiftKey: false, metaKey: false, ctrlKey: false, altKey: false, preventDefault: () => {} });
   assert.equal(ctx.jam.isHotkeysOpen(), true);
   keyListeners[0]({ key: 'Escape', code: 'Escape', shiftKey: false, metaKey: false, ctrlKey: false, altKey: false, preventDefault: () => {} });
   assert.equal(ctx.jam.isHotkeysOpen(), false);
   assert.equal(ctx.jam.isOpen(), true);
 
-  // 4. Rhythm, bass, accomp presets, and Clean Mode work cleanly without 10-tap gating
-  ctx.jam.setDrumPreset('beat');
-  ctx.jam.setRhythmPattern('reggae');
-  ctx.jam.setBassPattern('octave');
-  ctx.jam.applyChordPreset('square');
-  assert.deepEqual(Array.from(ctx.jam.getState().grid), ['III', 'VII', 'i', 'VI']);
-  ctx.jam.toggleNotesHidden(false);
-  assert.equal(ctx.jam.getState().notesHidden, false);
-  ctx.jam.setKey('C#m');
-  assert.equal(ctx.jam.getState().keyId, 'C#m');
-
-  // 5. Exiting Jam stops auto-solo and resumes main audio
+  // 6. Exiting Jam stops solo and resumes main audio
   keyListeners[0]({ key: 'Escape', code: 'Escape', shiftKey: false, metaKey: false, ctrlKey: false, altKey: false, preventDefault: () => {} });
   assert.equal(ctx.jam.isOpen(), false);
+  assert.equal(centerStub.classList.contains('swinging'), false, 'Metronome stops on close');
   assert.equal(ctx.jam.getState().autoSoloActive, false);
   assert.equal(mainPlayCalls, 1);
 
-  // 6. Meditation return via #jamExitBtn
+  // 7. #jamExitBtn shows full-screen compact session duration (~1.8s), then fades out smoothly (without returning to Meditation)
   breathOn = true;
-  ctx.jam.open({ fromMeditation: true });
+  ctx.jam.open();
   assert.equal(breathOn, false);
+  advanceTime(125000);
   const exitBtnStub = Object.assign(new window.Element(), { id: 'jamExitBtn', closest: (sel) => (sel.includes('#jamExitBtn') ? exitBtnStub : null) });
   overlayListeners.get('click')[0]({ target: exitBtnStub });
+  assert.equal(ctx.jam.isOpen(), true, 'Exit curtain stays open before smooth fade-out');
+  assert.equal(exitSummaryStub.classList.contains('open'), true);
+  assert.equal(exitSummaryTimeStub.textContent, '2m');
+  advanceTime(1800);
   assert.equal(ctx.jam.isOpen(), false);
-  assert.equal(breathOn, true);
-  void advanceTime;
+  assert.equal(breathOn, false, 'Exiting Jam does not restore Meditation');
+  assert.equal(overlayStub.classList.contains('exiting-slow'), true);
+  advanceTime(750);
+  assert.equal(overlayStub.classList.contains('exiting-slow'), false);
+  assert.equal(exitSummaryStub.classList.contains('open'), false);
+
+  // Clicking the exit curtain early closes smoothly right away and formats hours compactly (1h20m)
+  ctx.jam.open();
+  advanceTime(4800000);
+  overlayListeners.get('click')[0]({ target: exitBtnStub });
+  assert.equal(exitSummaryTimeStub.textContent, '1h20m');
+  assert.equal(ctx.jam.isOpen(), true);
+  const exitSummaryClickStub = Object.assign(new window.Element(), { id: 'jamExitSummary', closest: (sel) => (sel.includes('#jamExitSummary') ? exitSummaryClickStub : null) });
+  overlayListeners.get('click')[0]({ target: exitSummaryClickStub });
+  assert.equal(ctx.jam.isOpen(), false);
+  advanceTime(750);
+  assert.equal(exitSummaryStub.classList.contains('open'), false);
 });
 
-test('[beta/index.html] Jam Mode fades main music out smoothly on enter and fades back in on exit (including Meditation return)', async () => {
+test('[beta/index.html] Jam Mode reality anchors: Sleep Timer fade-out, 45m session flash, and event-driven dot clock', () => {
+  const startMs = new Date(2026, 11, 28, 9, 15, 0, 0).getTime();
+  const { api, window, advanceTime } = loadPlayerModule('beta/index.html', { nowMs: startMs });
+  window.Element = class Element {};
+  const makeCls = () => {
+    const set = new Set();
+    return {
+      add: (...cs) => cs.forEach((c) => set.add(c)),
+      remove: (...cs) => cs.forEach((c) => set.delete(c)),
+      toggle: (c, f) => (f === undefined ? (set.has(c) ? set.delete(c) : set.add(c)) : (f ? set.add(c) : set.delete(c))),
+      contains: (c) => set.has(c)
+    };
+  };
+  let canvasDraws = 0;
+  const overlayListeners = new Map();
+  const canvasStub = {
+    width: 320,
+    height: 320,
+    classList: makeCls(),
+    getContext: () => ({ clearRect() { canvasDraws += 1; }, beginPath() {}, moveTo() {}, lineTo() {}, arc() {}, fill() {}, stroke() {}, save() {}, restore() {}, clip() {}, fillText() {} }),
+    getBoundingClientRect: () => ({ left: 0, top: 0, width: 320, height: 320 }),
+    addEventListener() {}
+  };
+  const makeStubWithEvents = () => {
+    const listeners = new Map();
+    const attrs = new Map();
+    return {
+      textContent: '',
+      style: {},
+      classList: makeCls(),
+      setAttribute: (k, v) => attrs.set(k, String(v)),
+      getAttribute: (k) => attrs.get(k) ?? null,
+      addEventListener: (t, fn) => {
+        if (!listeners.has(t)) listeners.set(t, []);
+        listeners.get(t).push(fn);
+      },
+      getBoundingClientRect: () => ({ left: 0, width: 210 }),
+      listeners
+    };
+  };
+  const winListeners = new Map();
+  const origAddWin = window.addEventListener.bind(window);
+  window.addEventListener = (t, fn, opts) => {
+    if (!winListeners.has(t)) winListeners.set(t, []);
+    winListeners.get(t).push(fn);
+    return origAddWin(t, fn, opts);
+  };
+  const bpmFlashStub = { textContent: '', classList: makeCls() };
+  const sandGrainStubs = Array.from({ length: 45 }, () => ({ classList: makeCls() }));
+  const sandRingStub = {
+    classList: makeCls(),
+    querySelectorAll: (sel) => (sel === '.jam-sand-grain' ? sandGrainStubs : [])
+  };
+  const stopWrapStub = makeStubWithEvents();
+  const stopBtnStub = makeStubWithEvents();
+  const stopRingFillStub = makeStubWithEvents();
+  const stopTimerReadoutStub = makeStubWithEvents();
+  const stopCordStub = makeStubWithEvents();
+  const stopCordLineStub = makeStubWithEvents();
+  const stopCordValStub = makeStubWithEvents();
+  const spatialWrapStub = makeStubWithEvents();
+  const spatialBtnStub = makeStubWithEvents();
+  const masterVolPopStub = makeStubWithEvents();
+  masterVolPopStub.getBoundingClientRect = () => ({ top: 100, height: 100 });
+  const volFillStub = makeStubWithEvents();
+  const overlayStub = {
+    innerHTML: '',
+    classList: makeCls(),
+    setAttribute() {},
+    addEventListener: (t, fn) => {
+      if (!overlayListeners.has(t)) overlayListeners.set(t, []);
+      overlayListeners.get(t).push(fn);
+    },
+    querySelector: (sel) => {
+      if (sel === '#jamXyCanvas') return canvasStub;
+      if (sel === '#jamBpmFlash') return bpmFlashStub;
+      if (sel === '#jamSandRing') return sandRingStub;
+      if (sel === '#jamGrooveToggleWrap') return stopWrapStub;
+      if (sel === '#jamGrooveToggleBtn') return stopBtnStub;
+      if (sel === '#jamStopRingFill') return stopRingFillStub;
+      if (sel === '#jamStopTimerReadout') return stopTimerReadoutStub;
+      if (sel === '#jamStopCord') return stopCordStub;
+      if (sel === '#jamStopCordLine') return stopCordLineStub;
+      if (sel === '#jamStopCordVal') return stopCordValStub;
+      if (sel === '#jamSpatialWrap') return spatialWrapStub;
+      if (sel === '#jamSpatialBtn') return spatialBtnStub;
+      if (sel === '#jamMasterVolPop') return masterVolPopStub;
+      if (sel === '#jamVolFill') return volFillStub;
+      return null;
+    },
+    querySelectorAll: () => []
+  };
+  api.el.jamOverlay = overlayStub;
+  // Keep launcher visible to confirm Chime still fires when Jam Mode is open
+  api.el.launcher.classList.remove('hidden');
+  let mainPlayCalls = 0;
+  api.el.audio.src = 'blob:track';
+  api.el.audio.paused = false;
+  api.el.audio.pause = () => { api.el.audio.paused = true; };
+  api.el.audio.play = () => { mainPlayCalls += 1; api.el.audio.paused = false; return Promise.resolve(); };
+  const stopArgs = [];
+  const duckCalls = [];
+  window.TapeBeta.jamAudio.createJamAudioEngine = () => ({
+    setConfig() {},
+    setMasterVolume() {},
+    setDuckGain(scale, rampMs) { duckCalls.push({ scale, rampMs }); },
+    setSpatialMode() {},
+    syncRunning() {},
+    stopAll(opts) { stopArgs.push(opts); },
+    getPlaybackPhase: () => ({ playing: false, loopStartTime: 0, loopDurSec: 8, currentTime: 0 })
+  });
+  const state = {
+    curVolume: 0.8,
+    isMuted: false,
+    chimeOn: true,
+    bgNoiseOn: false,
+    ambient: { purr: { on: false }, fire: { on: false } },
+    sleepEndMs: 0,
+    sleepTotalMs: 0,
+    sleepPreset: '0',
+    sleepEndOfTrack: false,
+    sleepWaitReturn: false
+  };
+  const ctx = {
+    el: api.el,
+    KEYS: { sleepTs: 'sleepTs' },
+    ICONS: { up: '', down: '' },
+    state,
+    ui: { showToast() {}, hideTooltip() {}, setTip() {} },
+    modes: { syncAudioLoopToRadio() {}, exitRadioIfActive() {} },
+    player: { getTrackDuration: () => 0 },
+    library: { savePrefs() {} },
+    clock: { getState: () => ({ breathOn: false }), setClockBreath() {} }
+  };
+  ctx.sound = window.TapeBeta.sound.createSoundController(ctx);
+  ctx.jam = window.TapeBeta.jam.createJamController(ctx);
+  const timers = window.TapeBeta.timers.createTimersController(ctx);
+  ctx.timers = timers;
+
+  // Open Jam Mode: bottom sleep bar is removed; Stop button houses pull-cord Sleep Timer + ring
+  ctx.jam.open();
+  ctx.jam.setDrumPreset('shaker');
+  assert.doesNotMatch(overlayStub.innerHTML, /id="jamSleepRail"/);
+  assert.match(overlayStub.innerHTML, /id="jamGrooveToggleWrap"/);
+  assert.match(overlayStub.innerHTML, /id="jamStopRingFill"/);
+  assert.match(overlayStub.innerHTML, /id="jamStopTimerReadout"/);
+  assert.match(overlayStub.innerHTML, /id="jamStopCord"/);
+  assert.match(overlayStub.innerHTML, /id="jamMasterVolPop"/);
+
+  // Pull down on Stop button like a cord -> preview & start 45m sleep timer -> ring & minutes-only readout
+  const jamCss = readRepoFile('beta/css/jam.css');
+  assert.match(jamCss, /\.jam-stop-ring\s*\{[^}]*rotate\(90deg\)/);
+  stopBtnStub.listeners.get('pointerdown')[0]({ pointerType: 'touch', button: 0, pointerId: 91, clientY: 200 });
+  advanceTime(240);
+  assert.equal(stopWrapStub.classList.contains('pulling'), true);
+  winListeners.get('pointermove')[0]({ pointerId: 91, clientY: 340 });
+  assert.equal(stopCordValStub.textContent, '45m');
+  winListeners.get('pointerup')[0]({ pointerId: 91 });
+  assert.equal(stopWrapStub.classList.contains('pulling'), false);
+  assert.equal(state.sleepPreset, '45');
+  assert.equal(stopWrapStub.classList.contains('sleep-active'), true);
+  assert.equal(stopTimerReadoutStub.textContent, '45m');
+  assert.equal(stopRingFillStub.style.strokeDashoffset, '0.00');
+
+  // Pull back up to top cancels active sleep timer
+  stopBtnStub.listeners.get('pointerdown')[0]({ pointerType: 'touch', button: 0, pointerId: 93, clientY: 200 });
+  advanceTime(240);
+  winListeners.get('pointermove')[0]({ pointerId: 93, clientY: 200 });
+  assert.equal(stopCordValStub.textContent, 'Off');
+  winListeners.get('pointerup')[0]({ pointerId: 93 });
+  assert.equal(state.sleepPreset, '0');
+  assert.equal(stopWrapStub.classList.contains('sleep-active'), false);
+  assert.equal(stopTimerReadoutStub.textContent, '');
+
+  // Proportional 45m spool ring: 15m sits at 1/3 clockwise and shrinks cleanly as time passes
+  advanceTime(10);
+  timers.setSleepTimer('15');
+  assert.equal(state.sleepPreset, '15');
+  assert.equal(stopTimerReadoutStub.textContent, '15m');
+  assert.equal(stopRingFillStub.style.strokeDashoffset, (2 * Math.PI * 29.5 * (1 - 15 / 45)).toFixed(2));
+  advanceTime(5 * 60 * 1000);
+  ctx.jam.syncSleepBarUI();
+  assert.equal(stopTimerReadoutStub.textContent, '10m');
+  assert.equal(stopRingFillStub.style.strokeDashoffset, (2 * Math.PI * 29.5 * (1 - 10 / 45)).toFixed(2));
+
+  // Normal tap on Stop button stops groove AND clears active Sleep Timer
+  const stopClickStub = Object.assign(new window.Element(), { id: 'jamGrooveToggleBtn', closest: (sel) => (sel.includes('#jamGrooveToggleBtn') ? stopClickStub : null) });
+  overlayListeners.get('click')[0]({ target: stopClickStub });
+  assert.equal(state.sleepPreset, '0');
+  assert.equal(ctx.jam.isPlaying(), false);
+
+  // Desktop hover on Spatial wrap opens vertical master volume bar and allows direct dragging
+  spatialWrapStub.listeners.get('pointerenter')[0]({ pointerType: 'mouse' });
+  advanceTime(150);
+  assert.equal(masterVolPopStub.classList.contains('open'), true);
+  masterVolPopStub.listeners.get('pointerdown')[0]({ pointerType: 'mouse', button: 0, pointerId: 94, clientY: 160, preventDefault() {}, stopPropagation() {} });
+  assert.equal(volFillStub.style.height, '40%');
+  winListeners.get('pointerup')[0]({ pointerId: 94 });
+  spatialWrapStub.listeners.get('pointerleave')[0]({ pointerType: 'mouse' });
+  advanceTime(200);
+  assert.equal(masterVolPopStub.classList.contains('open'), false);
+
+  // Mobile long-press on Spatial opens vertical volume bar and KEEPS it open until dragged/released
+  assert.equal(ctx.jam.getState().spatialMode, 0);
+  spatialBtnStub.listeners.get('pointerdown')[0]({ pointerType: 'touch', button: 0, pointerId: 92, clientY: 300 });
+  advanceTime(280);
+  assert.equal(masterVolPopStub.classList.contains('open'), true);
+  winListeners.get('pointerup')[0]({ pointerId: 92 });
+  assert.equal(masterVolPopStub.classList.contains('open'), true, 'Long-tap keeps volume bar open on mobile');
+  const spatialClickStub = Object.assign(new window.Element(), { id: 'jamSpatialBtn', closest: (sel) => (sel.includes('#jamSpatialBtn') ? spatialClickStub : null) });
+  overlayListeners.get('click')[0]({ target: spatialClickStub });
+  assert.equal(ctx.jam.getState().spatialMode, 0, 'Post-hold click must not cycle Spatial mode');
+  masterVolPopStub.listeners.get('pointerdown')[0]({ pointerType: 'touch', button: 0, pointerId: 95, clientY: 130, preventDefault() {}, stopPropagation() {} });
+  assert.equal(volFillStub.style.height, '70%');
+  winListeners.get('pointerup')[0]({ pointerId: 95 });
+  assert.equal(masterVolPopStub.classList.contains('open'), false, 'Releasing touch drag on volume bar closes it');
+
+  // Dot-clock is hidden at rest (no idle minute redraws)
+  ctx.jam.setDrumPreset('shaker');
+  assert.equal(ctx.jam.isPlaying(), true);
+  assert.equal(ctx.jam.getState().clockPeekActive, false);
+  const drawsAtRest = canvasDraws;
+  advanceTime(61 * 1000);
+  assert.equal(canvasDraws, drawsAtRest, 'No idle clock redraws while pad is clean at rest');
+
+  // Single background tap shows dot-clock + current session duration for 3.5s, then clears cleanly
+  const bgTarget = Object.assign(new window.Element(), { closest: () => null });
+  overlayListeners.get('click')[0]({ target: bgTarget, clientX: 20, clientY: 20 });
+  assert.equal(ctx.jam.getState().clockPeekActive, true);
+  assert.equal(bpmFlashStub.classList.contains('show'), true);
+  assert.equal(bpmFlashStub.classList.contains('session-flash'), true);
+  assert.match(bpmFlashStub.textContent, /^\d+m$/);
+  advanceTime(3600);
+  assert.equal(ctx.jam.getState().clockPeekActive, false);
+  assert.equal(bpmFlashStub.classList.contains('show'), false);
+
+  // Double-tap on background toggles Clean Mode and dismisses clock peek + session flash
+  overlayListeners.get('click')[0]({ target: bgTarget, clientX: 20, clientY: 20 });
+  assert.equal(ctx.jam.getState().clockPeekActive, true);
+  assert.equal(bpmFlashStub.classList.contains('show'), true);
+  const cleanBefore = ctx.jam.getState().notesHidden;
+  overlayListeners.get('click')[0]({ target: bgTarget, clientX: 22, clientY: 22 });
+  assert.equal(ctx.jam.getState().notesHidden, !cleanBefore);
+  assert.equal(ctx.jam.getState().clockPeekActive, false);
+  assert.equal(bpmFlashStub.classList.contains('show'), false);
+
+  // Half-hour Chime shows dot-clock, ducks Jam smoothly (1400ms), restores after tail (2500ms), and clears clock after 7s
+  duckCalls.length = 0;
+  ctx.sound.triggerHalfHourChime(true, false, new Date(2026, 11, 28, 9, 30, 0, 0));
+  assert.equal(ctx.jam.getState().clockPeekActive, true);
+  assert.deepEqual(duckCalls, [{ scale: 0, rampMs: 1400 }]);
+  advanceTime(3800);
+  assert.equal(duckCalls.length, 1, 'Jam stays ducked until chime tail ends');
+  advanceTime(200);
+  assert.deepEqual(duckCalls, [
+    { scale: 0, rampMs: 1400 },
+    { scale: 1, rampMs: 1500 }
+  ]);
+  advanceTime(3100);
+  assert.equal(ctx.jam.getState().clockPeekActive, false);
+
+  // Sleep Timer fades out Jam Mode smoothly and prevents resuming main audio on exit
+  timers.finishSleepTimer();
+  assert.equal(ctx.jam.isPlaying(), false);
+  assert.equal(stopArgs[stopArgs.length - 1]?.fadeSec, 6);
+  ctx.jam.close();
+  assert.equal(mainPlayCalls, 0, 'Exiting after Sleep Timer must not resume main audio');
+
+  // Re-open Jam Mode: 45-minute sand-grain ring fills from 12 o'clock (1/min) and resets with "45m" flash
+  ctx.jam.open();
+  assert.match(overlayStub.innerHTML, /id="jamSandRing"/);
+  assert.equal((overlayStub.innerHTML.match(/class="jam-sand-grain"/g) || []).length, 45);
+  assert.equal(ctx.jam.getState().sandGrainsLit, 0);
+  const drawsBeforeSand = canvasDraws;
+  advanceTime(60 * 1000 + 100);
+  assert.equal(ctx.jam.getState().sandGrainsLit, 1);
+  assert.equal(sandGrainStubs[0].classList.contains('lit'), true);
+  assert.equal(sandGrainStubs[1].classList.contains('lit'), false);
+  assert.equal(canvasDraws, drawsBeforeSand, 'Sand grains update via CSS classes without redrawing Canvas');
+  advanceTime(44 * 60 * 1000 + 100);
+  assert.equal(ctx.jam.getState().sandGrainsLit, 45);
+  assert.equal(sandRingStub.classList.contains('complete'), true);
+  assert.equal(sandGrainStubs[44].classList.contains('lit'), true);
+  assert.equal(bpmFlashStub.textContent, '45m');
+  assert.equal(bpmFlashStub.classList.contains('session-flash'), true);
+  assert.equal(bpmFlashStub.classList.contains('show'), true);
+  assert.equal(ctx.jam.getState().clockPeekActive, true);
+  advanceTime(3600);
+  assert.equal(bpmFlashStub.classList.contains('show'), false);
+  assert.equal(ctx.jam.getState().clockPeekActive, false);
+  assert.equal(sandRingStub.classList.contains('complete'), false);
+  assert.equal(ctx.jam.getState().sandGrainsLit, 0);
+  advanceTime(60 * 1000);
+  assert.equal(ctx.jam.getState().sandGrainsLit, 1, 'New 45m cycle restarts cleanly from 12 o\'clock');
+
+  // Hidden tab stops clock peek, sand-grain ring, and session anchor timers
+  ctx.jam.onVisibilityChange(true);
+  const drawsHidden = canvasDraws;
+  const grainsHidden = ctx.jam.getState().sandGrainsLit;
+  advanceTime(50 * 60 * 1000);
+  assert.equal(canvasDraws, drawsHidden, 'No clock redraws while hidden');
+  assert.equal(ctx.jam.getState().sandGrainsLit, grainsHidden, 'Sand grain timers pause while hidden');
+  assert.equal(bpmFlashStub.classList.contains('show'), false, 'Session anchor flash stays stopped while hidden');
+  assert.equal(ctx.jam.getState().clockPeekActive, false);
+  ctx.jam.close();
+});
+
+test('[beta/index.html] Jam Mode fades main music out smoothly on enter and fades back in on exit (ending Meditation cleanly)', async () => {
   const { api, window, advanceTime } = loadPlayerModule('beta/index.html');
   const ramps = [];
   let cancelDuckCalls = 0;
@@ -5074,8 +5051,8 @@ test('[beta/index.html] Jam Mode fades main music out smoothly on enter and fade
   const jam = window.TapeBeta.jam.createJamController(ctx);
   jam.init();
 
-  // 1. Open from Meditation while music is playing: ramps down over 450ms, does NOT pause immediately
-  jam.open({ fromMeditation: true });
+  // 1. Open while Meditation is active: ends Meditation and ramps music down over 450ms
+  jam.open();
   assert.equal(breathOn, false);
   assert.equal(pauseCalls, 0);
   assert.deepEqual(ramps[ramps.length - 1], [0.2, 0, 450]);
@@ -5084,34 +5061,34 @@ test('[beta/index.html] Jam Mode fades main music out smoothly on enter and fade
   assert.equal(markLocalPauseCalls, 1);
   assert.equal(api.el.audio.paused, true);
 
-  // 2. Close restores Meditation AND fades music back in smoothly to Meditation target (0.2)
+  // 2. Close does NOT restore Meditation and fades music back in smoothly to normal target (0.8)
   const cancelsBeforeClose = cancelDuckCalls;
   jam.close();
   await new Promise(setImmediate);
-  assert.equal(breathOn, true);
+  assert.equal(breathOn, false);
   assert.equal(playCalls, 1);
   assert.ok(cancelDuckCalls > cancelsBeforeClose);
-  assert.deepEqual(ramps[ramps.length - 1], [0, 0.2, 650]);
+  assert.deepEqual(ramps[ramps.length - 1], [0, 0.8, 650]);
 
   // 3. Closing mid-fade-out cancels pending pause and ramps smoothly back up
   pauseCalls = 0;
   ramps.length = 0;
   api.el.audio.paused = false;
-  api.el.audio.volume = 0.2;
-  jam.open({ fromMeditation: true });
-  assert.deepEqual(ramps[0], [0.2, 0, 450]);
+  api.el.audio.volume = 0.8;
+  jam.open();
+  assert.deepEqual(ramps[0], [0.8, 0, 450]);
   advanceTime(200);
   assert.equal(pauseCalls, 0);
   jam.close();
   advanceTime(500);
   assert.equal(pauseCalls, 0, 'Pending fade-out pause must be canceled when closing mid-fade');
-  assert.equal(ramps[1][1], 0.2);
+  assert.equal(ramps[1][1], 0.8);
   assert.equal(ramps[1][2], 650);
 
   // 4. When music was already paused before entering Jam Mode, closing never starts playback
   playCalls = 0;
   api.el.audio.paused = true;
-  jam.open({ fromMeditation: false });
+  jam.open();
   jam.close();
   await new Promise(setImmediate);
   assert.equal(playCalls, 0);
@@ -6022,6 +5999,9 @@ test('[beta/index.html] Player Info modal opens on hold of i / Shift+I and branc
   assert.match(infoHtml, /id="infoGuideTouchIco" hidden><svg/);
   const sheetsCss = readRepoFile('beta/css/sheets.css');
   assert.match(sheetsCss, /grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)/);
+  assert.match(sheetsCss, /\.info-sheet\s*\{\s*height:\s*max\(var\(--player-h\),\s*196px\);/);
+  assert.match(sheetsCss, /\.info-body\s*\{[^}]*scrollbar-width:\s*none;/);
+  assert.match(sheetsCss, /\.info-body::-webkit-scrollbar\s*\{\s*display:\s*none;/);
 
   // Desktop branch: hotkeys icon visible
   assert.equal(window.TapeBeta.utils.isMobileDevice(), false);
@@ -6054,7 +6034,8 @@ test('[beta/index.html] Player Info modal opens on hold of i / Shift+I and branc
   assert.match(api.el.hotkeysGrid.innerHTML, /Hold i/);
   assert.doesNotMatch(api.el.hotkeysGrid.innerHTML, /Read Clipboard|TTS/i);
   assert.match(api.el.hotkeysGrid.innerHTML, /Jam: X\/Y pad/);
-  assert.match(api.el.hotkeysGrid.innerHTML, /Tap clock \(Med\.\)/);
+  assert.match(api.el.hotkeysGrid.innerHTML, /Right reel/);
+  assert.match(api.el.hotkeysGrid.innerHTML, /Obsidian · 2× Edit · Hold Jam/);
 
   // Shift+I toggles Player Info, Escape closes it
   const sheetCalls = [];
@@ -6271,4 +6252,305 @@ test('[beta/index.html] Launcher quick bar places Meditation right of Jam and su
   launcher.classList.add('hidden');
   ctx.clock.syncAmbientClockShell();
   assert.equal(window.document.body.classList.contains('launcher-meditation'), false);
+});
+
+test('[beta/index.html] Gestures help icon uses monochrome ? SVG and Jam Mode restores ambient button while keeping layers and loop alive in background', () => {
+  const html = readRepoFile('beta/index.html');
+  assert.match(html, /id="infoGuideTouchIco" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9\.1 8\.8a3 3 0 0 1 5\.83 1c0 2-2\.93 2\.7-2\.93 4\.4"\/><circle cx="12" cy="18" r="0\.95" fill="currentColor" stroke="none"\/><\/svg><\/span>/);
+  const jamSrc = readRepoFile('beta/js/jam.js');
+  assert.match(jamSrc, /touch:\s*'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9\.1 8\.8a3 3 0 0 1 5\.83 1c0 2-2\.93 2\.7-2\.93 4\.4"\/><circle cx="12" cy="18" r="0\.95" fill="currentColor" stroke="none"\/><\/svg>'/);
+  const keepaliveSrc = readRepoFile('beta/js/keepalive.js');
+  assert.match(keepaliveSrc, /Boolean\(isJamActive\?\.\(\)\)/);
+
+  const { api, window, advanceTime } = loadPlayerModule('beta/index.html');
+  window.Element = class Element {};
+  let coarse = true;
+  window.matchMedia = (q) => ({ matches: q === '(pointer: coarse)' ? coarse : false });
+
+  const makeStub = () => {
+    const classes = new Set();
+    const attrs = new Map();
+    const listeners = new Map();
+    return {
+      hidden: false,
+      style: {},
+      textContent: '',
+      listeners,
+      classList: {
+        add: (...cs) => cs.forEach((c) => classes.add(c)),
+        remove: (...cs) => cs.forEach((c) => classes.delete(c)),
+        toggle: (c, f) => (f === undefined ? (classes.has(c) ? classes.delete(c) : classes.add(c)) : (f ? classes.add(c) : classes.delete(c))),
+        contains: (c) => classes.has(c)
+      },
+      setAttribute: (k, v) => attrs.set(k, String(v)),
+      getAttribute: (k) => attrs.get(k) ?? null,
+      addEventListener: (t, fn) => {
+        if (!listeners.has(t)) listeners.set(t, []);
+        listeners.get(t).push(fn);
+      }
+    };
+  };
+
+  const winListeners = new Map();
+  const origAddWin = window.addEventListener.bind(window);
+  window.addEventListener = (t, fn, opts) => {
+    if (!winListeners.has(t)) winListeners.set(t, []);
+    winListeners.get(t).push(fn);
+    return origAddWin(t, fn, opts);
+  };
+
+  const fireVolFillStub = makeStub();
+  const fireVolPopStub = makeStub();
+  fireVolPopStub.querySelector = (sel) => (sel === '.jam-amb-vol-fill' ? fireVolFillStub : null);
+
+  const overlayStub = makeStub();
+  overlayStub.innerHTML = '';
+  overlayStub.querySelector = (sel) => (sel === '[data-jam-ambient-vol="fire"]' ? fireVolPopStub : null);
+  overlayStub.querySelectorAll = () => [];
+  api.el.jamOverlay = overlayStub;
+
+  const ambientEvents = [];
+  const ambientVolEvents = [];
+  let stopCalls = 0;
+  let keepaliveCalls = [];
+  const fakeEngine = {
+    stopAll: () => { stopCalls += 1; },
+    syncRunning: () => {},
+    setConfig: () => {},
+    setMasterVolume: () => {},
+    setSpatialMode: () => {},
+    getPlaybackPhase: () => ({ playing: true, loopStartTime: 0, loopDurSec: 8, currentTime: 0 })
+  };
+  const state = {
+    curVolume: 0.7,
+    bgNoiseOn: true,
+    bgNoiseVol: 0.35,
+    ambient: { purr: { on: true, vol: 0.4 }, fire: { on: false, vol: 0.4 } }
+  };
+  const ctx = {
+    el: api.el,
+    state,
+    ui: { showToast: () => {}, hideTooltip: () => {} },
+    sound: {
+      getSharedAudioCtx: () => null,
+      syncJamKeepalive: (on) => keepaliveCalls.push(on),
+      setBgNoise: (on, opts) => { state.bgNoiseOn = Boolean(on); ambientEvents.push(['noise', on, opts]); },
+      setBgNoiseVolume: (vol, persist) => { state.bgNoiseVol = vol; ambientVolEvents.push(['noise', vol, persist]); },
+      setAmbient: (kind, on, opts) => { state.ambient[kind].on = Boolean(on); ambientEvents.push([kind, on, opts]); },
+      setAmbientVolume: (kind, vol, persist) => { state.ambient[kind].vol = vol; ambientVolEvents.push([kind, vol, persist]); },
+      toggleAllAmbient: (opts) => {
+        const any = Boolean(state.bgNoiseOn || state.ambient.purr.on || state.ambient.fire.on);
+        if (any) {
+          state.bgNoiseOn = false;
+          state.ambient.purr.on = false;
+          state.ambient.fire.on = false;
+        } else {
+          state.bgNoiseOn = true;
+          state.ambient.purr.on = true;
+        }
+        ambientEvents.push(['all', !any, opts]);
+      }
+    }
+  };
+  window.TapeBeta.jamAudio.createJamAudioEngine = () => fakeEngine;
+  const jam = window.TapeBeta.jam.createJamController(ctx);
+  jam.init();
+  assert.match(overlayStub.innerHTML, /id="jamHotkeysTouchIco" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9\.1 8\.8a3 3 0 0 1 5\.83 1c0 2-2\.93 2\.7-2\.93 4\.4"\/><circle cx="12" cy="18" r="0\.95" fill="currentColor" stroke="none"\/><\/svg><\/span>/);
+  assert.doesNotMatch(overlayStub.innerHTML, /jamScenesBtn/);
+  assert.match(overlayStub.innerHTML, /id="jamAmbientWrap"/);
+  assert.match(overlayStub.innerHTML, /id="jamAmbientBtn"/);
+  assert.match(overlayStub.innerHTML, /id="jamAmbientPanel"/);
+  assert.match(overlayStub.innerHTML, /data-jam-ambient-vol="purr"/);
+  assert.match(overlayStub.innerHTML, /data-jam-ambient-vol="noise"/);
+  assert.match(overlayStub.innerHTML, /data-jam-ambient-vol="fire"/);
+  assert.match(overlayStub.innerHTML, /id="jamAccompPanel"/);
+
+  // Mobile: opening Jam keeps active ambient layers playing, and backgrounding does NOT stop baked loop
+  jam.open();
+  assert.equal(state.bgNoiseOn, true);
+  assert.equal(state.ambient.purr.on, true);
+  assert.equal(ambientEvents.length, 0);
+  stopCalls = 0;
+  jam.onVisibilityChange(true);
+  assert.equal(stopCalls, 0, 'OfflineAudioContext-baked loop keeps playing when backgrounded');
+  jam.onVisibilityChange(false);
+
+  // Holding an ambient layer icon opens its vertical volume slider, auto-enables layer, drags smoothly, and persists on release
+  const fireBtnDom = Object.assign(new window.Element(), {
+    classList: makeStub().classList,
+    getAttribute: (k) => (k === 'data-jam-ambient' ? 'fire' : null),
+    closest: (sel) => (sel.includes('[data-jam-ambient]') ? fireBtnDom : null)
+  });
+  overlayStub.listeners.get('pointerdown')[0]({ pointerType: 'touch', button: 0, pointerId: 77, clientY: 300, target: fireBtnDom });
+  advanceTime(280);
+  assert.equal(state.ambient.fire.on, true, 'Holding off ambient layer turns it on for audible volume adjustment');
+  assert.equal(fireVolPopStub.classList.contains('open'), true);
+  assert.equal(fireVolFillStub.style.height, '40%');
+  winListeners.get('pointermove')[0]({ pointerId: 77, clientY: 272 });
+  assert.equal(fireVolFillStub.style.height, '65%');
+  assert.deepEqual(JSON.parse(JSON.stringify(ambientVolEvents)), [['fire', 0.65, false]]);
+  winListeners.get('pointerup')[0]({ pointerId: 77 });
+  assert.equal(fireVolPopStub.classList.contains('open'), false);
+  assert.deepEqual(JSON.parse(JSON.stringify(ambientVolEvents)), [['fire', 0.65, false], ['fire', 0.65, true]]);
+  // Post-hold click is suppressed and does not turn fire off
+  overlayStub.listeners.get('click')[0]({ target: fireBtnDom });
+  assert.equal(state.ambient.fire.on, true);
+  jam.toggleAmbientLayer('fire');
+  assert.equal(state.ambient.fire.on, false);
+
+  // Ambient layer and global toggles work inside Jam Mode
+  jam.toggleAmbientLayer('fire');
+  assert.equal(state.ambient.fire.on, true);
+  jam.toggleAmbientAll();
+  assert.equal(state.bgNoiseOn, false);
+  assert.equal(state.ambient.purr.on, false);
+  assert.equal(state.ambient.fire.on, false);
+  jam.toggleAmbientAll();
+  assert.equal(state.bgNoiseOn, true);
+  assert.equal(state.ambient.purr.on, true);
+
+  // Closing Jam leaves active ambient layers unchanged
+  ambientEvents.length = 0;
+  jam.close();
+  assert.equal(state.bgNoiseOn, true);
+  assert.equal(state.ambient.purr.on, true);
+  assert.equal(state.ambient.fire.on, false);
+  assert.equal(ambientEvents.length, 0);
+
+  // Desktop also keeps active ambient playing during Jam and on exit
+  coarse = false;
+  ambientEvents.length = 0;
+  jam.open();
+  assert.equal(state.bgNoiseOn, true);
+  assert.equal(state.ambient.purr.on, true);
+  jam.close();
+  assert.equal(state.bgNoiseOn, true);
+  assert.equal(state.ambient.purr.on, true);
+  assert.equal(ambientEvents.length, 0);
+  assert.ok(keepaliveCalls.includes(false));
+});
+
+test('[beta/index.html] launcher-to-Jam stashes unstarted ambient prefs, keeps button off, and restores set on 1st click', () => {
+  const { api, window } = loadPlayerModule('beta/index.html');
+  window.Element = class Element {};
+  const makeAudioBuffer = (channels, length, sampleRate) => {
+    const chData = Array.from({ length: channels }, () => new Float32Array(length));
+    return { numberOfChannels: channels, length, sampleRate, getChannelData: (c) => chData[c] };
+  };
+  const makeParam = (val = 0) => ({
+    value: val,
+    setValueAtTime(v) { this.value = v; },
+    linearRampToValueAtTime(v) { this.value = v; },
+    setTargetAtTime(v) { this.value = v; },
+    cancelScheduledValues() {}
+  });
+  window.AudioContext = class {
+    constructor() { this.state = 'running'; this.currentTime = 0; this.sampleRate = 8000; this.destination = {}; }
+    createBuffer(c, l, sr) { return makeAudioBuffer(c, l, sr); }
+    createGain() { return { gain: makeParam(0), connect() {}, disconnect() {} }; }
+    createBiquadFilter() { return { type: 'lowpass', frequency: { value: 1100 }, connect() {}, disconnect() {} }; }
+    createBufferSource() { return { buffer: null, loop: false, connect() {}, disconnect() {}, start() {}, stop() {} }; }
+    resume() { return Promise.resolve(); }
+  };
+
+  const makeCls = () => {
+    const set = new Set();
+    return {
+      add: (...cs) => cs.forEach((c) => set.add(c)),
+      remove: (...cs) => cs.forEach((c) => set.delete(c)),
+      toggle: (c, f) => (f === undefined ? (set.has(c) ? set.delete(c) : set.add(c)) : (f ? set.add(c) : set.delete(c))),
+      contains: (c) => set.has(c)
+    };
+  };
+  const makeBtnStub = () => {
+    const attrs = new Map();
+    return {
+      classList: makeCls(),
+      style: {},
+      setAttribute: (k, v) => attrs.set(k, String(v)),
+      getAttribute: (k) => attrs.get(k) ?? null,
+      addEventListener() {}
+    };
+  };
+  const ambBtnStub = makeBtnStub();
+  const overlayStub = makeBtnStub();
+  overlayStub.innerHTML = '';
+  overlayStub.querySelector = (sel) => (sel === '#jamAmbientBtn' ? ambBtnStub : null);
+  overlayStub.querySelectorAll = () => [];
+  api.el.jamOverlay = overlayStub;
+
+  const state = {
+    curVolume: 0.7,
+    preMuteVol: 0.7,
+    isMuted: false,
+    mode: 0,
+    shuffleOn: false,
+    loopOn: false,
+    chimeOn: false,
+    bgNoiseOn: false,
+    bgNoiseVol: 0.35,
+    ambient: {
+      purr: { on: true, vol: 0.4 },
+      fire: { on: true, vol: 0.3 }
+    },
+    spatialMode: 0,
+    audioBalance: 0,
+    eqX: 0,
+    eqY: 0,
+    minimalView: false,
+    appClean: false,
+    minimalPinned: false,
+    radioOffsetMs: 0,
+    bgMode: 'black'
+  };
+  const ctx = {
+    el: api.el,
+    KEYS: { prefs: 'tape_prefs', bgColor: 'bgColor', init: 'tape_init', last: 'tape_last' },
+    MODES: { MODE_NORMAL: 0, MODE_RANDOM_PLUS: 1, MODE_RADIO: 2 },
+    state,
+    ui: { showToast() {}, hideTooltip() {}, setTip() {} },
+    clock: { getState: () => ({ analogClockOn: false, calendarOn: false, breathOn: false }), onPurrChange() {} }
+  };
+  ctx.sound = window.TapeBeta.sound.createSoundController(ctx);
+  ctx.library = window.TapeBeta.library.createLibraryController(ctx);
+  ctx.jam = window.TapeBeta.jam.createJamController(ctx);
+
+  // 1. Opening Jam from launcher with saved-but-unstarted prefs stays silent and keeps button OFF
+  ctx.jam.open();
+  assert.equal(state.ambient.purr.on, false);
+  assert.equal(state.ambient.fire.on, false);
+  assert.equal(ctx.sound.hasRunningAmbient(), false);
+  assert.equal(ambBtnStub.classList.contains('active'), false);
+  assert.equal(ambBtnStub.getAttribute('aria-pressed'), 'false');
+
+  // Saving unrelated prefs while stashed does NOT wipe saved ambient prefs on disk
+  ctx.library.savePrefs();
+  const savedPrefs = JSON.parse(window.localStorage.getItem('tape_prefs') || '{}');
+  assert.equal(savedPrefs.ambient.purr.on, true);
+  assert.equal(savedPrefs.ambient.fire.on, true);
+
+  // Closing without touching ambient restores unstarted prefs for later folder open
+  ctx.jam.close();
+  assert.equal(state.ambient.purr.on, true);
+  assert.equal(state.ambient.fire.on, true);
+  assert.equal(ctx.sound.hasRunningAmbient(), false);
+
+  // 2. Re-opening from launcher and clicking Ambient once immediately starts saved purr + fire
+  ctx.jam.open();
+  assert.equal(ambBtnStub.classList.contains('active'), false);
+  ctx.jam.toggleAmbientAll();
+  assert.equal(state.ambient.purr.on, true);
+  assert.equal(state.ambient.fire.on, true);
+  assert.equal(ctx.sound.hasRunningAmbient(), true);
+  assert.equal(ambBtnStub.classList.contains('active'), true);
+  assert.equal(ambBtnStub.getAttribute('aria-pressed'), 'true');
+  ctx.jam.close();
+
+  // 3. Opening Jam when ambient is ALREADY running keeps it playing and button active
+  assert.equal(ctx.sound.hasRunningAmbient(), true);
+  ctx.jam.open();
+  assert.equal(state.ambient.purr.on, true);
+  assert.equal(state.ambient.fire.on, true);
+  assert.equal(ambBtnStub.classList.contains('active'), true);
+  ctx.jam.close();
 });

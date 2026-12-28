@@ -141,7 +141,7 @@
     el.infoJamBtn?.addEventListener('click', () => {
       ctx.setSheets(false, false, false, false);
       if (el.jamOverlay?.classList.contains('open')) ctx.jam?.close?.();
-      else ctx.jam?.open?.({ fromMeditation: false });
+      else ctx.jam?.open?.();
     });
     el.infoMeditationBtn?.addEventListener('click', () => {
       ctx.setSheets(false, false, false, false);
@@ -175,7 +175,7 @@
     });
     el.launcherJamBtn?.addEventListener('click', (/** @type {MouseEvent} */ e) => {
       e.stopPropagation();
-      ctx.jam?.open?.({ fromMeditation: false });
+      ctx.jam?.open?.();
     });
     el.launcherMeditationBtn?.addEventListener('click', (/** @type {MouseEvent} */ e) => {
       e.stopPropagation();
@@ -479,6 +479,10 @@
         cycleJamKey: () => ctx.jam?.cycleKey?.(),
         cycleJamMelodyTimbre: () => ctx.jam?.cycleMelodyTimbre?.(),
         toggleJamMelodyTimbres: () => ctx.jam?.toggleMelodyTimbres?.(),
+        nextJamMotif: () => ctx.jam?.nextMotif?.(true),
+        toggleJamRandomMotif: () => ctx.jam?.toggleRandomMotifMode?.(true),
+        rerollJamRandomTimbre: () => ctx.jam?.rerollRandomTimbre?.(true),
+        randomizeJamMotif: () => ctx.jam?.randomizeMotif?.(true),
         cycleJamDrumPreset: () => ctx.jam?.cycleDrumPreset?.(),
         disableJamDrums: () => ctx.jam?.disableDrums?.(),
         toggleJamDrums: () => ctx.jam?.toggleDrums?.(),
@@ -488,8 +492,10 @@
         toggleJamAccomp: () => ctx.jam?.toggleAccomp?.(),
         toggleJamBass: () => ctx.jam?.toggleBass?.(true),
         cycleJamSpatial: () => ctx.jam?.cycleSpatialMode?.(),
+        toggleJamAmbient: () => ctx.jam?.toggleAmbientAll?.(),
         adjustJamVolume: (delta) => ctx.jam?.adjustMasterVolume?.(delta),
         toggleJamNotes: () => ctx.jam?.toggleNotesHidden?.(),
+        toggleJamPadFloat: () => ctx.jam?.togglePadFloat?.(true),
         tapJamCenter: () => ctx.jam?.tapCenter?.(),
         pressJamSpace: () => ctx.jam?.pressSpaceTempo?.(),
         releaseJamSpace: () => ctx.jam?.releaseSpaceTempo?.(),

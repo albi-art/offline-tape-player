@@ -67,8 +67,46 @@
     let pulseTaps = [];
     let pulseCooldownUntil = 0;
 
+    /** @type {{ noise: boolean, purr: boolean, fire: boolean } | null} */
+    let stashedAmbientSet = null;
+
     function hasAnyAmbientOn() {
       return Boolean(s.bgNoiseOn || s.ambient?.purr?.on || s.ambient?.fire?.on);
+    }
+
+    function hasRunningAmbient() {
+      return Boolean(
+        (s.bgNoiseOn && bgNoiseSrc) ||
+        (s.ambient?.purr?.on && ambientNodes.purr.src) ||
+        (s.ambient?.fire?.on && ambientNodes.fire.src)
+      );
+    }
+
+    function stashUnstartedAmbient() {
+      if (!hasAnyAmbientOn() || hasRunningAmbient()) return false;
+      keepalive.captureAmbientSet();
+      stashedAmbientSet = {
+        noise: Boolean(s.bgNoiseOn),
+        purr: Boolean(s.ambient?.purr?.on),
+        fire: Boolean(s.ambient?.fire?.on)
+      };
+      s.bgNoiseOn = false;
+      document.body.classList.remove('noise-on');
+      if (s.ambient?.purr) s.ambient.purr.on = false;
+      if (s.ambient?.fire) s.ambient.fire.on = false;
+      return true;
+    }
+
+    function restoreUnstartedAmbientPrefs() {
+      if (!stashedAmbientSet || hasAnyAmbientOn() || hasRunningAmbient()) {
+        stashedAmbientSet = null;
+        return;
+      }
+      const saved = stashedAmbientSet;
+      stashedAmbientSet = null;
+      s.bgNoiseOn = saved.noise;
+      if (s.ambient?.purr) s.ambient.purr.on = saved.purr;
+      if (s.ambient?.fire) s.ambient.fire.on = saved.fire;
     }
 
     /**
@@ -106,6 +144,7 @@
       getAudioCtx: () => chimeAudioCtx,
       hasAnyAmbientOn,
       isTtsActive: () => Boolean(ctx.tts?.getState?.().active && !ctx.tts?.getState?.().paused),
+      isJamActive: () => Boolean(ctx.jam?.isPlaying?.()),
       syncAmbientLayerGains,
       setBgNoise,
       setAmbient
@@ -159,6 +198,7 @@
      * @param {{persist?: boolean, silent?: boolean, fadeMs?: number}} [opts]
      */
     function setAmbient(kind, enable, { persist = true, silent = false, fadeMs = 1400 } = {}) {
+      stashedAmbientSet = null;
       const node = ambientNodes[kind];
       const state = s.ambient[kind];
       if (!enable && !keepalive.isDisablingAll() && state.on) keepalive.captureAmbientSet();
@@ -261,6 +301,7 @@
       clearTimeout(chimeSoundTimer);
       chimeSoundTimer = undefined;
       el.audio.volume = s.curVolume;
+      ctx.jam?.restoreFromChime?.(80);
     }
 
     /**
@@ -341,6 +382,7 @@
      * @param {{ persist?: boolean, silent?: boolean, fadeMs?: number }} [opts]
      */
     function setBgNoise(enable, { persist = true, silent = false, fadeMs = 1400 } = {}) {
+      stashedAmbientSet = null;
       if (!enable && !keepalive.isDisablingAll() && s.bgNoiseOn) keepalive.captureAmbientSet();
       s.bgNoiseOn = Boolean(enable);
       if (s.bgNoiseOn) keepalive.clearSleepSuppression();
@@ -487,12 +529,17 @@
       clearTimeout(duckRestoreTimer);
       clearTimeout(chimeSoundTimer);
       const isPlayingMusic = Boolean(el.audio.src && !el.audio.paused && s.curVolume > 0.01);
+      const isPlayingJam = Boolean(ctx.jam?.isPlaying?.() && (ctx.jam?.getState?.().masterVolume ?? 0.85) > 0.01);
       const suspendedTts = Boolean(ctx.tts?.suspendForChime?.());
-      const fadeOutMs = isPlayingMusic ? 1400 : 0;
+      const shouldDuck = isPlayingMusic || isPlayingJam;
+      const fadeOutMs = shouldDuck ? 1400 : 0;
       const chimeTailMs = isFullHour ? 3800 : 2500;
 
       if (isPlayingMusic) {
         rampAudioVolume(el.audio.volume, 0, fadeOutMs);
+      }
+      if (isPlayingJam) {
+        ctx.jam?.duckForChime?.(fadeOutMs);
       }
 
       chimeSoundTimer = window.setTimeout(() => {
@@ -505,7 +552,7 @@
         playChimeSound(isFullHour);
       }, fadeOutMs + 80);
 
-      if (isPlayingMusic || suspendedTts) {
+      if (shouldDuck || suspendedTts) {
         duckRestoreTimer = window.setTimeout(() => {
           duckRestoreTimer = undefined;
           if (suspendedTts) ctx.tts?.resumeFromChime?.();
@@ -514,6 +561,9 @@
               ? ctx.player.getTargetAudioVolume()
               : s.curVolume;
             rampAudioVolume(el.audio.volume, targetVol, 1500);
+          }
+          if (isPlayingJam) {
+            ctx.jam?.restoreFromChime?.(1500);
           }
         }, fadeOutMs + chimeTailMs);
       }
@@ -637,7 +687,8 @@
     function triggerHalfHourChime(force = false, forceFullHour = null, displayOverride = null) {
       let suppressChime = s.sleepWaitReturn;
       if (!force && !s.chimeOn || suppressChime) return;
-      if (!el.launcher.classList.contains('hidden')) return;
+      const jamOpen = Boolean(ctx.jam?.isOpen?.());
+      if (!jamOpen && !el.launcher.classList.contains('hidden')) return;
       const now = new Date();
       const isFullHour = forceFullHour !== null ? forceFullHour : now.getMinutes() === 0;
       let displayDate;
@@ -650,6 +701,7 @@
       }
       const visMs = isFullHour ? 8200 : 7000;
       showSheetClock(displayDate, visMs);
+      if (jamOpen) ctx.jam?.onChime?.(displayDate, visMs);
       runChimeAudioSequence(isFullHour);
     }
 
@@ -701,8 +753,13 @@
       resumeAmbientKeepalive: keepalive.resume,
       disableAllAmbient: keepalive.disableAllAmbient,
       toggleAllAmbient,
+      hasRunningAmbient,
+      stashUnstartedAmbient,
+      restoreUnstartedAmbientPrefs,
+      getStashedAmbientSet: () => stashedAmbientSet,
       onChimeChange: keepalive.onChimeChange,
       syncTtsKeepalive: keepalive.onTtsChange,
+      syncJamKeepalive: keepalive.onJamChange,
       suppressKeepaliveForSleep: keepalive.suppressForSleep,
       toggleAmbientFromHeadset: keepalive.toggleAmbientFromHeadset,
       runChimeAudioSequence,

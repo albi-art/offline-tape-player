@@ -834,15 +834,23 @@
     function savePrefs() {
       const cs = ctx.clock.getState();
       const previousPrefs = storage.getJson(KEYS.prefs);
+      const stashedAmb = ctx.sound?.getStashedAmbientSet?.() || null;
       storage.setJson(KEYS.prefs, {
         vol: s.isMuted ? s.preMuteVol : s.curVolume,
         mode: s.mode,
         shuffle: !!s.shuffleOn,
         loop: !!s.loopOn,
         chime: !!s.chimeOn,
-        noise: !!s.bgNoiseOn,
+        noise: stashedAmb ? !!stashedAmb.noise : !!s.bgNoiseOn,
         noiseVol: s.bgNoiseVol,
-        ...(isObj(s.ambient) ? { ambient: s.ambient } : {}),
+        ...(isObj(s.ambient) ? {
+          ambient: stashedAmb
+            ? {
+                purr: { ...s.ambient.purr, on: !!stashedAmb.purr },
+                fire: { ...s.ambient.fire, on: !!stashedAmb.fire }
+              }
+            : s.ambient
+        } : {}),
         spatial: s.spatialMode || 0,
         ...(s.audioBalance ? { balance: s.audioBalance } : {}),
         ...(s.eqX || s.eqY ? { eq: [s.eqX || 0, s.eqY || 0] } : {}),

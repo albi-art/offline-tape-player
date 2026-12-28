@@ -133,6 +133,7 @@
         if (ev === 'visibilitychange') {
           document.body.classList.toggle('tab-hidden', document.hidden);
           ctx.ui?.syncBgColor?.();
+          ctx.jam?.onVisibilityChange?.(Boolean(document.hidden));
           if (document.hidden) {
             markAway();
             ctx.player.stopReelLoop();
@@ -144,6 +145,7 @@
           }
         }
         if (!s.pickingFolder && (ev !== 'visibilitychange' || document.hidden)) ctx.library.persistCurrentProgress();
+        if (ev === 'pagehide') ctx.jam?.onVisibilityChange?.(true);
         if (ev === 'pagehide' || ev === 'beforeunload') ctx.tts?.stop?.({ immediate: true });
       });
     });

@@ -27,8 +27,17 @@
     let obsidianNote = '';
     let obsidianHeading = '';
     let obsArmed = false;
+    let obsExplicitEmpty = false;
     /** @type {number | undefined} */
     let obsArmTimer;
+    /** @type {number | undefined} */
+    let singleClickTimer;
+    const DOUBLE_TAP_MS = 300;
+
+    function clearSingleClickTimer() {
+      clearTimeout(singleClickTimer);
+      singleClickTimer = undefined;
+    }
 
     function disarmObsidianOpen() {
       obsArmed = false;
@@ -40,9 +49,9 @@
       if (!el.reelR) return;
       if (obsidianNote) {
         const target = obsidianHeading ? `${obsidianNote} #${obsidianHeading}` : obsidianNote;
-        setTip(el.reelR, `Click: Open "${target}" · Hold: Edit`);
+        setTip(el.reelR, `Click: "${target}" · 2×: Edit · Hold: Jam`);
       } else {
-        setTip(el.reelR, 'Click ×2: Open Obsidian · Hold: Set Note');
+        setTip(el.reelR, 'Click: Obsidian · 2×: Set Note · Hold: Jam');
       }
     }
 
@@ -51,9 +60,11 @@
       if (isObj(raw)) {
         obsidianNote = typeof raw.note === 'string' ? raw.note.trim() : '';
         obsidianHeading = typeof raw.heading === 'string' ? raw.heading.trim().replace(/^#+\s*/, '') : '';
+        obsExplicitEmpty = Boolean(!obsidianNote && raw.empty);
       } else {
         obsidianNote = '';
         obsidianHeading = '';
+        obsExplicitEmpty = false;
       }
       updateReelRTip();
     }
@@ -61,14 +72,21 @@
     /**
      * @param {string} note
      * @param {string} [heading]
+     * @param {{ explicit?: boolean }} [opts]
      */
-    function saveObsidianConfig(note, heading = '') {
+    function saveObsidianConfig(note, heading = '', opts = {}) {
+      clearSingleClickTimer();
       disarmObsidianOpen();
       obsidianNote = String(note || '').trim();
       obsidianHeading = String(heading || '').trim().replace(/^#+\s*/, '');
       if (obsidianNote) {
+        obsExplicitEmpty = false;
         storage.setJson(storageKey, { note: obsidianNote, heading: obsidianHeading });
+      } else if (opts?.explicit) {
+        obsExplicitEmpty = true;
+        storage.setJson(storageKey, { note: '', heading: '', empty: true });
       } else {
+        obsExplicitEmpty = false;
         storage.del(storageKey);
       }
       updateReelRTip();
@@ -76,6 +94,7 @@
 
     function openObsidianModal() {
       if (!el.obsPopup) return;
+      clearSingleClickTimer();
       disarmObsidianOpen();
       setSheets(false, false);
       if (el.obsNoteInput) el.obsNoteInput.value = obsidianNote;
@@ -94,9 +113,10 @@
     }
 
     function openObsidianNote() {
-      if (!obsidianNote && !obsArmed) {
+      const isCleanMode = Boolean(ctx.state?.appClean || el.playerCard?.classList?.contains?.('app-clean'));
+      if (!obsidianNote && !obsArmed && !obsExplicitEmpty && !isCleanMode) {
         obsArmed = true;
-        showToast('Click again to open Obsidian · Hold to set note');
+        showToast('Click again to open Obsidian · Double-click to set note');
         clearTimeout(obsArmTimer);
         obsArmTimer = window.setTimeout(disarmObsidianOpen, 2500);
         return '';
@@ -113,14 +133,28 @@
       bindHoldAction(el.reelR, {
         delayMs: 400,
         holdClass: false,
-        onClick: () => openObsidianNote(),
-        onHold: () => openObsidianModal()
+        onClick: () => {
+          if (singleClickTimer !== undefined) {
+            clearSingleClickTimer();
+            openObsidianModal();
+            return;
+          }
+          singleClickTimer = window.setTimeout(() => {
+            singleClickTimer = undefined;
+            openObsidianNote();
+          }, DOUBLE_TAP_MS);
+        },
+        onHold: () => {
+          clearSingleClickTimer();
+          disarmObsidianOpen();
+          ctx.jam?.open?.();
+        }
       });
       el.obsCloseBtn?.addEventListener('click', closeObsidianModal);
       el.obsCancelBtn?.addEventListener('click', closeObsidianModal);
       el.obsForm?.addEventListener('submit', (e) => {
         e.preventDefault();
-        saveObsidianConfig(el.obsNoteInput?.value || '', el.obsHeadingInput?.value || '');
+        saveObsidianConfig(el.obsNoteInput?.value || '', el.obsHeadingInput?.value || '', { explicit: true });
         closeObsidianModal();
       });
     }

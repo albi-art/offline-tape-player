@@ -628,8 +628,8 @@
           ]},
           { title: 'Clock & Ambient', keys: [
             ['Left reel', 'Clock · Calendar'],
+            ['Right reel', 'Obsidian · 2× Edit · Hold Jam'],
             ['Hold clock', 'Meditation'],
-            ['Tap clock (Med.)', 'Jam Mode'],
             ['Swipe clock/cat', '2D EQ pad'],
             ['Crown', 'Timer 1–60m'],
             ['Hold bg', 'Purr · Noise · Fire'],
@@ -693,6 +693,7 @@
             ['Hold dur', 'Loop track'],
             ['Vol rail', 'Scroll · Spatial · Bal'],
             ['Left reel', 'Clock · Calendar'],
+            ['Right reel', 'Obsidian · 2× Edit · Hold Jam'],
             ['Crown', 'Timer (Shift: 1m)'],
             ['Clock / cat', 'Meditation · EQ'],
             ['Hold bg', 'Purr · Noise · Fire'],
