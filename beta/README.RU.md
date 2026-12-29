@@ -126,6 +126,15 @@ BITRATE=96k FADE=2 ./tools/pack_tape.sh ./tracks acoustic_chill ./out
 curl -fsSL https://raw.githubusercontent.com/albi-art/offline-tape-player/refs/heads/main/tools/pack_tape.sh | sh
 ```
 
+## Сборка в один HTML (`../tools/build_single.py`)
+
+Собирает `stable` или `beta` в один автономный HTML-файл (`dist/single-player-<channel>.html` или `.min.html` с `--minify` через `npx html-minifier-terser`):
+
+```bash
+python3 tools/build_single.py stable          # или beta
+python3 tools/build_single.py stable --minify # сжатие через npx html-minifier-terser
+```
+
 ## Тесты
 
 Юнит-тесты без зависимостей (`node --test`).

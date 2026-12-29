@@ -99,6 +99,15 @@ Quick run
 curl -fsSL https://raw.githubusercontent.com/albi-art/offline-tape-player/refs/heads/main/tools/pack_tape.sh | sh
 ```
 
+## Single-File HTML (`tools/build_single.py`)
+
+Bundles `stable` or `beta` into a standalone single-file HTML (`dist/single-player-<channel>.html`, or `.min.html` with `--minify` via `npx html-minifier-terser`):
+
+```bash
+python3 tools/build_single.py stable          # or beta
+python3 tools/build_single.py stable --minify # minified via npx html-minifier-terser
+```
+
 ## Tests
 
 Zero-dependency Node unit tests (`node --test`).

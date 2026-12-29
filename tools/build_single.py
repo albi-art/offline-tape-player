@@ -4,7 +4,10 @@
 import argparse
 from pathlib import Path
 import re
+import shutil
+import subprocess
 import sys
+import tempfile
 
 
 def inline_html_assets(src_html_path: Path, out_html_path: Path) -> None:
@@ -52,6 +55,30 @@ def inline_html_assets(src_html_path: Path, out_html_path: Path) -> None:
     out_html_path.write_text(html, encoding="utf-8")
 
 
+def minify_html(in_html_path: Path, out_html_path: Path) -> None:
+    npx = shutil.which("npx")
+    if not npx:
+        raise RuntimeError("--minify requires npx (Node.js) in PATH.")
+    out_html_path.parent.mkdir(parents=True, exist_ok=True)
+    subprocess.run(
+        [
+            npx,
+            "--yes",
+            "html-minifier-terser",
+            "--collapse-whitespace",
+            "--remove-comments",
+            "--minify-css",
+            "true",
+            "--minify-js",
+            "true",
+            str(in_html_path),
+            "-o",
+            str(out_html_path),
+        ],
+        check=True,
+    )
+
+
 def resolve_source_html(root: Path, channel: str) -> Path:
     if channel == "stable":
         return root / "stable" / "index.html"
@@ -86,6 +113,12 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
         type=Path,
         help="Output HTML path (defaults to dist/single-player-<channel>.html).",
     )
+    parser.add_argument(
+        "-m",
+        "--minify",
+        action="store_true",
+        help="Minify output HTML via npx html-minifier-terser (defaults to dist/single-player-<channel>.min.html).",
+    )
     args = parser.parse_args(argv)
 
     root = args.root.resolve() if args.root else Path(__file__).resolve().parent.parent
@@ -114,10 +147,11 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
         else:
             channel = "stable"
 
+    suffix = ".min.html" if args.minify else ".html"
     out_html = (
         args.output.resolve()
         if args.output
-        else (root / "dist" / f"single-player-{channel}.html")
+        else (root / "dist" / f"single-player-{channel}{suffix}")
     )
 
     args.resolved_root = root
@@ -133,6 +167,22 @@ def main(argv: list[str] | None = None) -> int:
     if not src_html.exists():
         print(f"Error: {src_html} not found", file=sys.stderr)
         return 1
+
+    if args.minify:
+        try:
+            with tempfile.TemporaryDirectory() as tmp_dir:
+                tmp_path = Path(tmp_dir) / f"single-player-{args.resolved_channel}.html"
+                inline_html_assets(src_html, tmp_path)
+                raw_size = tmp_path.stat().st_size
+                minify_html(tmp_path, args.resolved_out)
+        except (RuntimeError, subprocess.CalledProcessError) as exc:
+            print(f"Error: {exc}", file=sys.stderr)
+            return 1
+        print(
+            f"Built [{args.resolved_channel}] minified single-file HTML: "
+            f"{args.resolved_out} ({args.resolved_out.stat().st_size} bytes, from {raw_size} bytes)"
+        )
+        return 0
 
     inline_html_assets(src_html, args.resolved_out)
     print(
