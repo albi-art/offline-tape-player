@@ -4193,8 +4193,8 @@ test('[beta/index.html] Jam Mode lifecycle: radio solo motif, 5-min rotation, 1-
   window.HTMLElement = class HTMLElement extends window.Element {};
 
   // Static audit: zero requestAnimationFrame / shadowBlur / drop-shadow in Jam files; blur only on .jam-zen-backdrop
-  const jamSrc = readRepoFile('beta/js/jam.js');
-  const jamAudioSrc = readRepoFile('beta/js/jam-audio.js');
+  const jamSrc = readRepoFile('beta/js/jam/jam.js');
+  const jamAudioSrc = readRepoFile('beta/js/jam/jam-audio.js');
   const jamCssSrc = readRepoFile('beta/css/jam.css');
   assert.doesNotMatch(jamSrc, /requestAnimationFrame|shadowBlur/);
   assert.doesNotMatch(jamAudioSrc, /requestAnimationFrame/);
@@ -6259,9 +6259,9 @@ test('[beta/index.html] Launcher quick bar places Meditation right of Jam and su
 test('[beta/index.html] Gestures help icon uses monochrome ? SVG and Jam Mode restores ambient button while keeping layers and loop alive in background', () => {
   const html = readRepoFile('beta/index.html');
   assert.match(html, /id="infoGuideTouchIco" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9\.1 8\.8a3 3 0 0 1 5\.83 1c0 2-2\.93 2\.7-2\.93 4\.4"\/><circle cx="12" cy="18" r="0\.95" fill="currentColor" stroke="none"\/><\/svg><\/span>/);
-  const jamSrc = readRepoFile('beta/js/jam.js');
+  const jamSrc = readRepoFile('beta/js/jam/jam.js');
   assert.match(jamSrc, /touch:\s*'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9\.1 8\.8a3 3 0 0 1 5\.83 1c0 2-2\.93 2\.7-2\.93 4\.4"\/><circle cx="12" cy="18" r="0\.95" fill="currentColor" stroke="none"\/><\/svg>'/);
-  const keepaliveSrc = readRepoFile('beta/js/keepalive.js');
+  const keepaliveSrc = readRepoFile('beta/js/core/audio/keepalive.js');
   assert.match(keepaliveSrc, /Boolean\(isJamActive\?\.\(\)\)/);
 
   const { api, window, advanceTime } = loadPlayerModule('beta/index.html');
