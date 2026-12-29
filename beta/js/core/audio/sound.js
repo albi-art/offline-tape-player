@@ -219,7 +219,7 @@
           keepalive.sync();
           ctx.library.savePrefs();
           console.error(`Unable to play ${node.label.toLowerCase()} audio`, error);
-          showToast(`${node.label}: playback failed`);
+          showToast(`${node.label}: playback failed`, 2500, { recallable: true });
         };
         try {
           const audioCtx = getSharedAudioCtx();

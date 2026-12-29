@@ -300,9 +300,9 @@
 
         if (!sessionSkipped && (urlSnap || generatedNewRadioState) && s.initSnapshot) {
           const savedDirectly = await writeStateB64File(encodeInitSnapshotB64(s.initSnapshot));
-          showToast((savedDirectly ? '_state.b64 saved' : '_state.b64 downloaded') + (maskNote ? ` · ${maskNote}` : ''), maskNote ? 4000 : 1500);
+          showToast((savedDirectly ? '_state.b64 saved' : '_state.b64 downloaded') + (maskNote ? ` · ${maskNote}` : ''), maskNote ? 4000 : 1500, { recallable: Boolean(maskNote) });
         } else if (maskNote) {
-          showToast(maskNote, 4000);
+          showToast(maskNote, 4000, { recallable: true });
         }
       } finally {
         setFolderLoading(false);

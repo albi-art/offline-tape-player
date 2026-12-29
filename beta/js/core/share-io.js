@@ -122,8 +122,9 @@
       const sec = Math.round((Date.now() - awaySinceMs) / 1000);
       awaySinceMs = 0;
       if (s.chimeOn && sec >= 900 && el.launcher.classList.contains('hidden')) {
-        showToast(`Away · ${formatCompactDuration(sec)}`, 10000);
+        showToast(`Away · ${formatCompactDuration(sec)}`, 10000, { recallable: true });
       }
+      ctx.ui?.onToastHostVisible?.();
     };
     window.addEventListener('blur', markAway);
     window.addEventListener('focus', notifyReturnIfAway);
@@ -140,6 +141,7 @@
             ctx.clock.stopAnalogClockLoop();
           } else {
             notifyReturnIfAway();
+            ctx.ui?.onToastHostVisible?.();
             ctx.clock.onTabVisible();
             if (!el.audio.paused) ctx.player.startReelLoop();
           }

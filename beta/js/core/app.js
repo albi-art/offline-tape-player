@@ -170,7 +170,7 @@
   // Startup
   // =========================================================================
 
-  const { showToast, replayLastToast, hideRecallDot, showSliderToast, showTimerNoteToast, showTtsToast, hideTtsToast } = createToast(el.toast, {
+  const { showToast, replayLastToast, hideRecallDot, onToastHostVisible, showSliderToast, showTimerNoteToast, showTtsToast, hideTtsToast } = createToast(el.toast, {
     recallDotEl: el.toastRecallDot,
     canShowRecallDot: () => !ctx?.clock?.getState?.().breathOn && !ctx?.jam?.isZenMode?.()
   });
@@ -343,7 +343,7 @@
     ALLOWED_EXTS,
     MODES: { MODE_NORMAL, MODE_RANDOM_PLUS, MODE_RADIO },
     state: appState,
-    ui: { showToast, replayLastToast, hideRecallDot, showSliderToast, showTimerNoteToast, showTtsToast, hideTtsToast, setTip, hideTooltip, bindTooltips, renderQrPopup, closeQrPopup, getCurrentQrLink, syncBgColor, setBgColor, setBgMode, syncBgImageUI, loadBgColor },
+    ui: { showToast, replayLastToast, hideRecallDot, onToastHostVisible, showSliderToast, showTimerNoteToast, showTtsToast, hideTtsToast, setTip, hideTooltip, bindTooltips, renderQrPopup, closeQrPopup, getCurrentQrLink, syncBgColor, setBgColor, setBgMode, syncBgImageUI, loadBgColor },
     setSheets: (/** @type {boolean} */ plOpen, /** @type {boolean} */ abOpen, /** @type {boolean} */ hkOpen, /** @type {boolean} */ infoOpen) => setSheets(plOpen, abOpen, hkOpen, infoOpen),
     toggleAboutHeading: (/** @type {Element | null} */ hEl, /** @type {boolean | undefined} */ forceOpen) => toggleAboutHeading(hEl, forceOpen)
   };

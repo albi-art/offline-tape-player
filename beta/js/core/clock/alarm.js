@@ -347,7 +347,7 @@
       };
       ringOnce();
       if (note) {
-        showToast(note, 9000);
+        showToast(note, 9000, { recallable: true });
         timers.set('speech', () => {
           if (!clockTimerRinging) return;
           speakTimerNote(note, () => {

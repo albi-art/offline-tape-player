@@ -93,7 +93,7 @@
       const token = ++customBgToken;
       const res = await prepareFolderBg(file);
       if (token !== customBgToken) { if ('url' in res) URL.revokeObjectURL(res.url); return; }
-      if ('error' in res) { showToast(res.error); return; }
+      if ('error' in res) { showToast(res.error, 3000, { recallable: true }); return; }
       if (customBgUrl) URL.revokeObjectURL(customBgUrl);
       customBgUrl = res.url;
       s.bgCustomImageUrl = res.url;
@@ -122,7 +122,7 @@
 
       const res = await prepareFolderBg(file);
       if (token !== folderBgToken) { if ('url' in res) URL.revokeObjectURL(res.url); return; }
-      if ('error' in res) { showToast(res.error); return; }
+      if ('error' in res) { showToast(res.error, 3000, { recallable: true }); return; }
 
       folderBgUrl = res.url;
       s.bgFolderImageUrl = res.url;

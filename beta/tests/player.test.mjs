@@ -2283,7 +2283,7 @@ test('[beta/index.html] Launcher quick bar places Meditation right of Jam and su
   assert.equal(window.document.body.classList.contains('launcher-meditation'), false);
 });
 
-test('[beta/index.html] toast recall dot and T hotkey replay last notice without disturbing Zen/Meditation or interactive toasts', () => {
+test('[beta/index.html] toast recall dot and T hotkey replay only important notices with age prefix', () => {
   const { window, advanceTime } = loadPlayerModule('beta/index.html');
   window.HTMLElement = class HTMLElement {};
   const makeEl = () => {
@@ -2315,46 +2315,60 @@ test('[beta/index.html] toast recall dot and T hotkey replay last notice without
     canShowRecallDot: () => allowDot
   });
 
-  // 1. After toast fades out, recall dot appears for 9s then hides
-  toastApi.showToast('Session skipped: folder changed', 1500);
-  assert.equal(toastEl.classList.contains('show'), true);
+  // 1. Ephemeral toasts do NOT show the recall dot or become recallable
+  toastApi.showToast('Volume: 80%', 1000);
+  advanceTime(1000);
   assert.equal(recallDotEl.classList.contains('show'), false);
-  advanceTime(1500);
-  assert.equal(toastEl.classList.contains('show'), false);
+  assert.equal(toastApi.replayLastToast(), false);
+
+  // 2. Missed reminder firing while tab is hidden shows the dot on return
+  window.document.hidden = true;
+  toastApi.showToast('Drink water', 2000, { recallable: true });
+  advanceTime(2000);
+  assert.equal(recallDotEl.classList.contains('show'), false);
+  window.document.hidden = false;
+  toastApi.onToastHostVisible();
   assert.equal(recallDotEl.classList.contains('show'), true);
   assert.equal(recallDotEl.getAttribute('aria-hidden'), 'false');
 
-  // 2. Tapping dot replays toast for 2600ms and does not re-show dot afterward
-  recallDotEl.emit('click');
+  // 3. Recallable Away notice shows dot for 30s; ephemeral toast does not clobber it
+  toastApi.showToast('Away · 25m', 1500, { recallable: true });
   assert.equal(recallDotEl.classList.contains('show'), false);
+  advanceTime(1500);
+  assert.equal(recallDotEl.classList.contains('show'), true);
+  toastApi.showToast('Timer: Off', 1000);
+  assert.equal(recallDotEl.classList.contains('show'), false);
+  advanceTime(1000);
+  assert.equal(recallDotEl.classList.contains('show'), true, 'Ephemeral toast must restore pending recall dot');
+  advanceTime(29000);
+  assert.equal(recallDotEl.classList.contains('show'), false, 'Recall dot expires after 30s window');
+
+  // 4. Replaying 10m later shows relative age prefix and ignores ephemeral toasts
+  advanceTime(10 * 60 * 1000 - 30000);
+  recallDotEl.emit('click');
   assert.equal(toastEl.classList.contains('show'), true);
-  assert.equal(toastEl.textContent, 'Session skipped: folder changed');
-  advanceTime(2599);
-  assert.equal(toastEl.classList.contains('show'), true);
-  advanceTime(2);
+  assert.equal(toastEl.textContent, '10m ago: Away · 25m');
+
+  // 5. Pressing replay again while replay toast is showing steps to earlier important notice
+  assert.equal(toastApi.replayLastToast(), true);
+  assert.match(toastEl.textContent, /^\d+m ago: Drink water$/);
+  advanceTime(3300);
   assert.equal(toastEl.classList.contains('show'), false);
   assert.equal(recallDotEl.classList.contains('show'), false);
 
-  // 3. Normal expiry hides dot after 9s
-  toastApi.showToast('Muted', 1000);
-  advanceTime(1000);
-  assert.equal(recallDotEl.classList.contains('show'), true);
-  advanceTime(9000);
-  assert.equal(recallDotEl.classList.contains('show'), false);
-
-  // 4. Suppressed in Meditation / Zen Mode
+  // 6. Suppressed in Meditation / Zen Mode
   allowDot = false;
-  toastApi.showToast('Chime: ON', 1000);
+  toastApi.showToast('Session skipped: folder changed', 1000, { recallable: true });
   advanceTime(1000);
   assert.equal(recallDotEl.classList.contains('show'), false);
   allowDot = true;
 
-  // 5. Does not clobber an active interactive toast
+  // 7. Does not clobber an active interactive toast
   toastEl.classList.add('interactive', 'show');
   assert.equal(toastApi.replayLastToast(), false);
   toastEl.classList.remove('interactive', 'show');
 
-  // 6. Hotkey T replays in both Player Mode and Jam Mode; Shift+T still toggles Chime
+  // 8. Hotkey T replays in both Player Mode and Jam Mode; Shift+T still toggles Chime
   const keyListeners = [];
   const origAdd = window.addEventListener;
   window.addEventListener = (t, fn) => { if (t === 'keydown') keyListeners.push(fn); return origAdd?.(t, fn); };

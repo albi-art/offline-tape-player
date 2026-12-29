@@ -235,7 +235,7 @@
         applyInactiveMask('');
         s.tracks.forEach((/** @type {any} */ _, /** @type {number} */ i) => ctx.playlist.updatePlaylistItem(i));
         ctx.playlist.updateCountUI();
-        showToast('Session skipped: folder changed', 4000);
+        showToast('Session skipped: folder changed', 4000, { recallable: true });
         return;
       }
       let maskStatus = '';
@@ -283,7 +283,7 @@
         }
       }
       const maskNote = sessionMaskNote(maskStatus);
-      showToast(maskNote || (enableRadio ? 'Session applied · Radio on' : 'Session applied'), maskNote ? 4000 : 1500);
+      showToast(maskNote || (enableRadio ? 'Session applied · Radio on' : 'Session applied'), maskNote ? 4000 : 1500, { recallable: Boolean(maskNote) });
     }
 
     /** @param {string} rawText */
