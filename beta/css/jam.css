@@ -89,6 +89,7 @@ body.jam-open {
 }
 #jamTimbreRow { z-index: 10; }
 #jamUnlockBar { z-index: 20; }
+#jamUnlockBar:has(.jam-stop-wrap.pulling) { z-index: 130; }
 
 .jam-pill-group {
   display: flex;
@@ -670,7 +671,7 @@ body.jam-open {
   display: inline-flex;
 }
 .jam-stop-wrap.pulling {
-  z-index: 45;
+  z-index: 130;
 }
 .jam-groove-toggle {
   display: none;
@@ -990,8 +991,8 @@ body.jam-open {
 .jam-master-vol-pop.spatial-on .jam-amb-vol-fill { background-color: rgba(var(--accent-rgb), 0.22); }
 .jam-master-vol-pop.spatial-hrtf .jam-amb-vol-fill { background-color: rgba(var(--accent-rgb), 0.28); }
 .jam-spatial-btn {
-  width: 40px;
-  height: 30px;
+  width: 42px;
+  height: 42px;
   padding: 0;
   border-radius: 999px;
   background-color: rgba(var(--surface-rgb), 0.56);
@@ -1005,8 +1006,8 @@ body.jam-open {
   transition: opacity 0.16s ease, background-color 0.14s ease, color 0.14s ease;
 }
 .jam-spatial-btn svg {
-  width: 23px;
-  height: 23px;
+  width: 21px;
+  height: 21px;
   fill: none;
   stroke: currentColor;
   stroke-width: 1.55;
@@ -1068,7 +1069,7 @@ body.jam-open {
   flex-direction: column;
 }
 
-@media (max-width: 600px) {
+@media (max-width: 600px), (max-height: 560px) {
   .jam-orbit-stage {
     --jam-pad: min(calc(100vw - 134px), 42dvh, 226px);
     --jam-ring: calc(var(--jam-pad) / 2 + 34px);
@@ -1170,5 +1171,42 @@ body.jam-open {
   .jam-hotkeys-btn {
     right: 24px;
     bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+@media (max-height: 520px) {
+  .jam-orbit-stage {
+    --jam-pad: min(44vw, 42dvh, 200px);
+    --jam-ring: calc(var(--jam-pad) / 2 + 28px);
+    width: calc(var(--jam-ring) * 2 + 44px);
+    height: calc(var(--jam-ring) * 2 + 44px);
+    margin-bottom: 18px;
+  }
+  #jamCenter {
+    transform: translate(-50%, -50%) rotate(var(--a)) translateY(calc(-1 * var(--jam-ring) - 38px)) rotate(calc(-1 * var(--a)));
+  }
+  .jam-rate-btn {
+    transform: translate(-50%, -50%) translate(44px, calc(var(--jam-ring) + 38px));
+  }
+  .jam-exit-btn,
+  .jam-bottom-bar,
+  .jam-hotkeys-btn {
+    bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .jam-bpm-btn.swinging .jam-tempo-arm,
+  .jam-icon-pill.dice-rolling svg,
+  #jamAccompBtn.waiting,
+  #jamAccompBtn.waiting svg,
+  .jam-key-pill.waiting {
+    animation: none;
+  }
+  .jam-xy-canvas,
+  .jam-xy-wrap::before,
+  .jam-strip-seg,
+  .jam-sand-grain {
+    transition: none;
   }
 }

@@ -69,15 +69,43 @@
     }, { passive: false });
   }
 
-  /** @param {HTMLElement | null} toastEl */
-  function createToast(toastEl) {
+  /**
+   * @param {HTMLElement | null} toastEl
+   * @param {{ recallDotEl?: HTMLElement | null, canShowRecallDot?: (() => boolean) | null, recallWindowMs?: number, replayDurationMs?: number }} [opts]
+   */
+  function createToast(toastEl, opts = {}) {
+    const { recallDotEl = null, canShowRecallDot = null, recallWindowMs = 9000, replayDurationMs = 2600 } = opts;
     /** @type {number | undefined} */
     let toastTimer;
     /** @type {number | undefined} */
     let pendingSliderTimer;
     /** @type {number | undefined} */
     let ttsHideTimer;
+    /** @type {number | undefined} */
+    let recallDotTimer;
+    let lastToastMsg = '';
     let noticeUntil = 0;
+
+    function hideRecallDot() {
+      clearTimeout(recallDotTimer);
+      recallDotTimer = undefined;
+      if (!recallDotEl) return;
+      recallDotEl.classList?.remove('show');
+      recallDotEl.setAttribute?.('aria-hidden', 'true');
+    }
+
+    function showRecallDot() {
+      if (!recallDotEl || !lastToastMsg) return;
+      if (canShowRecallDot && !canShowRecallDot()) {
+        hideRecallDot();
+        return;
+      }
+      clearTimeout(recallDotTimer);
+      recallDotEl.classList?.add('show');
+      recallDotEl.setAttribute?.('aria-hidden', 'false');
+      recallDotTimer = window.setTimeout(hideRecallDot, recallWindowMs);
+    }
+
     /** @type {(() => void) | null} */
     let cleanupPromptMenu = null;
     const clearPromptMenu = () => {
@@ -97,21 +125,40 @@
     /**
      * @param {string} msg
      * @param {number} [durationMs]
+     * @param {{ isReplay?: boolean }} [toastOpts]
      */
-    function showToast(msg, durationMs = 1500) {
+    function showToast(msg, durationMs = 1500, { isReplay = false } = {}) {
       if (!toastEl) return;
+      const text = String(msg ?? '');
+      if (text) lastToastMsg = text;
+      hideRecallDot();
       clearPromptMenu();
       clearTimeout(ttsHideTimer);
       ttsHideTimer = undefined;
       ttsDom = null;
       toastEl.onclick = null;
       toastEl.classList.remove('interactive', 'toast-timer-note', 'toast-timer-prompt', 'has-saved-notes', 'note-menu-open', 'toast-tts', 'tts-clean');
-      toastEl.textContent = msg;
+      toastEl.textContent = text;
       toastEl.classList.add('show');
       clearTimeout(toastTimer);
       noticeUntil = Date.now() + durationMs;
-      toastTimer = window.setTimeout(() => toastEl.classList.remove('show'), durationMs);
+      toastTimer = window.setTimeout(() => {
+        toastEl.classList.remove('show');
+        if (!isReplay && text) showRecallDot();
+      }, durationMs);
     }
+
+    function replayLastToast() {
+      if (!lastToastMsg) return false;
+      if (toastEl?.classList?.contains('interactive') && toastEl.classList.contains('show')) return false;
+      showToast(lastToastMsg, replayDurationMs, { isReplay: true });
+      return true;
+    }
+
+    recallDotEl?.addEventListener?.('click', (e) => {
+      e.stopPropagation();
+      replayLastToast();
+    });
 
     /**
      * @param {{ label: string, onNudge: (deltaMs: number) => void, onReset?: () => void, getLabel?: () => string, getValue?: () => number, minValue?: number, maxValue?: number, durationMs?: number, deferWhileToast?: boolean, shouldShow?: () => boolean }} opts
@@ -125,6 +172,7 @@
         }, noticeUntil - Date.now());
         return;
       }
+      hideRecallDot();
       const { label, onNudge, onReset, getLabel, getValue, minValue = -2000, maxValue = 2000, durationMs = 4000 } = opts;
       noticeUntil = 0;
       const labelBtn = document.createElement('button');
@@ -199,6 +247,7 @@
      */
     function showTimerNoteToast(opts) {
       if (!toastEl) return;
+      hideRecallDot();
       clearPromptMenu();
       clearTimeout(pendingSliderTimer);
       clearTimeout(toastTimer);
@@ -238,6 +287,7 @@
       const finalizeNote = (raw) => trimAtWord(String(raw || '').replace(/\s+/g, ' ').trim()).trim();
 
       const hideInteractiveToast = () => {
+        hideRecallDot();
         clearPromptMenu();
         clearTimeout(toastTimer);
         toastTimer = undefined;
@@ -658,6 +708,7 @@
      */
     function showTtsToast(opts) {
       if (!toastEl) return;
+      hideRecallDot();
       clearPromptMenu();
       clearTimeout(pendingSliderTimer);
       clearTimeout(toastTimer);
@@ -744,6 +795,7 @@
 
     function hideTtsToast() {
       if (!toastEl?.classList?.contains('toast-tts')) return;
+      hideRecallDot();
       clearPromptMenu();
       clearTimeout(toastTimer);
       toastTimer = undefined;
@@ -758,7 +810,7 @@
       }, 300);
     }
 
-    return { showToast, showSliderToast, showTimerNoteToast, showTtsToast, hideTtsToast };
+    return { showToast, replayLastToast, hideRecallDot, showSliderToast, showTimerNoteToast, showTtsToast, hideTtsToast };
   }
 
   /**

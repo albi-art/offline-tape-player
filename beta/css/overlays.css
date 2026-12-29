@@ -65,13 +65,59 @@
 .qr-zip-btn:disabled { opacity: 0.55; cursor: wait; }
 
 .toast {
-  position: absolute; left: 50%; bottom: calc(100% + 22px); z-index: 200;
+  position: fixed; left: 50%; bottom: calc(276px + env(safe-area-inset-bottom, 0px)); z-index: 240;
   transform: translate(-50%, 6px); background-color: var(--surface-2); border: 1px solid var(--border); color: var(--text);
   font-size: 12px; font-weight: 500; padding: 6px 12px; border-radius: 999px;
   box-shadow: 0 10px 26px rgba(0, 0, 0, 0.6); opacity: 0; pointer-events: none;
   transition: opacity 0.18s ease, transform 0.18s ease; max-width: calc(100vw - 32px); text-align: center;
 }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
+body.jam-open .toast {
+  bottom: auto; top: calc(18px + env(safe-area-inset-top, 0px));
+  transform: translate(-50%, -6px);
+}
+body.jam-open .toast.show { transform: translate(-50%, 0); }
+body.launcher-meditation .toast {
+  bottom: calc(36px + env(safe-area-inset-bottom, 0px));
+}
+body:not(.jam-open):not(.launcher-meditation):has(.fullscreen-launcher:not(.hidden)) .toast {
+  bottom: calc(96px + env(safe-area-inset-bottom, 0px));
+}
+.toast-recall-dot {
+  display: none;
+  position: fixed; left: 50%; bottom: calc(272px + env(safe-area-inset-bottom, 0px)); z-index: 235;
+  width: 36px; height: 36px; padding: 0; border-radius: 50%;
+  background: transparent;
+  transform: translateX(-50%);
+  align-items: center; justify-content: center;
+  opacity: 0; pointer-events: none;
+  touch-action: manipulation;
+  transition: opacity 0.45s ease;
+}
+.toast-recall-dot::after {
+  content: ''; width: 4.5px; height: 4.5px; border-radius: 50%;
+  background-color: var(--accent-hi); opacity: 0.22;
+}
+.toast-recall-dot.show { opacity: 1; pointer-events: auto; }
+.toast-recall-dot.show::after { animation: toastRecallBreathe 2.8s ease-in-out infinite; }
+@keyframes toastRecallBreathe {
+  0%, 100% { opacity: 0.18; transform: scale(0.9); }
+  50% { opacity: 0.62; transform: scale(1.15); }
+}
+body.jam-open .toast-recall-dot {
+  bottom: auto; top: calc(14px + env(safe-area-inset-top, 0px));
+}
+body.meditation-bg .toast-recall-dot,
+body.launcher-meditation .toast-recall-dot,
+body:has(#jamOverlay.zen-mode) .toast-recall-dot {
+  opacity: 0 !important; pointer-events: none !important;
+}
+@media (hover: none) and (pointer: coarse) {
+  .toast-recall-dot { display: inline-flex; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .toast-recall-dot.show::after { animation: none; opacity: 0.45; }
+}
 .toast.interactive.show {
   pointer-events: auto;
   display: flex; align-items: center;
@@ -306,11 +352,11 @@
 
 .ui-tooltip {
   position: fixed; left: 0; top: 0; z-index: 260;
-  max-width: calc(100vw - 20px);
-  padding: 6px 11px; border-radius: 999px;
+  max-width: min(360px, calc(100vw - 20px));
+  padding: 6px 11px; border-radius: 14px;
   background-color: var(--surface-2); border: 1px solid var(--border); color: var(--text-2);
   font-size: 12px; font-weight: 500; line-height: 1.3;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  white-space: normal; text-align: center; text-wrap: balance;
   box-shadow: 0 10px 24px rgba(0, 0, 0, 0.6);
   opacity: 0; pointer-events: none;
   transform: translate3d(0, 4px, 0);

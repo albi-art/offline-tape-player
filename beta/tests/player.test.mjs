@@ -1367,6 +1367,19 @@ test('[beta/index.html] swipe up anywhere on player card opens playlist includin
   swipeUp(3, 350);
   assert.equal(playlistOpens, 3);
   assert.equal(clockCalls.length, 0);
+
+  // 3. Holding #curTime (e.g. to open QR popup) must not arm card swipe
+  const curTimeTarget = Object.assign(new window.Element(), {
+    closest: (sel) => (sel.includes('#curTime') ? curTimeTarget : null)
+  });
+  dispatchCard('pointerdown', { target: curTimeTarget, pointerId: 4, pointerType: 'mouse', button: 0, clientX: 140, clientY: 460 });
+  dispatchCard('pointermove', { target: api.el.playerCard, pointerId: 4, pointerType: 'mouse', buttons: 1, clientX: 140, clientY: 400 });
+  assert.equal(playlistOpens, 3);
+
+  // 4. Lost pointerup on an overlay must not trigger swipe on subsequent mouse hover (buttons: 0)
+  dispatchCard('pointerdown', { pointerId: 5, pointerType: 'mouse', button: 0, clientX: 220, clientY: 460 });
+  dispatchCard('pointermove', { pointerId: 5, pointerType: 'mouse', buttons: 0, clientX: 220, clientY: 400 });
+  assert.equal(playlistOpens, 3);
 });
 
 test('[beta/index.html] tape arc shows track title tooltip in Clean Mode while other tooltips stay hidden', () => {
@@ -2268,4 +2281,108 @@ test('[beta/index.html] Launcher quick bar places Meditation right of Jam and su
   launcher.classList.add('hidden');
   ctx.clock.syncAmbientClockShell();
   assert.equal(window.document.body.classList.contains('launcher-meditation'), false);
+});
+
+test('[beta/index.html] toast recall dot and T hotkey replay last notice without disturbing Zen/Meditation or interactive toasts', () => {
+  const { window, advanceTime } = loadPlayerModule('beta/index.html');
+  window.HTMLElement = class HTMLElement {};
+  const makeEl = () => {
+    const cls = new Set();
+    const attrs = new Map();
+    const listeners = new Map();
+    return {
+      textContent: '',
+      onclick: null,
+      children: [],
+      classList: {
+        add: (...ks) => ks.forEach((k) => cls.add(k)),
+        remove: (...ks) => ks.forEach((k) => cls.delete(k)),
+        toggle: (k, f) => (f === undefined ? (cls.has(k) ? (cls.delete(k), false) : (cls.add(k), true)) : (f ? cls.add(k) : cls.delete(k), Boolean(f))),
+        contains: (k) => cls.has(k)
+      },
+      setAttribute: (k, v) => attrs.set(k, String(v)),
+      getAttribute: (k) => attrs.get(k) ?? null,
+      addEventListener: (t, fn) => { if (!listeners.has(t)) listeners.set(t, []); listeners.get(t).push(fn); },
+      emit: (t) => { for (const fn of listeners.get(t) || []) fn({ stopPropagation() {}, preventDefault() {} }); }
+    };
+  };
+
+  const toastEl = makeEl();
+  const recallDotEl = makeEl();
+  let allowDot = true;
+  const toastApi = window.TapeBeta.ui.createToast(toastEl, {
+    recallDotEl,
+    canShowRecallDot: () => allowDot
+  });
+
+  // 1. After toast fades out, recall dot appears for 9s then hides
+  toastApi.showToast('Session skipped: folder changed', 1500);
+  assert.equal(toastEl.classList.contains('show'), true);
+  assert.equal(recallDotEl.classList.contains('show'), false);
+  advanceTime(1500);
+  assert.equal(toastEl.classList.contains('show'), false);
+  assert.equal(recallDotEl.classList.contains('show'), true);
+  assert.equal(recallDotEl.getAttribute('aria-hidden'), 'false');
+
+  // 2. Tapping dot replays toast for 2600ms and does not re-show dot afterward
+  recallDotEl.emit('click');
+  assert.equal(recallDotEl.classList.contains('show'), false);
+  assert.equal(toastEl.classList.contains('show'), true);
+  assert.equal(toastEl.textContent, 'Session skipped: folder changed');
+  advanceTime(2599);
+  assert.equal(toastEl.classList.contains('show'), true);
+  advanceTime(2);
+  assert.equal(toastEl.classList.contains('show'), false);
+  assert.equal(recallDotEl.classList.contains('show'), false);
+
+  // 3. Normal expiry hides dot after 9s
+  toastApi.showToast('Muted', 1000);
+  advanceTime(1000);
+  assert.equal(recallDotEl.classList.contains('show'), true);
+  advanceTime(9000);
+  assert.equal(recallDotEl.classList.contains('show'), false);
+
+  // 4. Suppressed in Meditation / Zen Mode
+  allowDot = false;
+  toastApi.showToast('Chime: ON', 1000);
+  advanceTime(1000);
+  assert.equal(recallDotEl.classList.contains('show'), false);
+  allowDot = true;
+
+  // 5. Does not clobber an active interactive toast
+  toastEl.classList.add('interactive', 'show');
+  assert.equal(toastApi.replayLastToast(), false);
+  toastEl.classList.remove('interactive', 'show');
+
+  // 6. Hotkey T replays in both Player Mode and Jam Mode; Shift+T still toggles Chime
+  const keyListeners = [];
+  const origAdd = window.addEventListener;
+  window.addEventListener = (t, fn) => { if (t === 'keydown') keyListeners.push(fn); return origAdd?.(t, fn); };
+  const clsStub = () => ({ contains: (k) => k === 'open' && isJamOpen, add() {}, remove() {} });
+  let isJamOpen = false;
+  let replays = 0;
+  let chimes = 0;
+  const hidden = { classList: { contains: () => true } };
+  const closed = { classList: { contains: () => false } };
+  window.TapeBeta.hotkeys.bindHotkeys({
+    el: { launcher: hidden, jamOverlay: { classList: clsStub() }, obsPopup: closed, qrPopup: closed, pastePrompt: closed, plSheet: closed, aboutSheet: closed, hotkeysSheet: closed, infoSheet: closed },
+    getState: () => ({ clock: {} }),
+    actions: {
+      replayLastToast: () => { replays++; },
+      toggleChimeMode: () => { chimes++; }
+    }
+  });
+  const fireKey = (shiftKey) => {
+    for (const fn of keyListeners) {
+      fn({ code: 'KeyT', key: shiftKey ? 'T' : 't', metaKey: false, ctrlKey: false, altKey: false, shiftKey, repeat: false, preventDefault() {} });
+    }
+  };
+  fireKey(false);
+  assert.equal(replays, 1);
+  assert.equal(chimes, 0);
+  fireKey(true);
+  assert.equal(chimes, 1);
+  isJamOpen = true;
+  fireKey(false);
+  assert.equal(replays, 2);
 });

@@ -280,7 +280,10 @@
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke-dasharray="2.5 2.5"/><circle cx="12" cy="12" r="4.2"/></svg>
           </button>
         </div>
-        <a class="info-gh-link" href="https://github.com/albi-art/offline-tape-player" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
+        <div class="info-footer-right">
+          <button type="button" class="info-ver-btn" id="infoVersionBtn" hidden></button>
+          <a class="info-gh-link" href="https://github.com/albi-art/offline-tape-player" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
+        </div>
       </div>
     </div>
   </div>
@@ -322,8 +325,9 @@
       </div>
     </div>
   </div>
-  <div class="toast" id="toastEl" role="status" aria-live="polite"></div>
 </div>
+<div class="toast" id="toastEl" role="status" aria-live="polite"></div>
+<button type="button" class="toast-recall-dot" id="toastRecallDot" aria-label="Repeat last notice" aria-hidden="true"></button>
 <div class="ui-tooltip" id="uiTooltip" role="tooltip"></div>
 <button type="button" class="sw-update-btn" id="swUpdateBtn" aria-label="Update App">
   <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>

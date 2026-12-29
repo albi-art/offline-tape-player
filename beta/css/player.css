@@ -175,3 +175,10 @@
 .volume-strip.spatial-vocal .volume-fill { background-color: var(--text-2); }
 .volume-strip:hover .volume-fill, .volume-strip.dragging .volume-fill { background-color: var(--accent); }
 .volume-strip.dragging .volume-fill { transition: none; }
+
+@media (hover: none) and (pointer: coarse) {
+  .ctrl-btn { opacity: 0.48; }
+  .ctrl-btn.play-main { opacity: 0.72; }
+  .volume-rail { opacity: 0.45; }
+  .cur-toggle, .dur-toggle { opacity: 0.68; }
+}

@@ -29,6 +29,12 @@
     bar.append(warning);
   }
 
+  const switchVersion = (version) => {
+    const dir = location.pathname.slice(0, match.index) + '/' + version + '/';
+    const target = location.protocol === 'file:' ? dir + 'index.html' : dir;
+    location.replace(target + location.search + location.hash);
+  };
+
   for (const version of ['stable', 'beta']) {
     const button = document.createElement('button');
     const active = version === match[1];
@@ -39,11 +45,20 @@
     button.textContent = version === 'stable' ? 'Stable' : 'Beta';
     button.addEventListener('click', () => {
       if (active) return;
-      const dir = location.pathname.slice(0, match.index) + '/' + version + '/';
-      const target = location.protocol === 'file:' ? dir + 'index.html' : dir;
-      location.replace(target + location.search + location.hash);
+      switchVersion(version);
     });
     bar.append(button);
   }
   launcher.prepend(bar);
+
+  const infoVerBtn = document.getElementById('infoVersionBtn');
+  if (infoVerBtn && infoVerBtn !== launcher) {
+    const nextVersion = useBeta ? 'stable' : 'beta';
+    const tip = useBeta ? 'Switch to Stable' : 'Switch to Beta';
+    infoVerBtn.textContent = `${match[1]} → ${nextVersion}`;
+    infoVerBtn.hidden = false;
+    infoVerBtn.setAttribute('aria-label', tip);
+    infoVerBtn.setAttribute('data-tip', tip);
+    infoVerBtn.addEventListener('click', () => switchVersion(nextVersion));
+  }
 })();

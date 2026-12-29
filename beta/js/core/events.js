@@ -62,6 +62,10 @@
     });
     el.plSheet.addEventListener('pointermove', (/** @type {PointerEvent} */ e) => {
       if (plHeaderSwipeId === -1 || e.pointerId !== plHeaderSwipeId) return;
+      if (e.pointerType === 'mouse' && typeof e.buttons === 'number' && e.buttons === 0) {
+        endPlHeaderSwipe(e);
+        return;
+      }
       const dy = e.clientY - plHeaderStartY;
       if (!plHeaderCaptured && Math.abs(dy) >= 8) {
         plHeaderCaptured = true;
@@ -90,6 +94,13 @@
     };
     el.plSheet.addEventListener('pointerup', endPlHeaderSwipe);
     el.plSheet.addEventListener('pointercancel', endPlHeaderSwipe);
+    window.addEventListener('pointerup', endPlHeaderSwipe);
+    window.addEventListener('pointercancel', endPlHeaderSwipe);
+    window.addEventListener('blur', () => {
+      cancelPlExpandHold();
+      plHeaderSwipeId = -1;
+      plHeaderCaptured = false;
+    });
     el.plExpandBtn.addEventListener('pointerleave', cancelPlExpandHold);
     el.plExpandBtn.addEventListener('contextmenu', (/** @type {Event} */ e) => e.preventDefault());
 
@@ -255,13 +266,17 @@
       suppressNextCardClick = false;
       if (e.pointerType === 'mouse' && e.button !== 0) return;
       // Ignore swipe over interactive elements
-      if (closestEl(e.target, '#volumeRail, #volumeStrip, #seekWrap, #playBtn')) return;
+      if (closestEl(e.target, '#volumeRail, #volumeStrip, #seekWrap, #playBtn, #curTime, #durTime')) return;
       cardSwipeId = e.pointerId;
       cardSwipeStartY = e.clientY;
       cardSwipeCaptured = false;
     });
     el.playerCard?.addEventListener('pointermove', (/** @type {PointerEvent} */ e) => {
       if (cardSwipeId === -1 || e.pointerId !== cardSwipeId) return;
+      if (e.pointerType === 'mouse' && typeof e.buttons === 'number' && e.buttons === 0) {
+        endCardSwipe(e);
+        return;
+      }
       const dy = e.clientY - cardSwipeStartY;
       if (!cardSwipeCaptured && (dy <= -10 || dy >= 10)) {
         cardSwipeCaptured = true;
@@ -290,6 +305,12 @@
     };
     el.playerCard?.addEventListener('pointerup', endCardSwipe);
     el.playerCard?.addEventListener('pointercancel', endCardSwipe);
+    window.addEventListener('pointerup', endCardSwipe);
+    window.addEventListener('pointercancel', endCardSwipe);
+    window.addEventListener('blur', () => {
+      cardSwipeId = -1;
+      cardSwipeCaptured = false;
+    });
     el.cassetteWindow?.addEventListener('pointerleave', () => {
       el.playerCard?.classList.remove('app-clean-just-on');
     });
@@ -472,6 +493,7 @@
         closeJamMode: () => ctx.jam?.close?.(),
         isJamZenMode: () => Boolean(ctx.jam?.isZenMode?.()),
         exitJamZenMode: () => ctx.jam?.exitZenMode?.(true),
+        toggleJamZenMode: () => ctx.jam?.toggleZenMode?.(),
         isJamHotkeysOpen: () => Boolean(ctx.jam?.isHotkeysOpen?.()),
         toggleJamHotkeys: () => ctx.jam?.toggleHotkeys?.(),
         closeJamHotkeys: () => ctx.jam?.closeHotkeys?.(),
@@ -514,6 +536,7 @@
         },
         schedulePasteFallback: shareIo.schedulePasteFallback,
         showToast,
+        replayLastToast: () => ui.replayLastToast?.(),
         setVolume: (v, p) => ctx.player.setVolume(v, p),
         toggleRandomPlusMode,
         toggleRadioMode,

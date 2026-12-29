@@ -136,6 +136,12 @@
           } else if (e.code === 'KeyF') {
             e.preventDefault();
             actions.toggleJamPadFloat?.();
+          } else if (e.code === 'KeyT') {
+            e.preventDefault();
+            if (!e.repeat) actions.replayLastToast?.();
+          } else if (e.code === 'KeyZ') {
+            e.preventDefault();
+            if (!e.repeat) actions.toggleJamZenMode?.();
           } else if (e.code === 'Enter' || e.code === 'KeyP') {
             e.preventDefault();
             if (!e.repeat) actions.toggleJamGroove?.();
@@ -176,7 +182,12 @@
           }
           return;
         }
-        if (e.code === 'KeyT' && sh) { e.preventDefault(); actions.toggleChimeMode(); return; }
+        if (e.code === 'KeyT') {
+          e.preventDefault();
+          if (sh) actions.toggleChimeMode();
+          else if (!e.repeat) actions.replayLastToast?.();
+          return;
+        }
         if (e.code === 'KeyW' && sh) { e.preventDefault(); actions.toggleStopwatch(); return; }
         if (e.code === 'KeyM') {
           e.preventDefault();

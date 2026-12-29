@@ -291,3 +291,14 @@ button, .toast, .ui-tooltip, .qr-popup-title, .qr-zip-btn, .qr-copy-btn, .qr-clo
 }
 
 /* Ensure first letter is lowercase for aria-labels and data-tips (in HTML) */
+
+@media (prefers-reduced-motion: reduce) {
+  body,
+  .folder-bg,
+  .fullscreen-open-btn {
+    transition: none;
+  }
+  .fullscreen-open-btn.loading::after {
+    animation-duration: 2.4s;
+  }
+}

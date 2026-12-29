@@ -362,7 +362,7 @@
               </div>
             </div>
           </div>
-          <button type="button" class="jam-spatial-btn jam-zen-btn" id="jamZenBtn" aria-label="Дзен-режим" data-tip="Zen Mode" aria-pressed="false">${JAM_ICONS.zen}</button>
+          <button type="button" class="jam-spatial-btn jam-zen-btn" id="jamZenBtn" aria-label="Zen Mode (Z)" data-tip="Zen Mode (Z)" aria-pressed="false">${JAM_ICONS.zen}</button>
           <div class="jam-action-wrap jam-spatial-wrap" id="jamSpatialWrap" data-jam-flyout-wrap="spatial">
             <div class="jam-panel jam-master-vol-pop" id="jamMasterVolPop" role="slider" tabindex="0" aria-label="Jam Volume" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(masterVolume * 100)}" aria-hidden="true">
               <div class="jam-master-vol-track">
@@ -871,9 +871,10 @@
             ['Hover left', 'Groove / Bass / Style'],
             ['Tap chord', 'Replace chord'],
             ['Tap bg', 'Peek clock'],
+            ['T', 'Repeat last toast'],
             ['Shift+T / Hold bg', 'Chime on/off'],
             ['RMB / 2× bg', 'Clean Mode'],
-            ['Zen / Hold pad', 'Zen Mode on/off']
+            ['Z / Hold pad', 'Zen Mode on/off']
           ]}
         ];
 

@@ -76,11 +76,13 @@ for (const channel of ['stable', 'beta']) {
         };
       };
       const launcher = makeElement();
+      const infoVerBtn = makeElement();
+      infoVerBtn.hidden = true;
       const data = new Map([['tape_prefs', JSON.stringify({ vol: 0.42, beta: channel !== 'beta' })]]);
       let destination = null;
       const ctx = vm.createContext({
         console,
-        document: { getElementById: () => launcher, createElement: makeElement },
+        document: { getElementById: (id) => (id === 'infoVersionBtn' ? infoVerBtn : launcher), createElement: makeElement },
         localStorage: { getItem: (key) => data.get(key) ?? null, setItem: (key, value) => data.set(key, value) },
         location: { pathname: `/project/${channel}/index.html`, protocol, search: '?x=1', hash: '#s=abc', replace: (url) => { destination = url; } }
       });
@@ -93,8 +95,15 @@ for (const channel of ['stable', 'beta']) {
       assert.equal(beta.getAttribute('aria-pressed'), String(channel === 'beta'));
       (channel === 'stable' ? stable : beta).click();
       assert.equal(destination, null);
+      const expectedDest = `/project/${channel === 'stable' ? 'beta' : 'stable'}/${protocol === 'file:' ? 'index.html' : ''}?x=1#s=abc`;
       (channel === 'stable' ? beta : stable).click();
-      assert.equal(destination, `/project/${channel === 'stable' ? 'beta' : 'stable'}/${protocol === 'file:' ? 'index.html' : ''}?x=1#s=abc`);
+      assert.equal(destination, expectedDest);
+      destination = null;
+      const other = channel === 'stable' ? 'beta' : 'stable';
+      assert.equal(infoVerBtn.hidden, false);
+      assert.equal(infoVerBtn.textContent, `${channel} → ${other}`);
+      infoVerBtn.click();
+      assert.equal(destination, expectedDest);
     });
   }
 }

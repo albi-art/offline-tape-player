@@ -1392,14 +1392,26 @@ test('[beta/index.html] Zen Mode: meditative audio profile, breathing LP filter,
   assert.ok(jam);
   jam.open();
 
-  // Button sits strictly between #jamAmbientWrap and #jamSpatialWrap with Russian aria-label
+  // Button sits strictly between #jamAmbientWrap and #jamSpatialWrap with English aria-label
   const ambIdx = overlayStub.innerHTML.indexOf('id="jamAmbientWrap"');
   const zenIdx = overlayStub.innerHTML.indexOf('id="jamZenBtn"');
   const spIdx = overlayStub.innerHTML.indexOf('id="jamSpatialWrap"');
   assert.ok(ambIdx > 0 && zenIdx > ambIdx && spIdx > zenIdx, '#jamZenBtn sits between Ambient and Spatial');
-  assert.match(overlayStub.innerHTML, /id="jamZenBtn"[^>]*aria-label="Дзен-режим"/);
+  assert.match(overlayStub.innerHTML, /id="jamZenBtn"[^>]*aria-label="Zen Mode \(Z\)"/);
   assert.match(overlayStub.innerHTML, /id="jamZenBackdrop"/);
   assert.match(overlayStub.innerHTML, /id="jamZenExitRing"/);
+
+  // Verify KeyZ hotkey toggles Zen Mode
+  let keyZCalls = 0;
+  window.TapeBeta.hotkeys.bindHotkeys({
+    el: { jamOverlay: overlayStub, obsPopup: null, qrPopup: null, pastePrompt: null, plSheet: { classList: makeCls() }, aboutSheet: { classList: makeCls() }, launcher: { classList: makeCls() } },
+    getState: () => ({}),
+    actions: { toggleJamZenMode: () => { keyZCalls++; } }
+  });
+  for (const fn of winListeners.get('keydown') || []) {
+    fn({ code: 'KeyZ', key: 'z', metaKey: false, ctrlKey: false, altKey: false, shiftKey: false, repeat: false, preventDefault() {} });
+  }
+  assert.equal(keyZCalls, 1, 'Pressing Z toggles Zen Mode in Jam');
 
   // Set upbeat starting state, then enter Zen Mode via button click
   jam.setBpm(72);

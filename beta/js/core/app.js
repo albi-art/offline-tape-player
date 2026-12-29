@@ -96,7 +96,7 @@
     qrPopup: $('qrPopup'), qrPopupTitle: $('qrPopupTitle'), qrCloseBtn: $('qrCloseBtn'), qrCanvas: /** @type {HTMLCanvasElement} */ ($('qrCanvas')), qrLinkPreview: $('qrLinkPreview'), qrCopyBtn: $('qrCopyBtn'), qrActiveOnlyWrap: $('qrActiveOnlyWrap'), qrActiveOnlyChk: /** @type {HTMLInputElement} */ ($('qrActiveOnlyChk')), qrActiveOnlyLabel: $('qrActiveOnlyLabel'), qrActionsRow: $('qrActionsRow'), qrShareZipBtn: $('qrShareZipBtn'), qrShareSessionBtn: $('qrShareSessionBtn'),
     obsPopup: $('obsPopup'), obsCloseBtn: $('obsCloseBtn'), obsForm: $('obsForm'),
     obsNoteInput: /** @type {HTMLInputElement} */ ($('obsNoteInput')), obsHeadingInput: /** @type {HTMLInputElement} */ ($('obsHeadingInput')), obsCancelBtn: $('obsCancelBtn'),
-    toast: $('toastEl'), tooltip: $('uiTooltip'), swUpdateBtn: $('swUpdateBtn'),
+    toast: $('toastEl'), toastRecallDot: $('toastRecallDot'), tooltip: $('uiTooltip'), swUpdateBtn: $('swUpdateBtn'),
     hotkeysSheet: $('hotkeysSheet'), hotkeysTitle: $('hotkeysTitle'), hotkeysCloseBtn: $('hotkeysCloseBtn'), hotkeysBody: $('hotkeysBody'), hotkeysGrid: $('hotkeysGrid'),
     infoSheet: $('infoSheet'), infoCloseBtn: $('infoCloseBtn'), infoJamBtn: $('infoJamBtn'), infoMeditationBtn: $('infoMeditationBtn'), infoShareBtn: $('infoShareBtn'), infoGuideBtn: $('infoGuideBtn'), infoGuideKeysIco: $('infoGuideKeysIco'), infoGuideTouchIco: $('infoGuideTouchIco'),
     jamOverlay: $('jamOverlay')
@@ -170,7 +170,10 @@
   // Startup
   // =========================================================================
 
-  const { showToast, showSliderToast, showTimerNoteToast, showTtsToast, hideTtsToast } = createToast(el.toast);
+  const { showToast, replayLastToast, hideRecallDot, showSliderToast, showTimerNoteToast, showTtsToast, hideTtsToast } = createToast(el.toast, {
+    recallDotEl: el.toastRecallDot,
+    canShowRecallDot: () => !ctx?.clock?.getState?.().breathOn && !ctx?.jam?.isZenMode?.()
+  });
   const { setTip, hideTooltip, bindTooltips } = createTooltips(el.tooltip, () => appState.appClean);
   const { renderQrPopup, closeQrPopup, getCurrentQrLink } = createQrPopup(el);
 
@@ -340,7 +343,7 @@
     ALLOWED_EXTS,
     MODES: { MODE_NORMAL, MODE_RANDOM_PLUS, MODE_RADIO },
     state: appState,
-    ui: { showToast, showSliderToast, showTimerNoteToast, showTtsToast, hideTtsToast, setTip, hideTooltip, bindTooltips, renderQrPopup, closeQrPopup, getCurrentQrLink, syncBgColor, setBgColor, setBgMode, syncBgImageUI, loadBgColor },
+    ui: { showToast, replayLastToast, hideRecallDot, showSliderToast, showTimerNoteToast, showTtsToast, hideTtsToast, setTip, hideTooltip, bindTooltips, renderQrPopup, closeQrPopup, getCurrentQrLink, syncBgColor, setBgColor, setBgMode, syncBgImageUI, loadBgColor },
     setSheets: (/** @type {boolean} */ plOpen, /** @type {boolean} */ abOpen, /** @type {boolean} */ hkOpen, /** @type {boolean} */ infoOpen) => setSheets(plOpen, abOpen, hkOpen, infoOpen),
     toggleAboutHeading: (/** @type {Element | null} */ hEl, /** @type {boolean | undefined} */ forceOpen) => toggleAboutHeading(hEl, forceOpen)
   };
@@ -582,6 +585,7 @@
           ]},
           { title: 'Info & Jam', keys: [
             ['Hold i', 'Player Info'],
+            ['Toast dot', 'Repeat last toast'],
             ['Jam: X/Y pad', 'Pitch ↕ · Density ↔'],
             ['Jam: 2× bg', 'Clean Mode'],
             ['Jam: door', 'Exit Jam'],
@@ -622,6 +626,7 @@
             ['Enter', 'Open Folder']
           ]},
           { title: 'Actions', keys: [
+            ['T', 'Repeat Toast'],
             ['Shift+T', 'Chime'],
             ['Shift+W', 'Stopwatch'],
             ['Shift+S', 'Save State'],
