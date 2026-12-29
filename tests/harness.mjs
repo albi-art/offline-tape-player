@@ -93,23 +93,38 @@ export function loadPlayerModule(relPath, { nowMs = 1_700_000_000_000, rafThrows
     scheduleHalfHourChime,
     setMode,
     setVolume,
-    getState: () => ({
-      mode, radioOn, shuffleOn, curVolume, curSpeed, chimeOn, bgNoiseOn, bgNoiseVol,
-      serverClockOffsetMs,
-      ...(typeof sleepEndMs !== 'undefined' ? { sleepEndMs, sleepEndOfTrack, sleepPreset } : {})
-    }),
+    getState: () => {
+      const st = typeof appState !== 'undefined' ? appState : {
+        mode, radioOn, shuffleOn, curVolume, curSpeed, chimeOn, bgNoiseOn, bgNoiseVol,
+        serverClockOffsetMs,
+        ...(typeof sleepEndMs !== 'undefined' ? { sleepEndMs, sleepEndOfTrack, sleepPreset } : {})
+      };
+      return {
+        mode: st.mode, radioOn: st.radioOn, shuffleOn: st.shuffleOn, curVolume: st.curVolume, curSpeed: st.curSpeed,
+        chimeOn: st.chimeOn, bgNoiseOn: st.bgNoiseOn, bgNoiseVol: st.bgNoiseVol,
+        serverClockOffsetMs: st.serverClockOffsetMs,
+        ...('sleepEndMs' in st ? { sleepEndMs: st.sleepEndMs, sleepEndOfTrack: st.sleepEndOfTrack, sleepPreset: st.sleepPreset } : {})
+      };
+    },
     setState: (patch) => {
+      if (typeof appState !== 'undefined') {
+        if ('radioOn' in patch) appState.radioOn = patch.radioOn;
+        if ('curVolume' in patch) appState.curVolume = patch.curVolume;
+        if ('chimeOn' in patch) appState.chimeOn = patch.chimeOn;
+        if ('serverClockOffsetMs' in patch) appState.serverClockOffsetMs = patch.serverClockOffsetMs;
+        return;
+      }
       if ('radioOn' in patch) radioOn = patch.radioOn;
       if ('curVolume' in patch) curVolume = patch.curVolume;
       if ('chimeOn' in patch) chimeOn = patch.chimeOn;
       if ('serverClockOffsetMs' in patch) serverClockOffsetMs = patch.serverClockOffsetMs;
     },
     ...(typeof setSleepTimer === 'function' ? { setSleepTimer, clearSleepTimer } : {}),
-    ...(typeof setLoop === 'function' ? { setLoop, getLoopOn: () => loopOn } : {}),
-    ...(typeof getInitTrackOffset === 'function' ? { getInitTrackOffset, saveLastTrack, setInitSnapshot: (s) => { initSnapshot = s; } } : {}),
+    ...(typeof setLoop === 'function' ? { setLoop, getLoopOn: () => (typeof appState !== 'undefined' ? appState.loopOn : loopOn) } : {}),
+    ...(typeof getInitTrackOffset === 'function' ? { getInitTrackOffset, saveLastTrack, setInitSnapshot: (s) => { if (typeof appState !== 'undefined') appState.initSnapshot = s; else initSnapshot = s; } } : {}),
     ...(typeof setAnalogClock === 'function' ? { setAnalogClock, updateAnalogClock, setCalendarScale, renderCalendarScale } : {}),
     ...(typeof buildObsidianOpenUrl === 'function' ? { buildObsidianOpenUrl, saveObsidianConfig, openObsidianModal, openObsidianNote } : {}),
-    ...(typeof setMinimalView === 'function' ? { setMinimalView, getMinimalView: () => minimalView } : {}),
+    ...(typeof setMinimalView === 'function' ? { setMinimalView, getMinimalView: () => (typeof appState !== 'undefined' ? appState.minimalView : minimalView) } : {}),
     ...(typeof renderCassetteTape === 'function' ? { renderCassetteTape, CASSETTE } : {}),
     ...(typeof setBgColor === 'function' ? { setBgColor, loadBgColor, syncBgColor } : {}),
     ...(typeof setSheets === 'function' ? { setSheets } : {})

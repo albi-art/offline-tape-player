@@ -3,6 +3,7 @@
   'use strict';
 
   const ns = /** @type {any} */ (window).TapeBeta = /** @type {any} */ (window).TapeBeta || {};
+  const { createTimerBag } = ns.utils;
   const { CONST } = ns.jamView;
 
   /** @param {number} totalMins */
@@ -28,48 +29,21 @@
   function createSessionController(deps) {
     let sessionStartMs = 0;
     let lastSessionMilestone = 0;
-    /** @type {number | undefined} */
-    let sessionAnchorTimer;
-    /** @type {number | undefined} */
-    let sandRingTimer;
-    /** @type {number | undefined} */
-    let sandCompleteTimer;
     let sandCycleComplete = false;
     let sandGrainsLit = 0;
     /** @type {Date | null} */
     let clockPeekDate = null;
-    /** @type {number | undefined} */
-    let clockPeekTimer;
-    /** @type {number | undefined} */
-    let bpmFlashTimer;
-    /** @type {number | undefined} */
-    let exitSummaryTimer;
-    /** @type {number | undefined} */
-    let exitCleanTimer;
+    const timers = createTimerBag();
 
     function clearExitTimers() {
-      if (exitSummaryTimer !== undefined) {
-        clearTimeout(exitSummaryTimer);
-        exitSummaryTimer = undefined;
-      }
-      if (exitCleanTimer !== undefined) {
-        clearTimeout(exitCleanTimer);
-        exitCleanTimer = undefined;
-      }
+      timers.clear('exitSummary');
+      timers.clear('exitClean');
     }
 
-    function clearSessionAnchorTimer() {
-      if (sessionAnchorTimer !== undefined) {
-        clearTimeout(sessionAnchorTimer);
-        sessionAnchorTimer = undefined;
-      }
-    }
+    const clearSessionAnchorTimer = () => timers.clear('anchor');
 
     function clearBpmFlash() {
-      if (bpmFlashTimer !== undefined) {
-        clearTimeout(bpmFlashTimer);
-        bpmFlashTimer = undefined;
-      }
+      timers.clear('bpmFlash');
       const bpmFlashEl = deps.getDom()?.bpmFlashEl;
       bpmFlashEl?.classList?.remove('show');
       bpmFlashEl?.classList?.remove('session-flash');
@@ -80,18 +54,14 @@
      * @param {number} [durationMs]
      */
     function showBpmFlash(bpm, durationMs = CONST.BPM_FLASH_MS) {
-      if (bpmFlashTimer !== undefined) {
-        clearTimeout(bpmFlashTimer);
-        bpmFlashTimer = undefined;
-      }
+      timers.clear('bpmFlash');
       const bpmFlashEl = deps.getDom()?.bpmFlashEl;
       if (!bpmFlashEl) return;
       bpmFlashEl.classList?.remove('session-flash');
       bpmFlashEl.textContent = String(bpm);
       bpmFlashEl.classList?.add('show');
       if (durationMs > 0) {
-        bpmFlashTimer = window.setTimeout(() => {
-          bpmFlashTimer = undefined;
+        timers.set('bpmFlash', () => {
           bpmFlashEl?.classList?.remove('show');
         }, durationMs);
       }
@@ -102,18 +72,14 @@
      * @param {number} [durationMs]
      */
     function showSessionFlash(text, durationMs = CONST.SESSION_FLASH_MS) {
-      if (bpmFlashTimer !== undefined) {
-        clearTimeout(bpmFlashTimer);
-        bpmFlashTimer = undefined;
-      }
+      timers.clear('bpmFlash');
       const bpmFlashEl = deps.getDom()?.bpmFlashEl;
       if (!bpmFlashEl) return;
       bpmFlashEl.textContent = text;
       bpmFlashEl.classList?.add('session-flash');
       bpmFlashEl.classList?.add('show');
       if (durationMs > 0) {
-        bpmFlashTimer = window.setTimeout(() => {
-          bpmFlashTimer = undefined;
+        timers.set('bpmFlash', () => {
           bpmFlashEl?.classList?.remove('show');
           bpmFlashEl?.classList?.remove('session-flash');
         }, durationMs);
@@ -121,14 +87,8 @@
     }
 
     function clearSandRingTimers() {
-      if (sandRingTimer !== undefined) {
-        clearTimeout(sandRingTimer);
-        sandRingTimer = undefined;
-      }
-      if (sandCompleteTimer !== undefined) {
-        clearTimeout(sandCompleteTimer);
-        sandCompleteTimer = undefined;
-      }
+      timers.clear('sandRing');
+      timers.clear('sandComplete');
     }
 
     /**
@@ -147,24 +107,16 @@
     }
 
     function triggerSandCycleComplete() {
-      if (sandCompleteTimer !== undefined) {
-        clearTimeout(sandCompleteTimer);
-        sandCompleteTimer = undefined;
-      }
       sandCycleComplete = true;
       applySandRingCount(CONST.SESSION_SAND_COUNT, true);
-      sandCompleteTimer = window.setTimeout(() => {
-        sandCompleteTimer = undefined;
+      timers.set('sandComplete', () => {
         sandCycleComplete = false;
         syncSandRingUI();
       }, CONST.SESSION_FLASH_MS);
     }
 
     function syncSandRingUI() {
-      if (sandRingTimer !== undefined) {
-        clearTimeout(sandRingTimer);
-        sandRingTimer = undefined;
-      }
+      timers.clear('sandRing');
       if (!deps.isOpen() || deps.isTabHidden() || !(sessionStartMs > 0)) {
         if (!deps.isOpen()) applySandRingCount(0, false);
         return;
@@ -175,18 +127,12 @@
         applySandRingCount(minsInCycle, false);
       }
       const delayMs = Math.max(500, 60000 - (elapsedMs % 60000) + 40);
-      sandRingTimer = window.setTimeout(() => {
-        sandRingTimer = undefined;
-        syncSandRingUI();
-      }, delayMs);
+      timers.set('sandRing', syncSandRingUI, delayMs);
     }
 
     /** @param {boolean} [redraw] */
     function clearClockPeek(redraw = true) {
-      if (clockPeekTimer !== undefined) {
-        clearTimeout(clockPeekTimer);
-        clockPeekTimer = undefined;
-      }
+      timers.clear('clockPeek');
       const wasActive = clockPeekDate !== null;
       clockPeekDate = null;
       if (redraw && wasActive && deps.isOpen()) deps.drawXyCanvas();
@@ -199,15 +145,10 @@
      */
     function showClockPeek(date = new Date(), durationMs = CONST.CLOCK_PEEK_MS) {
       if (!deps.isOpen() || deps.isTabHidden()) return;
-      if (clockPeekTimer !== undefined) {
-        clearTimeout(clockPeekTimer);
-        clockPeekTimer = undefined;
-      }
       clockPeekDate = date instanceof Date ? new Date(date.getTime()) : new Date();
       deps.drawXyCanvas();
       const waitMs = Math.max(500, Number(durationMs) || CONST.CLOCK_PEEK_MS);
-      clockPeekTimer = window.setTimeout(() => {
-        clockPeekTimer = undefined;
+      timers.set('clockPeek', () => {
         clockPeekDate = null;
         if (deps.isOpen()) deps.drawXyCanvas();
       }, waitMs);
@@ -235,10 +176,7 @@
       }
       const nextAtMs = (lastSessionMilestone + 1) * CONST.SESSION_ANCHOR_MS;
       const delayMs = Math.max(1000, nextAtMs - elapsedMs + 50);
-      sessionAnchorTimer = window.setTimeout(() => {
-        sessionAnchorTimer = undefined;
-        scheduleSessionAnchor();
-      }, delayMs);
+      timers.set('anchor', scheduleSessionAnchor, delayMs);
     }
 
     function onOpen() {
@@ -303,10 +241,7 @@
       if (dom?.exitSummaryTimeEl) dom.exitSummaryTimeEl.textContent = formatExitSessionDuration(elapsedSec);
       dom?.exitSummaryEl?.classList?.add('open');
       dom?.exitSummaryEl?.setAttribute?.('aria-hidden', 'false');
-      exitSummaryTimer = window.setTimeout(() => {
-        exitSummaryTimer = undefined;
-        onComplete();
-      }, CONST.EXIT_SUMMARY_MS);
+      timers.set('exitSummary', onComplete, CONST.EXIT_SUMMARY_MS);
     }
 
     /** @param {boolean} smooth */
@@ -316,8 +251,7 @@
       if (smooth) {
         overlay?.classList?.add('exiting-slow');
         overlay?.classList?.remove('open');
-        exitCleanTimer = window.setTimeout(() => {
-          exitCleanTimer = undefined;
+        timers.set('exitClean', () => {
           if (deps.isOpen()) return;
           overlay?.classList?.remove('exiting-slow');
           dom?.exitSummaryEl?.classList?.remove('open');
@@ -346,7 +280,7 @@
       onCloseReset,
       clearForRequestExit,
       getElapsedSec,
-      isExitSummaryActive: () => exitSummaryTimer !== undefined,
+      isExitSummaryActive: () => timers.has('exitSummary'),
       startExitSummary,
       scheduleExitCleanup,
       clearExitTimers,

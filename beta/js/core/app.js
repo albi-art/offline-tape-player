@@ -102,133 +102,77 @@
     jamOverlay: $('jamOverlay')
   };
 
-  /** @type {Track[]} */
-  let tracks = [];
-  /** @type {Record<string, number>} */
-  let trackIndexById = {};
-  let curIdx = -1;
-  /** @type {string | null} */
-  let aboutMdText = null;
-
-  /** @type {Record<string, TrackProgress>} */
-  let progressCache = {};
-  /** @type {string | null} */
-  let activeTrackId = null;
-  let activeTrackOffset = 0;
-  let curSpeed = 1, curVolume = 1, preMuteVol = 1, isMuted = false;
-  let mode = MODE_NORMAL;
-  let shuffleOn = false;
-  let radioOn = false;
-  let loopOn = false;
-  let radioPausedAtMs = 0;
-  let chimeOn = false;
-  let bgNoiseOn = false;
-  let bgNoiseVol = 0.35;
-  const ambient = {
-    purr: { on: false, vol: 0.35 },
-    fire: { on: false, vol: 0.35 }
+  /** @type {any} */
+  const appState = {
+    tracks: /** @type {Track[]} */ ([]),
+    trackIndexById: /** @type {Record<string, number>} */ ({}),
+    curIdx: -1,
+    aboutMdText: /** @type {string | null} */ (null),
+    progressCache: /** @type {Record<string, TrackProgress>} */ ({}),
+    activeTrackId: /** @type {string | null} */ (null),
+    activeTrackOffset: 0,
+    curSpeed: 1,
+    curVolume: 1,
+    preMuteVol: 1,
+    isMuted: false,
+    mode: MODE_NORMAL,
+    shuffleOn: false,
+    radioOn: false,
+    loopOn: false,
+    radioPausedAtMs: 0,
+    chimeOn: false,
+    bgNoiseOn: false,
+    bgNoiseVol: 0.35,
+    ambient: {
+      purr: { on: false, vol: 0.35 },
+      fire: { on: false, vol: 0.35 }
+    },
+    spatialMode: 0,
+    audioBalance: 0,
+    eqX: 0,
+    eqY: 0,
+    minimalView: false,
+    uiHidden: false,
+    appClean: false,
+    minimalPinned: false,
+    initClockPref: false,
+    initCalPref: false,
+    fadingToPause: false,
+    initSnapshot: /** @type {InitSnapshot | null} */ (null),
+    serverClockOffsetMs: 0,
+    radioOffsetMs: 0,
+    seeking: false,
+    curDisplayedPos: 0,
+    lastCurLabel: '',
+    curTimeHovering: false,
+    curTimePinned: false,
+    durHovering: false,
+    durPinned: false,
+    pickingFolder: false,
+    applyingFolder: false,
+    plExpanded: false,
+    hideInactive: false,
+    sleepEndMs: 0,
+    sleepTotalMs: 0,
+    sleepPreset: '0',
+    sleepEndOfTrack: false,
+    sleepWaitReturn: false,
+    bgColorHue: /** @type {number | string | null} */ (null),
+    bgLastColorHue: /** @type {number | null} */ (null),
+    _bgMode: /** @type {'color' | 'black' | 'custom' | 'folder'} */ ('color'),
+    get bgMode() { return this._bgMode; },
+    set bgMode(v) { this._bgMode = (v === 'black' || v === 'custom' || v === 'folder') ? v : 'color'; },
+    bgCustomImageUrl: /** @type {string | null} */ (null),
+    bgFolderImageUrl: /** @type {string | null} */ (null)
   };
-  let spatialMode = 0;
-  let audioBalance = 0;
-  let eqX = 0;
-  let eqY = 0;
-  let minimalView = false;
-  let uiHidden = false;
-  let appClean = false;
-  let minimalPinned = false;
-  let initClockPref = false;
-  let initCalPref = false;
-  let fadingToPause = false;
-
-  /** @type {InitSnapshot | null} */
-  let initSnapshot = null;
-  let serverClockOffsetMs = 0;
-  let radioOffsetMs = 0;
-
-  let seeking = false, curDisplayedPos = 0, lastCurLabel = '';
-  let curTimeHovering = false, curTimePinned = false, durHovering = false, durPinned = false;
-  let pickingFolder = false, applyingFolder = false, plExpanded = false, hideInactive = false;
-  let sleepEndMs = 0;
-  let sleepTotalMs = 0;
-  let sleepPreset = '0';
-  let sleepEndOfTrack = false;
-  let sleepWaitReturn = false;
-  /** @type {number | string | null} */
-  let bgColorHue = null;
-  /** @type {'color' | 'black' | 'custom' | 'folder'} */
-  let bgMode = 'color';
-  /** @type {string | null} */
-  let bgCustomImageUrl = null;
-  /** @type {string | null} */
-  let bgFolderImageUrl = null;
-  /** @type {number | null} */
-  let bgLastColorHue = null;
 
   // =========================================================================
   // Startup
   // =========================================================================
 
   const { showToast, showSliderToast, showTimerNoteToast, showTtsToast, hideTtsToast } = createToast(el.toast);
-  const { setTip, hideTooltip, bindTooltips } = createTooltips(el.tooltip, () => appClean);
+  const { setTip, hideTooltip, bindTooltips } = createTooltips(el.tooltip, () => appState.appClean);
   const { renderQrPopup, closeQrPopup, getCurrentQrLink } = createQrPopup(el);
-
-  const appState = {
-    get tracks() { return tracks; }, set tracks(v) { tracks = v; },
-    get trackIndexById() { return trackIndexById; }, set trackIndexById(v) { trackIndexById = v; },
-    get curIdx() { return curIdx; }, set curIdx(v) { curIdx = v; },
-    get aboutMdText() { return aboutMdText; }, set aboutMdText(v) { aboutMdText = v; },
-    get progressCache() { return progressCache; }, set progressCache(v) { progressCache = v; },
-    get activeTrackId() { return activeTrackId; }, set activeTrackId(v) { activeTrackId = v; },
-    get activeTrackOffset() { return activeTrackOffset; }, set activeTrackOffset(v) { activeTrackOffset = v; },
-    get curSpeed() { return curSpeed; }, set curSpeed(v) { curSpeed = v; },
-    get curVolume() { return curVolume; }, set curVolume(v) { curVolume = v; },
-    get preMuteVol() { return preMuteVol; }, set preMuteVol(v) { preMuteVol = v; },
-    get isMuted() { return isMuted; }, set isMuted(v) { isMuted = v; },
-    get mode() { return mode; }, set mode(v) { mode = v; },
-    get shuffleOn() { return shuffleOn; }, set shuffleOn(v) { shuffleOn = v; },
-    get radioOn() { return radioOn; }, set radioOn(v) { radioOn = v; },
-    get loopOn() { return loopOn; }, set loopOn(v) { loopOn = v; },
-    get radioPausedAtMs() { return radioPausedAtMs; }, set radioPausedAtMs(v) { radioPausedAtMs = v; },
-    get chimeOn() { return chimeOn; }, set chimeOn(v) { chimeOn = v; },
-    get bgNoiseOn() { return bgNoiseOn; }, set bgNoiseOn(v) { bgNoiseOn = v; },
-    get bgNoiseVol() { return bgNoiseVol; }, set bgNoiseVol(v) { bgNoiseVol = v; },
-    ambient,
-    get spatialMode() { return spatialMode; }, set spatialMode(v) { spatialMode = v; },
-    get audioBalance() { return audioBalance; }, set audioBalance(v) { audioBalance = v; },
-    get eqX() { return eqX; }, set eqX(v) { eqX = v; },
-    get eqY() { return eqY; }, set eqY(v) { eqY = v; },
-    get minimalView() { return minimalView; }, set minimalView(v) { minimalView = v; },
-    get uiHidden() { return uiHidden; }, set uiHidden(v) { uiHidden = v; },
-    get appClean() { return appClean; }, set appClean(v) { appClean = v; },
-    get minimalPinned() { return minimalPinned; }, set minimalPinned(v) { minimalPinned = v; },
-    get initClockPref() { return initClockPref; }, set initClockPref(v) { initClockPref = v; },
-    get initCalPref() { return initCalPref; }, set initCalPref(v) { initCalPref = v; },
-    get fadingToPause() { return fadingToPause; }, set fadingToPause(v) { fadingToPause = v; },
-    get initSnapshot() { return initSnapshot; }, set initSnapshot(v) { initSnapshot = v; },
-    get serverClockOffsetMs() { return serverClockOffsetMs; }, set serverClockOffsetMs(v) { serverClockOffsetMs = v; },
-    get radioOffsetMs() { return radioOffsetMs; }, set radioOffsetMs(v) { radioOffsetMs = v; },
-    get seeking() { return seeking; }, set seeking(v) { seeking = v; },
-    get curDisplayedPos() { return curDisplayedPos; }, set curDisplayedPos(v) { curDisplayedPos = v; },
-    get lastCurLabel() { return lastCurLabel; }, set lastCurLabel(v) { lastCurLabel = v; },
-    get curTimeHovering() { return curTimeHovering; }, set curTimeHovering(v) { curTimeHovering = v; },
-    get curTimePinned() { return curTimePinned; }, set curTimePinned(v) { curTimePinned = v; },
-    get durHovering() { return durHovering; }, set durHovering(v) { durHovering = v; },
-    get durPinned() { return durPinned; }, set durPinned(v) { durPinned = v; },
-    get pickingFolder() { return pickingFolder; }, set pickingFolder(v) { pickingFolder = v; },
-    get applyingFolder() { return applyingFolder; }, set applyingFolder(v) { applyingFolder = v; },
-    get plExpanded() { return plExpanded; }, set plExpanded(v) { plExpanded = v; },
-    get hideInactive() { return hideInactive; }, set hideInactive(v) { hideInactive = v; },
-    get sleepEndMs() { return sleepEndMs; }, set sleepEndMs(v) { sleepEndMs = v; },
-    get sleepTotalMs() { return sleepTotalMs; }, set sleepTotalMs(v) { sleepTotalMs = v; },
-    get sleepPreset() { return sleepPreset; }, set sleepPreset(v) { sleepPreset = v; },
-    get sleepEndOfTrack() { return sleepEndOfTrack; }, set sleepEndOfTrack(v) { sleepEndOfTrack = v; },
-    get sleepWaitReturn() { return sleepWaitReturn; }, set sleepWaitReturn(v) { sleepWaitReturn = v; },
-    get bgColorHue() { return bgColorHue; }, set bgColorHue(v) { bgColorHue = v; },
-    get bgLastColorHue() { return bgLastColorHue; }, set bgLastColorHue(v) { bgLastColorHue = v; },
-    get bgMode() { return bgMode; }, set bgMode(v) { bgMode = (v === 'black' || v === 'custom' || v === 'folder') ? v : 'color'; },
-    get bgCustomImageUrl() { return bgCustomImageUrl; }, set bgCustomImageUrl(v) { bgCustomImageUrl = v; },
-    get bgFolderImageUrl() { return bgFolderImageUrl; }, set bgFolderImageUrl(v) { bgFolderImageUrl = v; }
-  };
 
   const THEME_VARS = [
     '--bg', '--bg-rgb', '--bg-deep', '--surface', '--surface-rgb', '--surface-2',
@@ -244,11 +188,11 @@
   let folderBgDetachTimer;
 
   function syncThemePalette() {
-    const isBlack = bgMode === 'black';
-    const key = `${bgColorHue}:${isBlack ? 1 : 0}`;
+    const isBlack = appState.bgMode === 'black';
+    const key = `${appState.bgColorHue}:${isBlack ? 1 : 0}`;
     if (key === appliedThemeKey) return appliedThemePalette;
     appliedThemeKey = key;
-    const palette = buildThemePalette(bgColorHue);
+    const palette = buildThemePalette(appState.bgColorHue);
     appliedThemePalette = palette;
     const rootStyle = document.documentElement?.style;
     if (rootStyle) {
@@ -266,9 +210,9 @@
   }
 
   function syncBgColor() {
-    const hasCustom = parseGrayLevel(bgColorHue) !== null || (typeof bgColorHue === 'number' && Number.isFinite(bgColorHue));
-    const isBlack = bgMode === 'black';
-    const activeImgUrl = bgMode === 'custom' ? bgCustomImageUrl : (bgMode === 'folder' ? bgFolderImageUrl : null);
+    const hasCustom = parseGrayLevel(appState.bgColorHue) !== null || (typeof appState.bgColorHue === 'number' && Number.isFinite(appState.bgColorHue));
+    const isBlack = appState.bgMode === 'black';
+    const activeImgUrl = appState.bgMode === 'custom' ? appState.bgCustomImageUrl : (appState.bgMode === 'folder' ? appState.bgFolderImageUrl : null);
     const meditating = Boolean(ctx.clock?.getState?.().breathOn);
     const showImg = Boolean(activeImgUrl && !meditating);
     const hasActiveBg = hasCustom || isBlack || Boolean(activeImgUrl);
@@ -315,23 +259,23 @@
   }
 
   function syncBgImageUI() {
-    const hasCustomImg = Boolean(bgCustomImageUrl);
+    const hasCustomImg = Boolean(appState.bgCustomImageUrl);
     el.bgColorPop?.classList.toggle('has-custom-bg-image', hasCustomImg);
     if (el.bgColorCustomImg) {
-      el.bgColorCustomImg.style.backgroundImage = hasCustomImg ? `url("${bgCustomImageUrl}")` : '';
+      el.bgColorCustomImg.style.backgroundImage = hasCustomImg ? `url("${appState.bgCustomImageUrl}")` : '';
     }
-    const hasFolderImg = Boolean(bgFolderImageUrl);
+    const hasFolderImg = Boolean(appState.bgFolderImageUrl);
     el.bgColorPop?.classList.toggle('has-bg-image', hasFolderImg);
     if (el.bgColorImg) {
-      el.bgColorImg.style.backgroundImage = hasFolderImg ? `url("${bgFolderImageUrl}")` : '';
+      el.bgColorImg.style.backgroundImage = hasFolderImg ? `url("${appState.bgFolderImageUrl}")` : '';
     }
   }
 
   function syncBgLastColorUI() {
-    const hasLast = typeof bgLastColorHue === 'number' && Number.isFinite(bgLastColorHue);
+    const hasLast = typeof appState.bgLastColorHue === 'number' && Number.isFinite(appState.bgLastColorHue);
     el.bgColorPop?.classList.toggle('has-last-color', hasLast);
     if (el.bgColorLast) {
-      el.bgColorLast.style.backgroundColor = hasLast ? `hsl(${bgLastColorHue}, 43%, 16%)` : '';
+      el.bgColorLast.style.backgroundColor = hasLast ? `hsl(${appState.bgLastColorHue}, 43%, 16%)` : '';
     }
   }
 
@@ -342,20 +286,20 @@
   function setBgColor(hue, persist = true) {
     const grayLevel = parseGrayLevel(hue);
     if (grayLevel !== null) {
-      bgColorHue = grayLevel === 0 ? 'gray' : `gray:${grayLevel}`;
+      appState.bgColorHue = grayLevel === 0 ? 'gray' : `gray:${grayLevel}`;
     } else if (hue === null || hue === undefined || hue === '' || !Number.isFinite(Number(hue))) {
-      bgColorHue = null;
+      appState.bgColorHue = null;
     } else {
-      bgColorHue = ((Math.round(Number(hue)) % 360) + 360) % 360;
+      appState.bgColorHue = ((Math.round(Number(hue)) % 360) + 360) % 360;
     }
     syncBgColor();
     if (persist) {
       try {
-        if (bgColorHue === null) window.sessionStorage?.removeItem(KEYS.bgColor);
-        else window.sessionStorage?.setItem(KEYS.bgColor, String(bgColorHue));
+        if (appState.bgColorHue === null) window.sessionStorage?.removeItem(KEYS.bgColor);
+        else window.sessionStorage?.setItem(KEYS.bgColor, String(appState.bgColorHue));
       } catch {}
-      if (typeof bgColorHue === 'number' && Number.isFinite(bgColorHue)) {
-        bgLastColorHue = bgColorHue;
+      if (typeof appState.bgColorHue === 'number' && Number.isFinite(appState.bgColorHue)) {
+        appState.bgLastColorHue = appState.bgColorHue;
         ctx.library?.savePrefs?.();
         syncBgLastColorUI();
       }
@@ -367,7 +311,7 @@
    * @param {boolean} [persist]
    */
   function setBgMode(mode, persist = true) {
-    bgMode = (mode === 'black' || mode === 'custom' || mode === 'folder') ? mode : 'color';
+    appState.bgMode = (mode === 'black' || mode === 'custom' || mode === 'folder') ? mode : 'color';
     syncBgColor();
     if (persist) ctx.library?.savePrefs?.();
   }
@@ -444,19 +388,19 @@
     loadPrefs();
     loadSleepTimer();
     syncAudioLoopToRadio();
-    setVolume(curVolume, false);
-    soundCtrl.setSpatialMode(spatialMode, false, false);
-    soundCtrl.setAudioBalance(audioBalance, false);
-    soundCtrl.setEq(eqX, eqY, false);
+    setVolume(appState.curVolume, false);
+    soundCtrl.setSpatialMode(appState.spatialMode, false, false);
+    soundCtrl.setAudioBalance(appState.audioBalance, false);
+    soundCtrl.setEq(appState.eqX, appState.eqY, false);
     updateModeAndShuffleUI();
     updatePlayUI();
     setSheets(false, false);
     renderDuration();
     renderCurTime(0, 0);
     renderCassetteTape(0);
-    setMinimalView(minimalView, false);
-    setAnalogClock(initClockPref, false);
-    setCalendarScale(initCalPref, false);
+    setMinimalView(appState.minimalView, false);
+    setAnalogClock(appState.initClockPref, false);
+    setCalendarScale(appState.initCalPref, false);
     loadBgColor();
     libraryCtrl.loadCustomBackground();
     loadObsidianConfig();
@@ -478,10 +422,10 @@
         }
       }
       if (snap) {
-        initSnapshot = snap;
+        appState.initSnapshot = snap;
         if (migratedFromB64) storage.setJson(KEYS.init, serializeInitSnapshot(snap));
         for (const [id, off] of Object.entries(snap.tracks)) {
-          if (!progressCache[id]) progressCache[id] = { t: off, a: true };
+          if (!appState.progressCache[id]) appState.progressCache[id] = { t: off, a: true };
         }
       } else {
         setTapeInit('', null);
@@ -528,16 +472,16 @@
   }
 
   function renderAbout() {
-    if (!aboutMdText) {
+    if (!appState.aboutMdText) {
       el.aboutBody.innerHTML = '<span class="about-status">_about.md not in folder</span>';
       return;
     }
-    el.aboutBody.innerHTML = renderMarkdown(aboutMdText);
-    if (curIdx < 0 || !tracks[curIdx]) return;
+    el.aboutBody.innerHTML = renderMarkdown(appState.aboutMdText);
+    if (appState.curIdx < 0 || !appState.tracks[appState.curIdx]) return;
 
     /** @param {string | null} s */
     const norm = (s) => String(s || '').toLowerCase().replace(/[-_]+/g, ' ').replace(/\s+/g, ' ').trim();
-    const needles = [norm(stripExtension(tracks[curIdx].name)), norm(tracks[curIdx].name)].filter(Boolean);
+    const needles = [norm(stripExtension(appState.tracks[appState.curIdx].name)), norm(appState.tracks[appState.curIdx].name)].filter(Boolean);
     for (const h of el.aboutBody.querySelectorAll('.about-heading')) {
       const hText = norm(h.getAttribute('data-raw'));
       if (!hText || !needles.includes(hText)) continue;
@@ -564,10 +508,10 @@
    * @param {boolean} [infoOpen]
    */
   function setSheets(plOpen, abOpen, hkOpen = false, infoOpen = false) {
-    if ((plOpen || abOpen || hkOpen || infoOpen) && uiHidden) playerCtrl.setUiHidden(false);
+    if ((plOpen || abOpen || hkOpen || infoOpen) && appState.uiHidden) playerCtrl.setUiHidden(false);
     clearSheetChime();
     if (!plOpen) {
-      plExpanded = false;
+      appState.plExpanded = false;
       updatePlaylistExpandUI();
     }
     syncLayout();
@@ -579,7 +523,7 @@
     el.playerSheet.classList.toggle('covered', !!plOpen || !!abOpen || !!hkOpen || !!infoOpen);
     el.aboutBtn.classList.toggle('open', !!abOpen || !!infoOpen);
     el.aboutBtn.setAttribute('aria-expanded', String(!!abOpen || !!infoOpen));
-    if (plOpen && curIdx >= 0) requestAnimationFrame(() => el.plEl.children[curIdx]?.scrollIntoView({ block: 'nearest' }));
+    if (plOpen && appState.curIdx >= 0) requestAnimationFrame(() => el.plEl.children[appState.curIdx]?.scrollIntoView({ block: 'nearest' }));
     if (abOpen) renderAbout();
     if (hkOpen) renderHotkeys();
     if (infoOpen) renderInfo();

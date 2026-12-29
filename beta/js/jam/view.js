@@ -436,7 +436,20 @@
       motifRingEl,
       motifDotEl: /** @type {Element | null} */ (overlay.querySelector?.('#jamMotifDot') || null),
       exitSummaryEl: /** @type {HTMLElement | null} */ (overlay.querySelector?.('#jamExitSummary') || null),
-      exitSummaryTimeEl: /** @type {HTMLElement | null} */ (overlay.querySelector?.('#jamExitSummaryTime') || null)
+      exitSummaryTimeEl: /** @type {HTMLElement | null} */ (overlay.querySelector?.('#jamExitSummaryTime') || null),
+      randTimbreBtnEl: /** @type {HTMLElement | null} */ (overlay.querySelector?.('[data-jam-timbre="random"]') || null),
+      hotkeysModalEl: /** @type {HTMLElement | null} */ (overlay.querySelector?.('#jamHotkeysModal') || null),
+      hotkeysBtnEl: /** @type {HTMLElement | null} */ (overlay.querySelector?.('#jamHotkeysBtn') || null),
+      hotkeysKeysIcoEl: /** @type {HTMLElement | null} */ (overlay.querySelector?.('#jamHotkeysKeysIco') || null),
+      hotkeysTouchIcoEl: /** @type {HTMLElement | null} */ (overlay.querySelector?.('#jamHotkeysTouchIco') || null),
+      hotkeysTitleEl: /** @type {HTMLElement | null} */ (overlay.querySelector?.('#jamHotkeysTitle') || null),
+      hotkeysGridEl: /** @type {HTMLElement | null} */ (overlay.querySelector?.('#jamHotkeysGrid') || null),
+      keyBtns: Array.from(overlay.querySelectorAll?.('[data-jam-key]') || []),
+      timbreBtns: Array.from(overlay.querySelectorAll?.('[data-jam-timbre]') || []),
+      patBtns: Array.from(overlay.querySelectorAll?.('[data-jam-pattern]') || []),
+      bassPatBtns: Array.from(overlay.querySelectorAll?.('[data-jam-bass-pattern]') || []),
+      accompPatBtns: Array.from(overlay.querySelectorAll?.('[data-jam-accomp-pattern]') || []),
+      ambBtns: Array.from(overlay.querySelectorAll?.('[data-jam-ambient]') || [])
     };
   }
 
@@ -532,261 +545,169 @@
     if (!wasOpen) timelineStripEl.classList.add('open');
   }
 
-  /**
-   * @param {any} overlay
-   * @param {any} dom
-   * @param {any} viewState
-   */
-  function syncTopControlsUI(overlay, dom, viewState) {
-    if (!overlay || !dom) return;
-    const {
-      jamAudio,
-      engine,
-      state,
-      ctxState,
-      getAmbientFlags,
-      getAmbientLayerVolume,
-      syncAmbientVolUI,
-      ambVolActiveKind,
-      syncVolStripUI,
-      masterVolPeeking
-    } = viewState;
-    const {
-      openFlag,
-      notesHidden,
-      toolsUnlocked,
-      activePanel,
-      bpm,
-      keyId,
-      autoSoloActive,
-      hasActiveAutoSolo,
-      hasActiveGroove,
-      melodyTimbre,
-      motifMode,
-      curatedMotifIdx,
-      soloMotif,
-      rhythmPattern,
-      bassPattern,
-      accompPattern,
-      beatsPerCell,
-      accompEnabled,
-      accompPresetIdx,
-      grid,
-      spatialMode,
-      groovePaused,
-      drumPreset,
-      bassEnabled
-    } = state;
-    const {
-      rateBtnEl,
-      centerBtnEl,
-      bpmFlashEl,
-      motifNextBtnEl,
-      motifRingEl,
-      motifDotEl,
-      spatialBtnEl,
-      unlockBarEl,
-      grooveToggleWrapEl,
-      grooveToggleBtnEl,
-      drumsBtnEl,
-      bassBtnEl,
-      accompBtnEl,
-      timelineStripEl,
-      ambientBtnEl,
-      drumsPanelEl,
-      bassPanelEl,
-      accompPanelEl,
-      ambientPanelEl,
-      masterVolPopEl,
-      drumsWrapEl,
-      bassWrapEl,
-      accompWrapEl,
-      ambientWrapEl,
-      spatialWrapEl
-    } = dom;
-
-    overlay.classList.toggle('notes-hidden', notesHidden);
-    overlay.classList.toggle('has-panel', toolsUnlocked && activePanel !== null);
-
-    const beatDur = `${(60 / Math.max(40, bpm)).toFixed(3)}s`;
-    overlay.style?.setProperty?.('--jam-beat-dur', beatDur);
-    const pending = engine?.getPendingState?.() || {
-      active: Boolean(engine?.isAccompPending?.()),
-      accomp: Boolean(engine?.isAccompPending?.()),
-      key: false,
-      keyId: null
-    };
-    const audibleKey = pending.key ? (engine?.getActiveKeyId?.() || keyId) : keyId;
-
-    const keyBtns = overlay.querySelectorAll?.('[data-jam-key]') || [];
+  /** @param {any} overlay @param {any} dom @param {any} state @param {any} pending @param {any} jamAudio */
+  function syncKeyAndTimbreUI(overlay, dom, state, pending, jamAudio) {
+    const { keyId, autoSoloActive, hasActiveAutoSolo, melodyTimbre, motifMode, curatedMotifIdx, soloMotif } = state;
+    const audibleKey = pending.key ? (state._activeKeyId || keyId) : keyId;
+    const keyBtns = dom.keyBtns?.length ? dom.keyBtns : (overlay.querySelectorAll?.('[data-jam-key]') || []);
     for (const btn of keyBtns) {
       const btnKey = btn.getAttribute('data-jam-key');
-      const active = btnKey === audibleKey;
-      const waiting = Boolean(pending.key && btnKey === pending.keyId);
-      btn.classList.toggle('active', active);
-      btn.classList.toggle('waiting', waiting);
+      btn.classList.toggle('active', btnKey === audibleKey);
+      btn.classList.toggle('waiting', Boolean(pending.key && btnKey === pending.keyId));
       btn.setAttribute('aria-pressed', String(btnKey === keyId));
     }
-
-    const timbreBtns = overlay.querySelectorAll?.('[data-jam-timbre]') || [];
+    const timbreBtns = dom.timbreBtns?.length ? dom.timbreBtns : (overlay.querySelectorAll?.('[data-jam-timbre]') || []);
     for (const btn of timbreBtns) {
       const tid = btn.getAttribute('data-jam-timbre') || '';
       const active = Boolean(autoSoloActive && melodyTimbre === tid);
       btn.classList.toggle('active', active);
       btn.setAttribute('aria-pressed', String(active));
     }
-    if (motifNextBtnEl) {
+    if (dom.motifNextBtnEl) {
       const randActive = Boolean(hasActiveAutoSolo && motifMode === 'random');
-      setBtnIcon(motifNextBtnEl, randActive ? 'shuffle' : 'nextMotif');
+      setBtnIcon(dom.motifNextBtnEl, randActive ? 'shuffle' : 'nextMotif');
       const nextTip = randActive
         ? 'Random Melody · Click: Next · Hold: Presets'
         : (soloMotif?.name ? `Motif: ${soloMotif.name} · Hold: Random` : 'Next Motif · Hold: Random');
-      motifNextBtnEl.classList.toggle('active', randActive);
-      motifNextBtnEl.setAttribute('aria-pressed', String(randActive));
-      motifNextBtnEl.setAttribute('aria-label', nextTip);
-      motifNextBtnEl.setAttribute('data-tip', nextTip);
+      dom.motifNextBtnEl.classList.toggle('active', randActive);
+      dom.motifNextBtnEl.setAttribute('aria-pressed', String(randActive));
+      dom.motifNextBtnEl.setAttribute('aria-label', nextTip);
+      dom.motifNextBtnEl.setAttribute('data-tip', nextTip);
     }
-    if (motifRingEl) {
+    if (dom.motifRingEl) {
       if (motifMode === 'random') {
-        motifRingEl.classList.remove('lit');
-      } else if (motifDotEl) {
+        dom.motifRingEl.classList.remove('lit');
+      } else if (dom.motifDotEl) {
         const motifCount = Math.max(1, (jamAudio?.SOLO_MOTIF_LIBRARY || []).length || 12);
         const activeIdx = (((Number(curatedMotifIdx) || 0) % motifCount) + motifCount) % motifCount;
         const ang = ((-90 + activeIdx * (360 / motifCount)) * Math.PI) / 180;
-        const cx = (32 + 31 * Math.cos(ang)).toFixed(2);
-        const cy = (32 + 31 * Math.sin(ang)).toFixed(2);
-        motifDotEl.setAttribute?.('cx', cx);
-        motifDotEl.setAttribute?.('cy', cy);
-        motifDotEl.setAttribute?.('data-motif-idx', String(activeIdx));
+        dom.motifDotEl.setAttribute?.('cx', (32 + 31 * Math.cos(ang)).toFixed(2));
+        dom.motifDotEl.setAttribute?.('cy', (32 + 31 * Math.sin(ang)).toFixed(2));
+        dom.motifDotEl.setAttribute?.('data-motif-idx', String(activeIdx));
       }
     }
+  }
 
-    const patBtns = overlay.querySelectorAll?.('[data-jam-pattern]') || [];
+  /** @param {any} overlay @param {any} dom @param {any} state @param {any} pending @param {any} jamAudio @param {any} ctxState */
+  function syncGrooveActionUI(overlay, dom, state, pending, jamAudio, ctxState) {
+    const {
+      openFlag, toolsUnlocked, activePanel, bpm, hasActiveGroove,
+      rhythmPattern, bassPattern, accompPattern, beatsPerCell, accompEnabled,
+      accompPresetIdx, grid, groovePaused, drumPreset, bassEnabled
+    } = state;
+    const patBtns = dom.patBtns?.length ? dom.patBtns : (overlay.querySelectorAll?.('[data-jam-pattern]') || []);
     for (const btn of patBtns) {
       const active = btn.getAttribute('data-jam-pattern') === rhythmPattern;
       btn.classList.toggle('active', active);
       btn.setAttribute('aria-pressed', String(active));
     }
-
-    const bassPatBtns = overlay.querySelectorAll?.('[data-jam-bass-pattern]') || [];
+    const bassPatBtns = dom.bassPatBtns?.length ? dom.bassPatBtns : (overlay.querySelectorAll?.('[data-jam-bass-pattern]') || []);
     for (const btn of bassPatBtns) {
       const active = btn.getAttribute('data-jam-bass-pattern') === bassPattern;
       btn.classList.toggle('active', active);
       btn.setAttribute('aria-pressed', String(active));
     }
-
-    const accompPatBtns = overlay.querySelectorAll?.('[data-jam-accomp-pattern]') || [];
+    const accompPatBtns = dom.accompPatBtns?.length ? dom.accompPatBtns : (overlay.querySelectorAll?.('[data-jam-accomp-pattern]') || []);
     for (const btn of accompPatBtns) {
       const active = btn.getAttribute('data-jam-accomp-pattern') === accompPattern;
       btn.classList.toggle('active', active);
       btn.setAttribute('aria-pressed', String(active));
     }
-
-    if (rateBtnEl) {
+    if (dom.rateBtnEl) {
       const showRate = Boolean(toolsUnlocked && accompEnabled && grid.some(Boolean));
       const fullBar = beatsPerCell === 4;
       const rateTip = fullBar ? 'Chord length: 1 bar (4 beats)' : 'Chord length: ½ bar (2 beats)';
-      rateBtnEl.textContent = fullBar ? '1' : '½';
-      rateBtnEl.classList.toggle('visible', showRate);
-      rateBtnEl.setAttribute('aria-hidden', String(!showRate));
-      rateBtnEl.setAttribute('aria-pressed', String(fullBar));
-      rateBtnEl.setAttribute('aria-label', rateTip);
-      rateBtnEl.setAttribute('data-tip', rateTip);
+      dom.rateBtnEl.textContent = fullBar ? '1' : '½';
+      dom.rateBtnEl.classList.toggle('visible', showRate);
+      dom.rateBtnEl.setAttribute('aria-hidden', String(!showRate));
+      dom.rateBtnEl.setAttribute('aria-pressed', String(fullBar));
+      dom.rateBtnEl.setAttribute('aria-label', rateTip);
+      dom.rateBtnEl.setAttribute('data-tip', rateTip);
     }
-
-    if (centerBtnEl) {
+    if (dom.centerBtnEl) {
       const bpmTip = `Tempo ${bpm} BPM · Drag ↕ · Hold: Stop/Resume`;
       const swingOn = Boolean(openFlag && !groovePaused && (drumPreset !== 'off' || bassEnabled));
-      centerBtnEl.classList.toggle('swinging', swingOn);
-      centerBtnEl.style?.setProperty?.('--jam-beat-dur', `${(60 / Math.max(40, bpm)).toFixed(3)}s`);
-      centerBtnEl.setAttribute('aria-label', bpmTip);
-      centerBtnEl.setAttribute('data-tip', bpmTip);
+      dom.centerBtnEl.classList.toggle('swinging', swingOn);
+      dom.centerBtnEl.style?.setProperty?.('--jam-beat-dur', `${(60 / Math.max(40, bpm)).toFixed(3)}s`);
+      dom.centerBtnEl.setAttribute('aria-label', bpmTip);
+      dom.centerBtnEl.setAttribute('data-tip', bpmTip);
     }
-    if (bpmFlashEl) bpmFlashEl.textContent = String(bpm);
-    syncVolStripUI();
-
-    if (spatialBtnEl) {
-      const spMeta = (jamAudio?.SPATIAL_MODES || []).find((/** @type {any} */ m) => m.id === spatialMode)
-        || { id: 0, label: 'Spatial: Off' };
-      const spIcon = spatialMode === 1 ? 'spatialSpeakers' : spatialMode === 2 ? 'spatialHeadphones' : 'spatialOff';
-      const spTip = `${spMeta.label} · Volume`;
-      spatialBtnEl.classList.toggle('active', spatialMode > 0);
-      spatialBtnEl.setAttribute('aria-pressed', String(spatialMode > 0));
-      spatialBtnEl.setAttribute('aria-expanded', String(activePanel === 'spatial'));
-      spatialBtnEl.setAttribute('aria-label', spTip);
-      spatialBtnEl.setAttribute('data-tip', spTip);
-      setBtnIcon(spatialBtnEl, spIcon);
-    }
-
+    if (dom.bpmFlashEl) dom.bpmFlashEl.textContent = String(bpm);
     const sleepActive = Boolean((Number(ctxState?.sleepEndMs) || 0) > 0 || ctxState?.sleepEndOfTrack);
     const showStopToggle = hasActiveGroove || groovePaused || sleepActive;
-    if (unlockBarEl) unlockBarEl.classList.toggle('unlocked', toolsUnlocked);
-    if (grooveToggleWrapEl) grooveToggleWrapEl.classList.toggle('visible', showStopToggle);
-    if (grooveToggleBtnEl) {
-      grooveToggleBtnEl.classList.toggle('visible', showStopToggle);
-      grooveToggleBtnEl.classList.toggle('paused', !hasActiveGroove && groovePaused);
-      setBtnIcon(grooveToggleBtnEl, hasActiveGroove ? 'stop' : 'play');
+    if (dom.unlockBarEl) dom.unlockBarEl.classList.toggle('unlocked', toolsUnlocked);
+    if (dom.grooveToggleWrapEl) dom.grooveToggleWrapEl.classList.toggle('visible', showStopToggle);
+    if (dom.grooveToggleBtnEl) {
+      dom.grooveToggleBtnEl.classList.toggle('visible', showStopToggle);
+      dom.grooveToggleBtnEl.classList.toggle('paused', !hasActiveGroove && groovePaused);
+      setBtnIcon(dom.grooveToggleBtnEl, hasActiveGroove ? 'stop' : 'play');
       const tip = hasActiveGroove ? 'Stop Groove · Hold & Pull ↓: Sleep Timer' : 'Resume Groove · Hold & Pull ↓: Sleep Timer';
-      grooveToggleBtnEl.setAttribute('data-tip', tip);
-      grooveToggleBtnEl.setAttribute('aria-label', tip);
+      dom.grooveToggleBtnEl.setAttribute('data-tip', tip);
+      dom.grooveToggleBtnEl.setAttribute('aria-label', tip);
     }
-    if (drumsBtnEl) {
+    if (dom.drumsBtnEl) {
       const drumOn = drumPreset !== 'off';
       const drumMeta = (jamAudio?.DRUM_PRESETS || []).find((/** @type {any} */ d) => d.id === drumPreset);
       const drumTip = drumOn ? `Drums: ${drumMeta ? drumMeta.label : drumPreset} · Hold: Groove` : 'Drums · Hold: Groove';
-      drumsBtnEl.classList.toggle('active', drumOn);
-      setBtnIcon(drumsBtnEl, drumOn && JAM_ICONS[drumPreset] ? drumPreset : 'drumsAction');
-      drumsBtnEl.setAttribute('data-tip', drumTip);
-      drumsBtnEl.setAttribute('aria-label', drumTip);
-      drumsBtnEl.setAttribute('aria-expanded', String(activePanel === 'drums'));
+      dom.drumsBtnEl.classList.toggle('active', drumOn);
+      setBtnIcon(dom.drumsBtnEl, drumOn && JAM_ICONS[drumPreset] ? drumPreset : 'drumsAction');
+      dom.drumsBtnEl.setAttribute('data-tip', drumTip);
+      dom.drumsBtnEl.setAttribute('aria-label', drumTip);
+      dom.drumsBtnEl.setAttribute('aria-expanded', String(activePanel === 'drums'));
     }
-    if (bassBtnEl) {
+    if (dom.bassBtnEl) {
       const bassMeta = (jamAudio?.BASS_PATTERN_MODES || []).find((/** @type {any} */ b) => b.id === bassPattern);
       const bassTip = bassEnabled ? `Bass: ${bassMeta ? bassMeta.label : bassPattern} · Hold: Pattern` : 'Bass (S) · Hold: Pattern';
-      bassBtnEl.classList.toggle('active', bassEnabled);
-      bassBtnEl.setAttribute('aria-pressed', String(bassEnabled));
-      bassBtnEl.setAttribute('data-tip', bassTip);
-      bassBtnEl.setAttribute('aria-label', bassTip);
-      bassBtnEl.setAttribute('aria-expanded', String(activePanel === 'bass'));
+      dom.bassBtnEl.classList.toggle('active', bassEnabled);
+      dom.bassBtnEl.setAttribute('aria-pressed', String(bassEnabled));
+      dom.bassBtnEl.setAttribute('data-tip', bassTip);
+      dom.bassBtnEl.setAttribute('aria-label', bassTip);
+      dom.bassBtnEl.setAttribute('aria-expanded', String(activePanel === 'bass'));
     }
-    if (accompBtnEl) {
+    if (dom.accompBtnEl) {
       const presets = jamAudio?.CHORD_PRESETS || jamAudio?.ACCOMP_PRESETS || [];
       const activePreset = accompEnabled && accompPresetIdx >= 0 ? presets[accompPresetIdx] : null;
       const accompOn = Boolean(accompEnabled && grid.some(Boolean));
       const patMeta = (jamAudio?.ACCOMP_PATTERNS || []).find((/** @type {any} */ p) => p.id === accompPattern);
       const patLabel = patMeta ? patMeta.label : accompPattern;
       /** @type {Record<string, string>} */
-      const presetIconMap = {
-        circle: 'presetCircle',
-        square: 'presetSquare',
-        diamond: 'presetDiamond',
-        oval: 'presetOval'
-      };
-      const accompIcon = accompOn
-        ? ((activePreset && presetIconMap[activePreset.id]) || 'hammond')
-        : 'accompAction';
+      const presetIconMap = { circle: 'presetCircle', square: 'presetSquare', diamond: 'presetDiamond', oval: 'presetOval' };
+      const accompIcon = accompOn ? ((activePreset && presetIconMap[activePreset.id]) || 'hammond') : 'accompAction';
       const accompTip = activePreset
         ? `Accomp: ${activePreset.label} (${patLabel}) · Hold: Style`
-        : accompOn
-          ? `Accomp: Custom (${patLabel}) · Hold: Style`
-          : `Accomp: Off (${patLabel}) · Hold: Style`;
+        : accompOn ? `Accomp: Custom (${patLabel}) · Hold: Style` : `Accomp: Off (${patLabel}) · Hold: Style`;
       const accompWaiting = Boolean(accompOn && pending.accomp);
-      accompBtnEl.classList.toggle('active', Boolean(accompOn && !accompWaiting));
-      accompBtnEl.classList.toggle('waiting', accompWaiting);
-      accompBtnEl.setAttribute('aria-pressed', String(accompOn));
-      accompBtnEl.setAttribute('aria-expanded', String(activePanel === 'accomp'));
-      setBtnIcon(accompBtnEl, accompIcon);
-      accompBtnEl.setAttribute('data-tip', accompTip);
-      accompBtnEl.setAttribute('aria-label', accompTip);
+      dom.accompBtnEl.classList.toggle('active', Boolean(accompOn && !accompWaiting));
+      dom.accompBtnEl.classList.toggle('waiting', accompWaiting);
+      dom.accompBtnEl.setAttribute('aria-pressed', String(accompOn));
+      dom.accompBtnEl.setAttribute('aria-expanded', String(activePanel === 'accomp'));
+      setBtnIcon(dom.accompBtnEl, accompIcon);
+      dom.accompBtnEl.setAttribute('data-tip', accompTip);
+      dom.accompBtnEl.setAttribute('aria-label', accompTip);
     }
-
-    if (timelineStripEl) {
-      const stripWaiting = Boolean(accompEnabled && grid.some(Boolean) && (pending.accomp || pending.key));
-      timelineStripEl.classList.toggle('waiting', stripWaiting);
+    if (dom.timelineStripEl) {
+      dom.timelineStripEl.classList.toggle('waiting', Boolean(accompEnabled && grid.some(Boolean) && (pending.accomp || pending.key)));
     }
+  }
 
+  /** @param {any} overlay @param {any} dom @param {any} viewState */
+  function syncAmbientAndFlyoutUI(overlay, dom, viewState) {
+    const { jamAudio, state, getAmbientFlags, getAmbientLayerVolume, syncAmbientVolUI, ambVolActiveKind, masterVolPeeking } = viewState;
+    const { toolsUnlocked, activePanel, spatialMode } = state;
+    if (dom.spatialBtnEl) {
+      const spMeta = (jamAudio?.SPATIAL_MODES || []).find((/** @type {any} */ m) => m.id === spatialMode)
+        || { id: 0, label: 'Spatial: Off' };
+      const spIcon = spatialMode === 1 ? 'spatialSpeakers' : spatialMode === 2 ? 'spatialHeadphones' : 'spatialOff';
+      const spTip = `${spMeta.label} · Volume`;
+      dom.spatialBtnEl.classList.toggle('active', spatialMode > 0);
+      dom.spatialBtnEl.setAttribute('aria-pressed', String(spatialMode > 0));
+      dom.spatialBtnEl.setAttribute('aria-expanded', String(activePanel === 'spatial'));
+      dom.spatialBtnEl.setAttribute('aria-label', spTip);
+      dom.spatialBtnEl.setAttribute('data-tip', spTip);
+      setBtnIcon(dom.spatialBtnEl, spIcon);
+    }
     const amb = getAmbientFlags();
-    const ambBtns = overlay.querySelectorAll?.('[data-jam-ambient]') || [];
+    const ambBtns = dom.ambBtns?.length ? dom.ambBtns : (overlay.querySelectorAll?.('[data-jam-ambient]') || []);
     for (const btn of ambBtns) {
       const kind = btn.getAttribute('data-jam-ambient');
       const active = kind === 'purr' ? amb.purr : kind === 'noise' ? amb.noise : kind === 'fire' ? amb.fire : false;
@@ -796,42 +717,63 @@
         syncAmbientVolUI(kind, getAmbientLayerVolume(kind), ambVolActiveKind === kind);
       }
     }
-    if (ambientBtnEl) {
+    if (dom.ambientBtnEl) {
       const names = [];
       if (amb.purr) names.push('Purr');
       if (amb.noise) names.push('Noise');
       if (amb.fire) names.push('Fire');
-      const ambIcon = names.length === 1
-        ? (amb.purr ? 'ambientPurr' : amb.noise ? 'ambientNoise' : 'ambientFire')
-        : 'ambient';
+      const ambIcon = names.length === 1 ? (amb.purr ? 'ambientPurr' : amb.noise ? 'ambientNoise' : 'ambientFire') : 'ambient';
       const ambTip = names.length ? `Ambient: ${names.join(' + ')} · Hold: Layers` : 'Ambient · Hold: Layers';
-      ambientBtnEl.classList.toggle('active', amb.any);
-      ambientBtnEl.setAttribute('aria-pressed', String(amb.any));
-      ambientBtnEl.setAttribute('aria-expanded', String(activePanel === 'ambient'));
-      ambientBtnEl.setAttribute('aria-label', ambTip);
-      ambientBtnEl.setAttribute('data-tip', ambTip);
-      setBtnIcon(ambientBtnEl, ambIcon);
+      dom.ambientBtnEl.classList.toggle('active', amb.any);
+      dom.ambientBtnEl.setAttribute('aria-pressed', String(amb.any));
+      dom.ambientBtnEl.setAttribute('aria-expanded', String(activePanel === 'ambient'));
+      dom.ambientBtnEl.setAttribute('aria-label', ambTip);
+      dom.ambientBtnEl.setAttribute('data-tip', ambTip);
+      setBtnIcon(dom.ambientBtnEl, ambIcon);
     }
-
     const drumsOpen = toolsUnlocked && activePanel === 'drums';
     const bassOpen = toolsUnlocked && activePanel === 'bass';
     const accompOpen = toolsUnlocked && activePanel === 'accomp';
     const ambientOpen = toolsUnlocked && activePanel === 'ambient';
     const spatialOpen = toolsUnlocked && activePanel === 'spatial';
-    if (drumsPanelEl) drumsPanelEl.classList.toggle('open', drumsOpen);
-    if (bassPanelEl) bassPanelEl.classList.toggle('open', bassOpen);
-    if (accompPanelEl) accompPanelEl.classList.toggle('open', accompOpen);
-    if (ambientPanelEl) ambientPanelEl.classList.toggle('open', ambientOpen);
-    if (masterVolPopEl) {
+    dom.drumsPanelEl?.classList.toggle('open', drumsOpen);
+    dom.bassPanelEl?.classList.toggle('open', bassOpen);
+    dom.accompPanelEl?.classList.toggle('open', accompOpen);
+    dom.ambientPanelEl?.classList.toggle('open', ambientOpen);
+    if (dom.masterVolPopEl) {
       const volPopVisible = spatialOpen || Boolean(masterVolPeeking);
-      masterVolPopEl.classList.toggle('open', volPopVisible);
-      masterVolPopEl.setAttribute('aria-hidden', String(!volPopVisible));
+      dom.masterVolPopEl.classList.toggle('open', volPopVisible);
+      dom.masterVolPopEl.setAttribute('aria-hidden', String(!volPopVisible));
     }
-    if (drumsWrapEl) drumsWrapEl.classList.toggle('flyout-open', drumsOpen);
-    if (bassWrapEl) bassWrapEl.classList.toggle('flyout-open', bassOpen);
-    if (accompWrapEl) accompWrapEl.classList.toggle('flyout-open', accompOpen);
-    if (ambientWrapEl) ambientWrapEl.classList.toggle('flyout-open', ambientOpen);
-    if (spatialWrapEl) spatialWrapEl.classList.toggle('flyout-open', spatialOpen);
+    dom.drumsWrapEl?.classList.toggle('flyout-open', drumsOpen);
+    dom.bassWrapEl?.classList.toggle('flyout-open', bassOpen);
+    dom.accompWrapEl?.classList.toggle('flyout-open', accompOpen);
+    dom.ambientWrapEl?.classList.toggle('flyout-open', ambientOpen);
+    dom.spatialWrapEl?.classList.toggle('flyout-open', spatialOpen);
+  }
+
+  /**
+   * @param {any} overlay
+   * @param {any} dom
+   * @param {any} viewState
+   */
+  function syncTopControlsUI(overlay, dom, viewState) {
+    if (!overlay || !dom) return;
+    const { jamAudio, engine, state, ctxState, syncVolStripUI } = viewState;
+    overlay.classList.toggle('notes-hidden', state.notesHidden);
+    overlay.classList.toggle('has-panel', state.toolsUnlocked && state.activePanel !== null);
+    overlay.style?.setProperty?.('--jam-beat-dur', `${(60 / Math.max(40, state.bpm)).toFixed(3)}s`);
+    const pending = engine?.getPendingState?.() || {
+      active: Boolean(engine?.isAccompPending?.()),
+      accomp: Boolean(engine?.isAccompPending?.()),
+      key: false,
+      keyId: null
+    };
+    const keyState = pending.key ? { ...state, _activeKeyId: engine?.getActiveKeyId?.() || state.keyId } : state;
+    syncKeyAndTimbreUI(overlay, dom, keyState, pending, jamAudio);
+    syncGrooveActionUI(overlay, dom, state, pending, jamAudio, ctxState);
+    syncVolStripUI();
+    syncAmbientAndFlyoutUI(overlay, dom, viewState);
   }
 
   /**

@@ -1,5 +1,5 @@
 const STABLE_VER = 25;
-const BETA_VER = 129;
+const BETA_VER = 130;
 const CACHE_NAME = `offline-tape-player-s${STABLE_VER}-b${BETA_VER}`;
 const APP_SHELL = [
   './',
@@ -55,7 +55,9 @@ const APP_SHELL = [
   './beta/js/core/audio/spatial.js',
   './beta/js/core/audio/sound.js',
   './beta/js/core/timers.js',
-  './beta/js/core/clock.js',
+  './beta/js/core/clock/meditation.js',
+  './beta/js/core/clock/alarm.js',
+  './beta/js/core/clock/main.js',
   './beta/js/player/tts.js',
   './beta/js/jam/audio/theory.js',
   './beta/js/jam/audio/patterns.js',
@@ -71,7 +73,9 @@ const APP_SHELL = [
   './beta/js/player/modes.js',
   './beta/js/player/main.js',
   './beta/js/player/gestures.js',
-  './beta/js/player/library.js',
+  './beta/js/player/library/storage.js',
+  './beta/js/player/library/session-sync.js',
+  './beta/js/player/library/main.js',
   './beta/js/core/hotkeys.js',
   './beta/js/player/bg-gestures.js',
   './beta/js/core/media-events.js',

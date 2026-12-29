@@ -3,6 +3,7 @@
   'use strict';
 
   const ns = /** @type {any} */ (window).TapeBeta = /** @type {any} */ (window).TapeBeta || {};
+  const { createTimerBag } = ns.utils;
   const { CONST, clamp01, getAccentHiRgb, JAM_BALL_DOTS, JAM_CURSOR_DOTS } = ns.jamView;
 
   /**
@@ -188,21 +189,15 @@
     let padFloatToY = 0.5;
     let padFloatSegStartMs = 0;
     let padFloatSegDurMs = 4000;
-    /** @type {number | undefined} */
-    let padFloatTimer;
-    /** @type {number | undefined} */
-    let padFloatAnimTimer;
     let soloHitActive = false;
-    /** @type {number | undefined} */
-    let soloHitTimer;
-    /** @type {number | undefined} */
-    let soloFlashTimer;
+    const timers = createTimerBag();
 
-    function clearSoloHitTimer() {
-      if (soloHitTimer !== undefined) {
-        clearTimeout(soloHitTimer);
-        soloHitTimer = undefined;
-      }
+    const clearSoloHitTimer = () => timers.clear('soloHit');
+    const clearSoloFlashTimer = () => timers.clear('soloFlash');
+    const clearPadFloatAnimTimer = () => timers.clear('floatAnim');
+    function clearPadFloatTimer() {
+      timers.clear('float');
+      timers.clear('floatAnim');
     }
 
     /** @param {boolean} active */
@@ -215,19 +210,8 @@
 
     function flashPadHit() {
       if (!deps.isOpen()) return;
-      clearSoloHitTimer();
       setSoloHit(true);
-      soloHitTimer = window.setTimeout(() => {
-        soloHitTimer = undefined;
-        setSoloHit(false);
-      }, CONST.SOLO_HIT_FLASH_MS);
-    }
-
-    function clearSoloFlashTimer() {
-      if (soloFlashTimer !== undefined) {
-        clearTimeout(soloFlashTimer);
-        soloFlashTimer = undefined;
-      }
+      timers.set('soloHit', () => setSoloHit(false), CONST.SOLO_HIT_FLASH_MS);
     }
 
     function scheduleSoloFlashTick() {
@@ -236,7 +220,7 @@
       const engine = deps.getEngine();
       const phase = engine?.getPlaybackPhase?.();
       if (!phase || !phase.playing || !(phase.loopDurSec > 0)) {
-        soloFlashTimer = window.setTimeout(scheduleSoloFlashTick, 180);
+        timers.set('soloFlash', scheduleSoloFlashTick, 180);
         return;
       }
       const st = deps.getState();
@@ -261,27 +245,11 @@
       }
       if (!Number.isFinite(nextDeltaSec)) return;
       const delayMs = Math.max(25, Math.min(4000, Math.round(nextDeltaSec * 1000)));
-      soloFlashTimer = window.setTimeout(() => {
-        soloFlashTimer = undefined;
+      timers.set('soloFlash', () => {
         if (!deps.isOpen() || !deps.isPlaying() || !deps.hasActiveAutoSolo() || deps.isTabHidden()) return;
         flashPadHit();
         scheduleSoloFlashTick();
       }, delayMs);
-    }
-
-    function clearPadFloatAnimTimer() {
-      if (padFloatAnimTimer !== undefined) {
-        clearTimeout(padFloatAnimTimer);
-        padFloatAnimTimer = undefined;
-      }
-    }
-
-    function clearPadFloatTimer() {
-      if (padFloatTimer !== undefined) {
-        clearTimeout(padFloatTimer);
-        padFloatTimer = undefined;
-      }
-      clearPadFloatAnimTimer();
     }
 
     /**
@@ -318,8 +286,7 @@
     function schedulePadFloatAnimTick() {
       clearPadFloatAnimTimer();
       if (!deps.isOpen() || !padFloatActive || !deps.isPlaying() || !deps.hasActiveAutoSolo() || deps.isTabHidden() || deps.isXyPointerDown()) return;
-      padFloatAnimTimer = window.setTimeout(() => {
-        padFloatAnimTimer = undefined;
+      timers.set('floatAnim', () => {
         if (!deps.isOpen() || !padFloatActive || !deps.isPlaying() || !deps.hasActiveAutoSolo() || deps.isTabHidden() || deps.isXyPointerDown()) return;
         const t = clamp01((performance.now() - padFloatSegStartMs) / Math.max(1, padFloatSegDurMs));
         visX = padFloatFromX + (padFloatToX - padFloatFromX) * t;
@@ -348,8 +315,7 @@
       clearPadFloatTimer();
       if (!deps.isOpen() || !padFloatActive || !deps.isPlaying() || !deps.hasActiveAutoSolo()) return;
       startPadFloatSegment();
-      padFloatTimer = window.setTimeout(() => {
-        padFloatTimer = undefined;
+      timers.set('float', () => {
         if (!deps.isOpen() || !padFloatActive || !deps.isPlaying() || !deps.hasActiveAutoSolo()) return;
         visX = padFloatToX;
         visY = padFloatToY;
@@ -357,7 +323,7 @@
         if (deps.getState().zenMode) deps.bumpZenSeed();
         deps.syncSequencerConfig({ debounceMs: 0 });
         if (!deps.isTabHidden()) deps.drawXyCanvas();
-        if (padFloatActive && padFloatTimer === undefined) schedulePadFloatTick();
+        if (padFloatActive && !timers.has('float')) schedulePadFloatTick();
       }, padFloatSegDurMs);
     }
 
@@ -405,7 +371,7 @@
       schedulePadFloatTick,
       clearPadFloatTimer,
       clearPadFloatAnimTimer,
-      hasPadFloatTimer: () => padFloatTimer !== undefined,
+      hasPadFloatTimer: () => timers.has('float'),
       setSoloHit,
       flashPadHit,
       clearSoloHitTimer,

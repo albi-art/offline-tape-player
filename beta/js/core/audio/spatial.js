@@ -6,6 +6,153 @@
   const { clamp } = ns.utils;
 
   /**
+   * Shared Dry + Speakers (±0.6 LFO) + Headphones (360° orbit lowpass + cosine/sine LFO) spatial router.
+   * Reused by both the main player and Jam Mode.
+   * @param {AudioContext} ac
+   * @param {AudioNode} inputNode
+   * @param {{ dest?: AudioNode, initialMode?: number, withBalance?: boolean, balanceVal?: number }} [opts]
+   */
+  function attachOrbitSpatial(ac, inputNode, opts = {}) {
+    const dest = opts.dest || ac.destination;
+    const initMode = Number(opts.initialMode) || 0;
+    const setParam = (/** @type {any} */ param, /** @type {number} */ val, /** @type {number} */ t) => {
+      if (!param) return;
+      if (typeof param.setValueAtTime === 'function') {
+        try { param.setValueAtTime(val, t); return; } catch {}
+      }
+      try { param.value = val; } catch {}
+    };
+    const startOsc = (/** @type {any} */ osc, /** @type {number} */ t) => {
+      try { osc.start?.(t); } catch {}
+    };
+    const now = ac.currentTime || 0;
+    const dryGain = ac.createGain();
+    setParam(dryGain.gain, initMode === 0 ? 1 : 0, now);
+    /** @type {StereoPannerNode | null} */
+    let dryPanner = null;
+    if (opts.withBalance && typeof ac.createStereoPanner === 'function') {
+      dryPanner = ac.createStereoPanner();
+      setParam(dryPanner.pan, Number(opts.balanceVal) || 0, now);
+      inputNode.connect(dryPanner);
+      dryPanner.connect(dryGain);
+    } else {
+      inputNode.connect(dryGain);
+    }
+    dryGain.connect(dest);
+
+    /** @type {GainNode | null} */
+    let speakersGain = null;
+    /** @type {GainNode | null} */
+    let hrtfGain = null;
+
+    if (typeof ac.createStereoPanner === 'function') {
+      const t0 = now + 0.02;
+
+      // Speakers mode: clean, gentle stereo pan (±0.6, ~18s cycle)
+      const spkPanner = ac.createStereoPanner();
+      const spkLfo = ac.createOscillator();
+      const spkLfoGain = ac.createGain();
+      spkLfo.type = 'sine';
+      setParam(spkLfo.frequency, 0.055, t0);
+      setParam(spkLfoGain.gain, 0.6, t0);
+      spkLfo.connect(spkLfoGain);
+      if (spkPanner.pan) spkLfoGain.connect(spkPanner.pan);
+      startOsc(spkLfo, t0);
+      speakersGain = ac.createGain();
+      setParam(speakersGain.gain, initMode === 1 ? 1 : 0, now);
+      inputNode.connect(spkPanner);
+      spkPanner.connect(speakersGain);
+      speakersGain.connect(dest);
+
+      // Headphones mode: crackle-free 360° orbit (wide stereo pan + cosine behind-head lowpass & subtle depth)
+      const hpFilter = typeof ac.createBiquadFilter === 'function' ? ac.createBiquadFilter() : null;
+      if (hpFilter) {
+        hpFilter.type = 'lowpass';
+        setParam(hpFilter.frequency, 11500, t0);
+        setParam(hpFilter.Q, 0.5, t0);
+      }
+      const hpDepthGain = ac.createGain();
+      setParam(hpDepthGain.gain, 0.9, t0);
+      const hpPanner = ac.createStereoPanner();
+
+      const hpPanLfo = ac.createOscillator();
+      const hpPanDepth = ac.createGain();
+      hpPanLfo.type = 'sine';
+      setParam(hpPanLfo.frequency, 0.055, t0);
+      setParam(hpPanDepth.gain, 0.6, t0);
+      hpPanLfo.connect(hpPanDepth);
+      if (hpPanner.pan) hpPanDepth.connect(hpPanner.pan);
+
+      const hpCosLfo = ac.createOscillator();
+      setParam(hpCosLfo.frequency, 0.055, t0);
+      if (typeof ac.createPeriodicWave === 'function' && typeof hpCosLfo.setPeriodicWave === 'function') {
+        try { hpCosLfo.setPeriodicWave(ac.createPeriodicWave(new Float32Array([0, 1]), new Float32Array([0, 0]))); } catch {}
+      } else {
+        hpCosLfo.type = 'sine';
+      }
+      if (hpFilter) {
+        const hpFreqDepth = ac.createGain();
+        setParam(hpFreqDepth.gain, 6500, t0);
+        hpCosLfo.connect(hpFreqDepth);
+        if (hpFilter.frequency) hpFreqDepth.connect(hpFilter.frequency);
+      }
+      const hpVolDepth = ac.createGain();
+      setParam(hpVolDepth.gain, 0.08, t0);
+      hpCosLfo.connect(hpVolDepth);
+      if (hpDepthGain.gain) hpVolDepth.connect(hpDepthGain.gain);
+
+      startOsc(hpPanLfo, t0);
+      startOsc(hpCosLfo, t0);
+
+      hrtfGain = ac.createGain();
+      setParam(hrtfGain.gain, initMode === 2 ? 1 : 0, now);
+      if (hpFilter) {
+        inputNode.connect(hpFilter);
+        hpFilter.connect(hpDepthGain);
+      } else {
+        inputNode.connect(hpDepthGain);
+      }
+      hpDepthGain.connect(hpPanner);
+      hpPanner.connect(hrtfGain);
+      hrtfGain.connect(dest);
+    }
+
+    return { dryGain, dryPanner, speakersGain, hrtfGain };
+  }
+
+  /**
+   * Smoothly crossfade dry / speakers / headphones / optional vocal-cut branches.
+   * @param {AudioContext} ac
+   * @param {{ dryGain: GainNode | null, speakersGain: GainNode | null, hrtfGain: GainNode | null, vocalGain?: GainNode | null }} branches
+   * @param {number} mode
+   * @param {number} [rampSec]
+   */
+  function rampSpatialGains(ac, branches, mode, rampSec = 0.18) {
+    const now = ac.currentTime || 0;
+    const ramp = (/** @type {GainNode | null | undefined} */ g, /** @type {number} */ v) => {
+      if (!g?.gain) return;
+      try {
+        if (typeof g.gain.cancelScheduledValues === 'function') g.gain.cancelScheduledValues(now);
+        const cur = typeof g.gain.value === 'number' ? g.gain.value : v;
+        if (typeof g.gain.setValueAtTime === 'function') g.gain.setValueAtTime(cur, now);
+        else g.gain.value = cur;
+        if (typeof g.gain.linearRampToValueAtTime === 'function') g.gain.linearRampToValueAtTime(v, now + rampSec);
+        else g.gain.value = v;
+      } catch {
+        try { g.gain.value = v; } catch {}
+      }
+    };
+    const m = mode || 0;
+    const hasSpk = Boolean(branches.speakersGain);
+    const hasHrtf = Boolean(branches.hrtfGain);
+    const hasVocal = Boolean(branches.vocalGain);
+    ramp(branches.dryGain, (m === 0 || (m === 1 && !hasSpk) || (m === 2 && !hasHrtf) || (m === 3 && !hasVocal)) ? 1 : 0);
+    ramp(branches.speakersGain, m === 1 && hasSpk ? 1 : 0);
+    ramp(branches.hrtfGain, m === 2 && hasHrtf ? 1 : 0);
+    if (branches.vocalGain !== undefined) ramp(branches.vocalGain, m === 3 && hasVocal ? 1 : 0);
+  }
+
+  /**
    * @param {any} ctx
    * @param {{
    *   ensureMainAudioGraph: () => boolean,
@@ -42,89 +189,19 @@
      */
     function attach(ac, inputNode) {
       if (spatialDryGain) return;
-      spatialDryGain = ac.createGain();
-      spatialDryGain.gain.value = 1;
-      if (typeof ac.createStereoPanner === 'function') {
-        spatialDryPanner = ac.createStereoPanner();
-        spatialDryPanner.pan.value = Number(s.audioBalance) || 0;
-        inputNode.connect(spatialDryPanner);
-        spatialDryPanner.connect(spatialDryGain);
-      } else {
-        inputNode.connect(spatialDryGain);
-      }
-      spatialDryGain.connect(ac.destination);
+      const branches = attachOrbitSpatial(ac, inputNode, {
+        dest: ac.destination,
+        initialMode: 0,
+        withBalance: true,
+        balanceVal: Number(s.audioBalance) || 0
+      });
+      spatialDryGain = branches.dryGain;
+      spatialDryPanner = branches.dryPanner;
+      spatialSpeakersGain = branches.speakersGain;
+      spatialHrtfGain = branches.hrtfGain;
 
       if (typeof ac.createChannelSplitter === 'function' && typeof ac.createChannelMerger === 'function') {
         attachVocalCut(ac, inputNode);
-      }
-
-      if (typeof ac.createStereoPanner === 'function') {
-        const t0 = ac.currentTime + 0.02;
-
-        // Speakers mode: clean, gentle stereo pan (±0.72, ~18s cycle)
-        const spkPanner = ac.createStereoPanner();
-        const spkLfo = ac.createOscillator();
-        const spkLfoGain = ac.createGain();
-        spkLfo.type = 'sine';
-        spkLfo.frequency.value = 0.055;
-        spkLfoGain.gain.value = 0.6;
-        spkLfo.connect(spkLfoGain);
-        spkLfoGain.connect(spkPanner.pan);
-        spkLfo.start(t0);
-        spatialSpeakersGain = ac.createGain();
-        spatialSpeakersGain.gain.value = 0;
-        inputNode.connect(spkPanner);
-        spkPanner.connect(spatialSpeakersGain);
-        spatialSpeakersGain.connect(ac.destination);
-
-        // Headphones mode: crackle-free 360° orbit (wide stereo pan + cosine behind-head lowpass & subtle depth)
-        const hpFilter = ac.createBiquadFilter();
-        hpFilter.type = 'lowpass';
-        hpFilter.frequency.value = 11500;
-        hpFilter.Q.value = 0.5;
-
-        const hpDepthGain = ac.createGain();
-        hpDepthGain.gain.value = 0.9;
-
-        const hpPanner = ac.createStereoPanner();
-
-        // Sine LFO -> smooth left/right pan (20/80 <-> 80/20)
-        const hpPanLfo = ac.createOscillator();
-        const hpPanDepth = ac.createGain();
-        hpPanLfo.type = 'sine';
-        hpPanLfo.frequency.value = 0.055;
-        hpPanDepth.gain.value = 0.6;
-        hpPanLfo.connect(hpPanDepth);
-        hpPanDepth.connect(hpPanner.pan);
-
-        // Cosine LFO (90° phase shift) -> brighter & closer in front (+1), warmer & slightly softer behind (-1)
-        const hpCosLfo = ac.createOscillator();
-        hpCosLfo.frequency.value = 0.055;
-        if (typeof ac.createPeriodicWave === 'function') {
-          hpCosLfo.setPeriodicWave(ac.createPeriodicWave(new Float32Array([0, 1]), new Float32Array([0, 0])));
-        } else {
-          hpCosLfo.type = 'sine';
-        }
-        const hpFreqDepth = ac.createGain();
-        hpFreqDepth.gain.value = 6500; // 11500 ± 6500 => 18kHz front, 5kHz behind
-        hpCosLfo.connect(hpFreqDepth);
-        hpFreqDepth.connect(hpFilter.frequency);
-
-        const hpVolDepth = ac.createGain();
-        hpVolDepth.gain.value = 0.08; // 0.90 ± 0.08 => 0.98 front, 0.82 behind
-        hpCosLfo.connect(hpVolDepth);
-        hpVolDepth.connect(hpDepthGain.gain);
-
-        hpPanLfo.start(t0);
-        hpCosLfo.start(t0);
-
-        spatialHrtfGain = ac.createGain();
-        spatialHrtfGain.gain.value = 0;
-        inputNode.connect(hpFilter);
-        hpFilter.connect(hpDepthGain);
-        hpDepthGain.connect(hpPanner);
-        hpPanner.connect(spatialHrtfGain);
-        spatialHrtfGain.connect(ac.destination);
       }
     }
 
@@ -208,21 +285,12 @@
     function applySpatialGains() {
       const ac = getAudioCtx();
       if (!ac || !spatialDryGain) return;
-      const now = ac.currentTime;
-      const ramp = (/** @type {GainNode | null} */ g, /** @type {number} */ v) => {
-        if (!g) return;
-        g.gain.cancelScheduledValues(now);
-        g.gain.setValueAtTime(g.gain.value, now);
-        g.gain.linearRampToValueAtTime(v, now + 0.18);
-      };
-      const m = s.spatialMode || 0;
-      const hasSpk = Boolean(spatialSpeakersGain);
-      const hasHrtf = Boolean(spatialHrtfGain);
-      const hasVocal = Boolean(spatialVocalGain);
-      ramp(spatialDryGain, (m === 0 || (m === 1 && !hasSpk) || (m === 2 && !hasHrtf) || (m === 3 && !hasVocal)) ? 1 : 0);
-      ramp(spatialSpeakersGain, m === 1 && hasSpk ? 1 : 0);
-      ramp(spatialHrtfGain, m === 2 && hasHrtf ? 1 : 0);
-      ramp(spatialVocalGain, m === 3 && hasVocal ? 1 : 0);
+      rampSpatialGains(
+        ac,
+        { dryGain: spatialDryGain, speakersGain: spatialSpeakersGain, hrtfGain: spatialHrtfGain, vocalGain: spatialVocalGain },
+        s.spatialMode || 0,
+        0.18
+      );
     }
 
     /** @param {number} v */
@@ -327,5 +395,5 @@
     };
   }
 
-  ns.spatial = { createSpatialController };
+  ns.spatial = { attachOrbitSpatial, rampSpatialGains, createSpatialController };
 })();

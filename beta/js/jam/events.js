@@ -3,26 +3,64 @@
   'use strict';
 
   const ns = /** @type {any} */ (window).TapeBeta = /** @type {any} */ (window).TapeBeta || {};
-  const { closestEl } = ns.utils;
+  const { closestEl, createTimerBag } = ns.utils;
+  const { createTwoFingerTap, createHoldTracker } = ns.ui;
   const { CONST, clamp01 } = ns.jamView;
 
   /** @param {any} deps */
   function createEventsController(deps) {
-    // Next Motif button long-tap (toggles curated <-> random melody mode)
-    /** @type {number | undefined} */
-    let motifHoldTimer;
-    let motifHoldPointerId = -1;
-    let suppressNextMotifClick = false;
+    const timers = createTimerBag();
 
-    // Random Timbre dice button long-tap (rerolls timbre with animation)
-    /** @type {number | undefined} */
-    let randTimbreHoldTimer;
-    let randTimbreHoldPointerId = -1;
-    let suppressNextRandTimbreClick = false;
+    // Shared long-press trackers
+    const motifHold = createHoldTracker({
+      delayMs: CONST.MOTIF_HOLD_MS,
+      onHold: () => deps.toggleRandomMotifMode(true)
+    });
+    const randTimbreHold = createHoldTracker({
+      delayMs: CONST.MOTIF_HOLD_MS,
+      onHold: () => deps.setMelodyTimbre('random', { reroll: true, announce: true })
+    });
+    const bgHold = createHoldTracker({
+      delayMs: CONST.BG_HOLD_MS,
+      moveTolPx: CONST.BG_HOLD_MAX_MOVE_PX,
+      onHold: () => {
+        if (!deps.s.open || deps.isZenMode()) return;
+        ignoreNextBgClick = true;
+        lastBgTapMs = 0;
+        deps.toggleChime();
+      }
+    });
+    const stripHold = createHoldTracker({
+      delayMs: CONST.STRIP_HOLD_MS,
+      moveTolPx: 10,
+      onHold: () => {
+        const idx = pendingStripCellIdx;
+        pendingStripCellIdx = -1;
+        timers.set('stripSuppressClear', () => stripHold.consumeSuppressed(), 500);
+        deps.openChordPopover(idx);
+      }
+    });
+    let pendingStripCellIdx = -1;
 
-    // Center BPM button tap / drag / hold state
-    /** @type {number | undefined} */
-    let centerHoldTimer;
+    // Two-finger tap recognizers
+    const bgTwoFinger = createTwoFingerTap({
+      maxDurationMs: CONST.PAD_TWO_FINGER_MAX_DURATION_MS,
+      maxMovePx: CONST.PAD_TWO_FINGER_MAX_MOVE_PX,
+      onTrigger: () => {
+        if (deps.isZenMode()) return;
+        lastBgTapMs = 0;
+        deps.clearClockPeek(false);
+        deps.clearBpmFlash();
+        deps.toggleNotesHidden();
+      }
+    });
+    const padTwoFinger = createTwoFingerTap({
+      maxDurationMs: CONST.PAD_TWO_FINGER_MAX_DURATION_MS,
+      maxMovePx: CONST.PAD_TWO_FINGER_MAX_MOVE_PX,
+      onTrigger: () => deps.togglePadFloat(true)
+    });
+
+    // Center BPM tap / drag / hold state
     /** @type {any} */
     let centerTempoSnap = null;
     let centerPointerId = -1;
@@ -32,43 +70,23 @@
     let centerDragBaseBpm = 60;
     let centerDragging = false;
 
-    // Background double-tap Clean Mode & hold Chime state
+    // Background double-tap Clean Mode state
     let lastBgTapMs = 0;
     let lastBgTapX = 0;
     let lastBgTapY = 0;
-    /** @type {number | undefined} */
-    let bgHoldTimer;
-    let bgHoldPointerId = -1;
-    let bgHoldStartX = 0;
-    let bgHoldStartY = 0;
     let bgHoldDownMs = 0;
-    let bgTwoFingerActive = false;
-    let bgTwoFingerCancelled = false;
-    let bgTwoFingerStartMs = 0;
-    /** @type {Map<number, { startX: number, startY: number }>} */
-    const bgTwoFingerPointers = new Map();
+    let ignoreNextBgClick = false;
 
-    // Flyout hover / long-tap / auto-close timers
-    /** @type {number | undefined} */
-    let hoverOpenTimer;
-    /** @type {number | undefined} */
-    let hoverCloseTimer;
-    /** @type {number | undefined} */
-    let flyoutHoldTimer;
-    /** @type {number | undefined} */
-    let flyoutIdleTimer;
+    // Flyout hover / long-tap state
     let flyoutPointerId = -1;
     /** @type {HTMLElement | null} */
     let flyoutBtnEl = null;
     let flyoutHoldFired = false;
     /** @type {null | 'drums' | 'bass' | 'accomp' | 'ambient' | 'spatial'} */
     let flyoutMouseHovered = null;
-    let ignoreNextBgClick = false;
     let suppressNextActionClick = false;
 
     // Ambient layer volume hold-drag state
-    /** @type {number | undefined} */
-    let ambVolHoldTimer;
     let ambVolPointerId = -1;
     /** @type {null | 'purr' | 'noise' | 'fire'} */
     let ambVolPendingKind = null;
@@ -83,8 +101,6 @@
     let suppressNextAmbientClick = false;
 
     // Master volume popover / drag state
-    /** @type {number | undefined} */
-    let masterVolPeekTimer;
     let masterVolBarPointerId = -1;
     let masterVolBarIsTouch = false;
     let masterVolHoldDragActive = false;
@@ -93,8 +109,6 @@
     let masterVolHoldDragged = false;
 
     // Stop button pull-cord sleep timer state
-    /** @type {number | undefined} */
-    let stopSleepHoldTimer;
     let stopSleepPointerId = -1;
     let stopSleepStartY = 0;
     let stopSleepLastY = 0;
@@ -102,15 +116,7 @@
     let stopSleepPreviewMins = 0;
     let suppressNextStopClick = false;
 
-    // Loop strip long-press chord replacement popover state
-    /** @type {number | undefined} */
-    let stripHoldTimer;
-    let stripHoldPointerId = -1;
-    let stripHoldStartX = 0;
-    let stripHoldStartY = 0;
-    let suppressNextStripClick = false;
-
-    // X/Y pad pointer, tap-tempo, and 2-finger gesture state
+    // X/Y pad pointer & tap-tempo state
     let xyPointerId = -1;
     /** @type {number[]} */
     let padTapTimes = [];
@@ -121,11 +127,11 @@
     let padDownMs = 0;
     /** @type {{ xyX: number, xyY: number, autoSoloActive: boolean, drumPreset: string, padDrumsAutoStarted: boolean } | null} */
     let padDownSnap = null;
-    let padTwoFingerActive = false;
-    let padTwoFingerCancelled = false;
-    let padTwoFingerStartMs = 0;
-    /** @type {Map<number, { startX: number, startY: number }>} */
-    const padTwoFingerPointers = new Map();
+
+    /** @param {HTMLElement | null} el @param {number} pid */
+    const releaseCap = (el, pid) => {
+      try { if (el && pid !== -1 && el.hasPointerCapture?.(pid)) el.releasePointerCapture(pid); } catch {}
+    };
 
     /**
      * @param {'purr' | 'noise' | 'fire'} kind
@@ -155,17 +161,10 @@
     }
 
     function cancelAmbVolHold() {
-      if (ambVolHoldTimer !== undefined) {
-        clearTimeout(ambVolHoldTimer);
-        ambVolHoldTimer = undefined;
-      }
-      if (ambVolBtnEl) {
-        try { if (ambVolPointerId !== -1 && ambVolBtnEl.hasPointerCapture?.(ambVolPointerId)) ambVolBtnEl.releasePointerCapture(ambVolPointerId); } catch {}
-        ambVolBtnEl.classList?.remove('holding');
-      }
-      if (ambVolActiveKind) {
-        syncAmbientVolUI(ambVolActiveKind, deps.getAmbientLayerVolume(ambVolActiveKind), false);
-      }
+      timers.clear('ambVolHold');
+      releaseCap(ambVolBtnEl, ambVolPointerId);
+      ambVolBtnEl?.classList?.remove('holding');
+      if (ambVolActiveKind) syncAmbientVolUI(ambVolActiveKind, deps.getAmbientLayerVolume(ambVolActiveKind), false);
       ambVolPointerId = -1;
       ambVolPendingKind = null;
       ambVolActiveKind = null;
@@ -175,62 +174,52 @@
 
     /** @param {boolean} isOpen */
     function setMasterVolPopOpen(isOpen) {
-      const masterVolPopEl = deps.getDom()?.masterVolPopEl;
-      if (!masterVolPopEl) return;
-      masterVolPopEl.classList.toggle('open', Boolean(isOpen));
-      masterVolPopEl.setAttribute('aria-hidden', String(!isOpen));
+      const pop = deps.getDom()?.masterVolPopEl;
+      if (!pop) return;
+      pop.classList.toggle('open', Boolean(isOpen));
+      pop.setAttribute('aria-hidden', String(!isOpen));
     }
 
     /** @param {number} [ms] */
     function peekMasterVolPop(ms = 1100) {
-      const masterVolPopEl = deps.getDom()?.masterVolPopEl;
-      if (!masterVolPopEl) return;
-      if (masterVolPeekTimer !== undefined) clearTimeout(masterVolPeekTimer);
+      if (!deps.getDom()?.masterVolPopEl) return;
       setMasterVolPopOpen(true);
-      masterVolPeekTimer = window.setTimeout(() => {
-        masterVolPeekTimer = undefined;
-        if (deps.getActivePanel() !== 'spatial' && masterVolBarPointerId === -1 && !masterVolHoldDragActive) {
+      timers.set('masterVolPeek', () => {
+        if (deps.s.activePanel !== 'spatial' && masterVolBarPointerId === -1 && !masterVolHoldDragActive) {
           setMasterVolPopOpen(false);
         }
       }, ms);
     }
 
     function cancelMasterVolState() {
-      if (masterVolPeekTimer !== undefined) {
-        clearTimeout(masterVolPeekTimer);
-        masterVolPeekTimer = undefined;
-      }
-      const masterVolPopEl = deps.getDom()?.masterVolPopEl;
-      if (masterVolPopEl) {
-        try { if (masterVolBarPointerId !== -1 && masterVolPopEl.hasPointerCapture?.(masterVolBarPointerId)) masterVolPopEl.releasePointerCapture(masterVolBarPointerId); } catch {}
-        masterVolPopEl.classList?.remove('dragging');
-      }
+      timers.clear('masterVolPeek');
+      const pop = deps.getDom()?.masterVolPopEl;
+      releaseCap(pop, masterVolBarPointerId);
+      pop?.classList?.remove('dragging');
       masterVolBarPointerId = -1;
       masterVolBarIsTouch = false;
       masterVolHoldDragActive = false;
       masterVolHoldDragged = false;
-      setMasterVolPopOpen(deps.getActivePanel() === 'spatial');
+      setMasterVolPopOpen(deps.s.activePanel === 'spatial');
     }
 
     function syncVolStripUI() {
       const dom = deps.getDom();
-      const masterVolume = deps.getMasterVolume();
-      const spatialMode = deps.getSpatialMode();
-      const pct = Math.round(masterVolume * 100);
+      const pct = Math.round(deps.s.masterVolume * 100);
       if (dom?.volFillEl?.style) dom.volFillEl.style.height = `${pct}%`;
       if (dom?.masterVolPopEl) {
         dom.masterVolPopEl.setAttribute('aria-valuenow', String(pct));
-        dom.masterVolPopEl.classList?.toggle('spatial-on', spatialMode === 1);
-        dom.masterVolPopEl.classList?.toggle('spatial-hrtf', spatialMode === 2);
+        dom.masterVolPopEl.classList?.toggle('spatial-on', deps.s.spatialMode === 1);
+        dom.masterVolPopEl.classList?.toggle('spatial-hrtf', deps.s.spatialMode === 2);
       }
     }
 
     /** @param {number} frac */
     function setStopRingProgress(frac) {
-      const stopRingFillEl = deps.getDom()?.stopRingFillEl;
-      if (!stopRingFillEl?.style) return;
+      const el = deps.getDom()?.stopRingFillEl;
+      if (!el?.style) return;
       const p = Math.max(0, Math.min(1, Number.isFinite(frac) ? frac : 0));
-      stopRingFillEl.style.strokeDashoffset = (CONST.STOP_RING_CIRCUMFERENCE * (1 - p)).toFixed(2);
+      el.style.strokeDashoffset = (CONST.STOP_RING_CIRCUMFERENCE * (1 - p)).toFixed(2);
     }
 
     /** @param {number} dy */
@@ -246,22 +235,16 @@
       const dom = deps.getDom();
       const clamped = Math.max(8, Math.min(CONST.STOP_CORD_MAX_PX, dy));
       if (dom?.stopCordLineEl?.style) dom.stopCordLineEl.style.height = `${Math.round(clamped)}px`;
-      const mins = stopSleepMinsForPull(dy);
-      stopSleepPreviewMins = mins;
-      if (dom?.stopCordValEl) dom.stopCordValEl.textContent = mins > 0 ? `${mins}m` : 'Off';
-      setStopRingProgress(mins / CONST.STOP_SLEEP_MAX_MINS);
+      stopSleepPreviewMins = stopSleepMinsForPull(dy);
+      if (dom?.stopCordValEl) dom.stopCordValEl.textContent = stopSleepPreviewMins > 0 ? `${stopSleepPreviewMins}m` : 'Off';
+      setStopRingProgress(stopSleepPreviewMins / CONST.STOP_SLEEP_MAX_MINS);
     }
 
     function cancelStopSleepPull() {
-      if (stopSleepHoldTimer !== undefined) {
-        clearTimeout(stopSleepHoldTimer);
-        stopSleepHoldTimer = undefined;
-      }
+      timers.clear('stopSleepHold');
       const dom = deps.getDom();
-      if (dom?.grooveToggleBtnEl) {
-        try { if (stopSleepPointerId !== -1 && dom.grooveToggleBtnEl.hasPointerCapture?.(stopSleepPointerId)) dom.grooveToggleBtnEl.releasePointerCapture(stopSleepPointerId); } catch {}
-        dom.grooveToggleBtnEl.classList?.remove('holding');
-      }
+      releaseCap(dom?.grooveToggleBtnEl, stopSleepPointerId);
+      dom?.grooveToggleBtnEl?.classList?.remove('holding');
       dom?.grooveToggleWrapEl?.classList?.remove('pulling');
       if (dom?.stopCordLineEl?.style) dom.stopCordLineEl.style.height = '0px';
       stopSleepPointerId = -1;
@@ -276,12 +259,10 @@
       const endMs = Number(st?.sleepEndMs) || 0;
       const endOfTrack = Boolean(st?.sleepEndOfTrack);
       const active = endMs > 0 || endOfTrack;
-      const showStopToggle = deps.hasActiveGroove() || deps.isGroovePaused() || active;
-      if (dom?.grooveToggleWrapEl) {
-        dom.grooveToggleWrapEl.classList?.toggle('visible', showStopToggle);
-        dom.grooveToggleWrapEl.classList?.toggle('sleep-active', active);
-      }
-      if (dom?.grooveToggleBtnEl) dom.grooveToggleBtnEl.classList?.toggle('visible', showStopToggle);
+      const showStopToggle = deps.hasActiveGroove() || deps.s.groovePaused || active;
+      dom?.grooveToggleWrapEl?.classList?.toggle('visible', showStopToggle);
+      dom?.grooveToggleWrapEl?.classList?.toggle('sleep-active', active);
+      dom?.grooveToggleBtnEl?.classList?.toggle('visible', showStopToggle);
       if (!active) {
         setStopRingProgress(0);
         if (dom?.stopTimerReadoutEl) dom.stopTimerReadoutEl.textContent = '';
@@ -290,87 +271,37 @@
       if (endOfTrack) {
         const dur = Number(ctx.player?.getTrackDuration?.(st?.curIdx)) || 0;
         const ct = Number(ctx.el?.audio?.currentTime) || 0;
-        const frac = dur > 0 ? Math.max(0, Math.min(1, (dur - ct) / dur)) : 1;
-        setStopRingProgress(frac);
+        setStopRingProgress(dur > 0 ? Math.max(0, Math.min(1, (dur - ct) / dur)) : 1);
         if (dom?.stopTimerReadoutEl) dom.stopTimerReadoutEl.textContent = 'End';
         return;
       }
       const remMs = Math.max(0, endMs - Date.now());
-      const frac = Math.max(0, Math.min(1, remMs / CONST.STOP_SLEEP_MAX_MS));
-      const remMin = Math.max(1, Math.ceil(remMs / 60000));
-      setStopRingProgress(frac);
-      if (dom?.stopTimerReadoutEl) dom.stopTimerReadoutEl.textContent = `${remMin}m`;
+      setStopRingProgress(Math.max(0, Math.min(1, remMs / CONST.STOP_SLEEP_MAX_MS)));
+      if (dom?.stopTimerReadoutEl) dom.stopTimerReadoutEl.textContent = `${Math.max(1, Math.ceil(remMs / 60000))}m`;
     }
 
     function cancelCenterHold() {
-      if (centerHoldTimer !== undefined) {
-        clearTimeout(centerHoldTimer);
-        centerHoldTimer = undefined;
-      }
+      timers.clear('centerHold');
       centerPointerId = -1;
       centerDragging = false;
       deps.getDom()?.centerBtnEl?.classList?.remove('dragging-bpm');
     }
 
-    function cancelMotifHold() {
-      if (motifHoldTimer !== undefined) {
-        clearTimeout(motifHoldTimer);
-        motifHoldTimer = undefined;
-      }
-      motifHoldPointerId = -1;
-    }
-
-    function cancelRandTimbreHold() {
-      if (randTimbreHoldTimer !== undefined) {
-        clearTimeout(randTimbreHoldTimer);
-        randTimbreHoldTimer = undefined;
-      }
-      randTimbreHoldPointerId = -1;
-    }
-
-    function cancelStripHold() {
-      if (stripHoldTimer !== undefined) {
-        clearTimeout(stripHoldTimer);
-        stripHoldTimer = undefined;
-      }
-      stripHoldPointerId = -1;
-    }
-
-    function cancelBgHold() {
-      if (bgHoldTimer !== undefined) {
-        clearTimeout(bgHoldTimer);
-        bgHoldTimer = undefined;
-      }
-      bgHoldPointerId = -1;
-    }
-
-    function clearFlyoutIdleTimer() {
-      if (flyoutIdleTimer !== undefined) {
-        clearTimeout(flyoutIdleTimer);
-        flyoutIdleTimer = undefined;
-      }
-    }
-
+    const clearFlyoutIdleTimer = () => timers.clear('flyoutIdle');
     function resetFlyoutIdleTimer() {
       clearFlyoutIdleTimer();
-      const activePanel = deps.getActivePanel();
+      const activePanel = deps.s.activePanel;
       if (activePanel === null || flyoutMouseHovered === activePanel) return;
-      flyoutIdleTimer = window.setTimeout(() => {
-        flyoutIdleTimer = undefined;
-        const curPanel = deps.getActivePanel();
-        if (curPanel !== null && flyoutMouseHovered !== curPanel) deps.openPanel(null);
+      timers.set('flyoutIdle', () => {
+        if (deps.s.activePanel !== null && flyoutMouseHovered !== deps.s.activePanel) deps.openPanel(null);
       }, CONST.FLYOUT_IDLE_MS);
     }
 
     function cancelFlyoutTimers() {
-      if (hoverOpenTimer !== undefined) { clearTimeout(hoverOpenTimer); hoverOpenTimer = undefined; }
-      if (hoverCloseTimer !== undefined) { clearTimeout(hoverCloseTimer); hoverCloseTimer = undefined; }
-      if (flyoutHoldTimer !== undefined) { clearTimeout(flyoutHoldTimer); flyoutHoldTimer = undefined; }
-      try {
-        if (flyoutBtnEl && flyoutPointerId !== -1 && flyoutBtnEl.hasPointerCapture?.(flyoutPointerId)) {
-          flyoutBtnEl.releasePointerCapture(flyoutPointerId);
-        }
-      } catch {}
+      timers.clear('hoverOpen');
+      timers.clear('hoverClose');
+      timers.clear('flyoutHold');
+      releaseCap(flyoutBtnEl, flyoutPointerId);
       flyoutBtnEl?.classList?.remove('holding');
       flyoutPointerId = -1;
       flyoutBtnEl = null;
@@ -379,32 +310,25 @@
 
     /** @param {any} target */
     function isInsideActiveFlyoutOrTrigger(target) {
-      const activePanel = deps.getActivePanel();
-      if (activePanel === null) return false;
-      if (activePanel === 'spatial') {
-        return Boolean(closestEl(target, '#jamMasterVolPop') || closestEl(target, '#jamSpatialBtn'));
-      }
-      const wrapSel = activePanel === 'drums' ? '#jamDrumsWrap' : activePanel === 'bass' ? '#jamBassWrap' : activePanel === 'ambient' ? '#jamAmbientWrap' : '#jamAccompWrap';
-      const btnSel = activePanel === 'drums' ? '#jamDrumsBtn' : activePanel === 'bass' ? '#jamBassBtn' : activePanel === 'ambient' ? '#jamAmbientBtn' : '#jamAccompBtn';
+      const p = deps.s.activePanel;
+      if (p === null) return false;
+      if (p === 'spatial') return Boolean(closestEl(target, '#jamMasterVolPop') || closestEl(target, '#jamSpatialBtn'));
+      const wrapSel = p === 'drums' ? '#jamDrumsWrap' : p === 'bass' ? '#jamBassWrap' : p === 'ambient' ? '#jamAmbientWrap' : '#jamAccompWrap';
+      const btnSel = p === 'drums' ? '#jamDrumsBtn' : p === 'bass' ? '#jamBassBtn' : p === 'ambient' ? '#jamAmbientBtn' : '#jamAccompBtn';
       return Boolean(closestEl(target, `${wrapSel} .jam-flyout`) || closestEl(target, btnSel));
     }
 
     /** @param {any} target */
-    function isBgTarget(target) {
-      return !closestEl(target, '.jam-xy-wrap, .jam-top-bar, .jam-side-col, .jam-panel, .jam-flyout, .jam-chord-popover, .jam-timeline-strip, .jam-hotkeys-modal, #jamExitSummary, #jamBottomBar, #jamExitBtn, #jamHotkeysBtn, button, input');
-    }
+    const isBgTarget = (target) => !closestEl(target, '.jam-xy-wrap, .jam-top-bar, .jam-side-col, .jam-panel, .jam-flyout, .jam-chord-popover, .jam-timeline-strip, .jam-hotkeys-modal, #jamExitSummary, #jamBottomBar, #jamExitBtn, #jamHotkeysBtn, button, input');
 
     /**
      * Detect rhythmic taps on the same spot of the X/Y pad to set BPM.
-     * @param {number} x
-     * @param {number} y
-     * @param {number} [nowMs]
+     * @param {number} x @param {number} y @param {number} [nowMs]
      */
     function recordPadTap(x, y, nowMs = performance.now()) {
-      const sameSpot =
-        padTapTimes.length > 0 &&
-        (nowMs - padTapTimes[padTapTimes.length - 1]) <= CONST.PAD_TAP_RESET_MS &&
-        Math.hypot(x - padTapAnchorX, y - padTapAnchorY) <= CONST.PAD_TAP_MAX_DIST_PX;
+      const sameSpot = padTapTimes.length > 0
+        && (nowMs - padTapTimes[padTapTimes.length - 1]) <= CONST.PAD_TAP_RESET_MS
+        && Math.hypot(x - padTapAnchorX, y - padTapAnchorY) <= CONST.PAD_TAP_MAX_DIST_PX;
       if (!sameSpot) {
         padTapAnchorX = x;
         padTapAnchorY = y;
@@ -415,29 +339,19 @@
       if (padTapTimes.length > 8) padTapTimes = padTapTimes.slice(-8);
       if (padTapTimes.length >= CONST.PAD_TAP_MIN_TAPS) {
         const nextBpm = deps.getJamAudio()?.computeTapTempoBpm?.(padTapTimes, {
-          minBpm: CONST.BPM_MIN,
-          maxBpm: CONST.BPM_MAX,
-          resetMs: CONST.PAD_TAP_RESET_MS
+          minBpm: CONST.BPM_MIN, maxBpm: CONST.BPM_MAX, resetMs: CONST.PAD_TAP_RESET_MS
         });
-        if (typeof nextBpm === 'number') {
-          deps.applyPadTapBpm(nextBpm);
-        }
+        if (typeof nextBpm === 'number') deps.applyPadTapBpm(nextBpm);
       }
     }
 
-    /**
-     * @param {PointerEvent} e
-     * @param {boolean} preview
-     * @param {number} debounceMs
-     */
+    /** @param {PointerEvent} e @param {boolean} preview @param {number} debounceMs */
     function updateXyFromPointer(e, preview, debounceMs = 0) {
       const canvas = deps.getDom()?.xyCanvasEl;
       if (!canvas) return;
       const rect = canvas.getBoundingClientRect?.() || { left: 0, top: 0, width: canvas.width || 320, height: canvas.height || 320 };
-      const w = rect.width > 0 ? rect.width : 320;
-      const h = rect.height > 0 ? rect.height : 320;
-      const nx = clamp01((e.clientX - rect.left) / w);
-      const ny = clamp01(1 - (e.clientY - rect.top) / h);
+      const nx = clamp01((e.clientX - rect.left) / (rect.width > 0 ? rect.width : 320));
+      const ny = clamp01(1 - (e.clientY - rect.top) / (rect.height > 0 ? rect.height : 320));
       deps.setXy(nx, ny, { activate: true, preview, debounceMs });
     }
 
@@ -447,13 +361,11 @@
       cancelMasterVolState();
       cancelStopSleepPull();
       deps.cancelZenExitHold();
-      cancelBgHold();
-      bgTwoFingerActive = false;
-      bgTwoFingerCancelled = false;
-      bgTwoFingerPointers.clear();
+      bgHold.cancel();
+      bgTwoFinger.reset();
       suppressNextStopClick = false;
-      cancelMotifHold();
-      cancelRandTimbreHold();
+      motifHold.cancel();
+      randTimbreHold.cancel();
       cancelAmbVolHold();
       suppressNextAmbientClick = false;
       cancelFlyoutTimers();
@@ -461,9 +373,7 @@
       if (forClose || forBlur) {
         xyPointerId = -1;
         padDownSnap = null;
-        padTwoFingerActive = false;
-        padTwoFingerCancelled = false;
-        padTwoFingerPointers.clear();
+        padTwoFinger.reset();
         padTapTimes = [];
         lastBgTapMs = 0;
         flyoutMouseHovered = null;
@@ -471,9 +381,10 @@
         suppressNextActionClick = false;
       }
       if (forClose) {
-        suppressNextMotifClick = false;
-        suppressNextRandTimbreClick = false;
-        cancelStripHold();
+        motifHold.resetAll();
+        randTimbreHold.resetAll();
+        stripHold.resetAll();
+        pendingStripCellIdx = -1;
       }
     }
 
@@ -483,27 +394,11 @@
       if (!overlay || !dom) return;
 
       overlay.addEventListener('pointerdown', (/** @type {PointerEvent} */ e) => {
-        const motifBtn = closestEl(e.target, '#jamMotifNextBtn');
-        if (motifBtn && !(e.pointerType === 'mouse' && e.button !== 0)) {
-          cancelMotifHold();
-          motifHoldPointerId = e.pointerId;
-          suppressNextMotifClick = false;
-          motifHoldTimer = window.setTimeout(() => {
-            motifHoldTimer = undefined;
-            suppressNextMotifClick = true;
-            deps.toggleRandomMotifMode(true);
-          }, CONST.MOTIF_HOLD_MS);
+        if (closestEl(e.target, '#jamMotifNextBtn') && !(e.pointerType === 'mouse' && e.button !== 0)) {
+          motifHold.start(e);
         }
-        const randTimbreBtn = closestEl(e.target, '[data-jam-timbre="random"]');
-        if (randTimbreBtn && !(e.pointerType === 'mouse' && e.button !== 0)) {
-          cancelRandTimbreHold();
-          randTimbreHoldPointerId = e.pointerId;
-          suppressNextRandTimbreClick = false;
-          randTimbreHoldTimer = window.setTimeout(() => {
-            randTimbreHoldTimer = undefined;
-            suppressNextRandTimbreClick = true;
-            deps.setMelodyTimbre('random', { reroll: true, announce: true });
-          }, CONST.MOTIF_HOLD_MS);
+        if (closestEl(e.target, '[data-jam-timbre="random"]') && !(e.pointerType === 'mouse' && e.button !== 0)) {
+          randTimbreHold.start(e);
         }
         const ambLayerBtn = closestEl(e.target, '[data-jam-ambient]');
         if (ambLayerBtn && !(e.pointerType === 'mouse' && e.button !== 0)) {
@@ -513,75 +408,44 @@
             ambVolPointerId = e.pointerId;
             ambVolPendingKind = kind;
             ambVolBtnEl = ambLayerBtn;
-            ambVolStartY = typeof e.clientY === 'number' ? e.clientY : 0;
-            ambVolLastY = ambVolStartY;
+            ambVolStartY = ambVolLastY = typeof e.clientY === 'number' ? e.clientY : 0;
             ambVolDragged = false;
             suppressNextAmbientClick = false;
             try { ambLayerBtn.setPointerCapture?.(e.pointerId); } catch {}
-            ambVolHoldTimer = window.setTimeout(() => {
+            timers.set('ambVolHold', () => {
               if (ambVolPointerId !== e.pointerId || ambVolPendingKind !== kind) return;
-              ambVolHoldTimer = undefined;
               ambVolActiveKind = kind;
               suppressNextAmbientClick = true;
               clearFlyoutIdleTimer();
               ambLayerBtn.classList?.add('holding');
-              const flags = deps.getAmbientFlags();
-              if (!flags[kind]) deps.toggleAmbientLayer(kind);
+              if (!deps.getAmbientFlags()[kind]) deps.toggleAmbientLayer(kind);
               ambVolStartY = ambVolLastY;
               ambVolStartVol = deps.getAmbientLayerVolume(kind);
               syncAmbientVolUI(kind, ambVolStartVol, true);
             }, CONST.AMBIENT_VOL_HOLD_MS);
           }
         }
-        if (deps.getActivePanel() === null) {
-          if (
-            !deps.isZenMode() &&
-            deps.getPopoverCellIdx() === -1 &&
-            !deps.isHotkeysOpen() &&
-            !(e.pointerType === 'mouse' && e.button !== 0) &&
-            isBgTarget(e.target)
-          ) {
+        if (deps.s.activePanel === null) {
+          if (!deps.isZenMode() && deps.s.popoverCellIdx === -1 && !deps.s.hotkeysOpen && !(e.pointerType === 'mouse' && e.button !== 0) && isBgTarget(e.target)) {
             const now = performance.now();
             const px = typeof e.clientX === 'number' ? e.clientX : 0;
             const py = typeof e.clientY === 'number' ? e.clientY : 0;
-            if (bgTwoFingerActive) {
-              if (e.pointerType === 'touch') {
-                bgTwoFingerCancelled = true;
-                bgTwoFingerPointers.set(e.pointerId, { startX: px, startY: py });
-              }
-            } else if (e.pointerType === 'touch' && bgHoldPointerId !== -1 && e.pointerId !== bgHoldPointerId && (now - bgHoldDownMs) <= CONST.PAD_TWO_FINGER_WINDOW_MS) {
-              const prevId = bgHoldPointerId;
-              const prevX = bgHoldStartX;
-              const prevY = bgHoldStartY;
-              cancelBgHold();
-              bgTwoFingerPointers.clear();
-              bgTwoFingerPointers.set(prevId, { startX: prevX, startY: prevY });
-              bgTwoFingerPointers.set(e.pointerId, { startX: px, startY: py });
-              bgTwoFingerActive = true;
-              bgTwoFingerCancelled = false;
-              bgTwoFingerStartMs = now;
+            if (bgTwoFinger.isActive()) {
+              if (e.pointerType === 'touch') bgTwoFinger.addExtra(e.pointerId, px, py);
+            } else if (e.pointerType === 'touch' && bgHold.isActive() && e.pointerId !== bgHold.getPointerId() && (now - bgHoldDownMs) <= CONST.PAD_TWO_FINGER_WINDOW_MS) {
+              const prevId = bgHold.getPointerId();
+              const prevStart = bgHold.getStart();
+              bgHold.cancel();
+              bgTwoFinger.start(prevId, prevStart.x, prevStart.y, e.pointerId, px, py, now);
               ignoreNextBgClick = true;
-            } else if (bgHoldPointerId === -1) {
-              bgHoldPointerId = e.pointerId;
-              bgHoldStartX = px;
-              bgHoldStartY = py;
+            } else if (!bgHold.isActive()) {
               bgHoldDownMs = now;
-              bgHoldTimer = window.setTimeout(() => {
-                bgHoldTimer = undefined;
-                if (!deps.isOpen() || deps.isZenMode() || bgHoldPointerId !== e.pointerId) return;
-                bgHoldPointerId = -1;
-                ignoreNextBgClick = true;
-                lastBgTapMs = 0;
-                deps.toggleChime();
-              }, CONST.BG_HOLD_MS);
+              bgHold.start(e, { suppressClick: false });
             }
           }
           return;
         }
-        if (isInsideActiveFlyoutOrTrigger(e.target)) {
-          resetFlyoutIdleTimer();
-          return;
-        }
+        if (isInsideActiveFlyoutOrTrigger(e.target)) { resetFlyoutIdleTimer(); return; }
         if (isBgTarget(e.target)) ignoreNextBgClick = true;
         deps.openPanel(null);
       });
@@ -606,12 +470,12 @@
         if (closestEl(e.target, '#jamSpatialBtn')) {
           if (suppressNextActionClick) { suppressNextActionClick = false; return; }
           deps.cycleSpatialMode();
-          if (deps.getActivePanel() !== null) resetFlyoutIdleTimer();
+          if (deps.s.activePanel !== null) resetFlyoutIdleTimer();
           return;
         }
         if (closestEl(e.target, '#jamHotkeysBtn')) { deps.toggleHotkeys(); return; }
         if (closestEl(e.target, '#jamHotkeysCloseBtn')) { deps.closeHotkeys(); return; }
-        if (deps.isHotkeysOpen() && closestEl(e.target, '.jam-hotkeys-modal') && !closestEl(e.target, '.jam-hotkeys-card')) {
+        if (deps.s.hotkeysOpen && closestEl(e.target, '.jam-hotkeys-modal') && !closestEl(e.target, '.jam-hotkeys-card')) {
           deps.closeHotkeys();
           return;
         }
@@ -619,24 +483,22 @@
 
         const keyBtn = closestEl(e.target, '[data-jam-key]');
         if (keyBtn) { deps.setKey(keyBtn.getAttribute('data-jam-key') || 'Am'); return; }
-
         const timbreBtn = closestEl(e.target, '[data-jam-timbre]');
         if (timbreBtn) {
           const tid = timbreBtn.getAttribute('data-jam-timbre') || '';
-          if (tid === 'random' && suppressNextRandTimbreClick) { suppressNextRandTimbreClick = false; return; }
+          if (tid === 'random' && randTimbreHold.consumeSuppressed()) return;
           deps.selectMelodyTimbre(tid);
           return;
         }
         if (closestEl(e.target, '#jamMotifNextBtn')) {
-          if (suppressNextMotifClick) { suppressNextMotifClick = false; return; }
+          if (motifHold.consumeSuppressed()) return;
           deps.nextMotif(true);
           return;
         }
-
         if (closestEl(e.target, '#jamDrumsBtn')) {
           if (suppressNextActionClick) { suppressNextActionClick = false; return; }
           deps.cycleDrumPresetWithOff();
-          if (deps.getActivePanel() !== null) resetFlyoutIdleTimer();
+          if (deps.s.activePanel !== null) resetFlyoutIdleTimer();
           return;
         }
         if (closestEl(e.target, '#jamGrooveToggleBtn')) {
@@ -653,87 +515,67 @@
         if (closestEl(e.target, '#jamBassBtn')) {
           if (suppressNextActionClick) { suppressNextActionClick = false; return; }
           deps.toggleBass(false);
-          if (deps.getActivePanel() !== null) resetFlyoutIdleTimer();
+          if (deps.s.activePanel !== null) resetFlyoutIdleTimer();
           return;
         }
         if (closestEl(e.target, '#jamAccompBtn')) {
           if (suppressNextActionClick) { suppressNextActionClick = false; return; }
           deps.cycleAccompPreset({ announce: false });
-          if (deps.getActivePanel() !== null) resetFlyoutIdleTimer();
+          if (deps.s.activePanel !== null) resetFlyoutIdleTimer();
           return;
         }
         if (closestEl(e.target, '#jamAmbientBtn')) {
           if (suppressNextActionClick) { suppressNextActionClick = false; return; }
           deps.toggleAmbientAll();
-          if (deps.getActivePanel() !== null) resetFlyoutIdleTimer();
+          if (deps.s.activePanel !== null) resetFlyoutIdleTimer();
           return;
         }
-
         const ambBtn = closestEl(e.target, '[data-jam-ambient]');
         if (ambBtn) {
           if (suppressNextAmbientClick) { suppressNextAmbientClick = false; return; }
           const kind = ambBtn.getAttribute('data-jam-ambient');
           if (kind === 'purr' || kind === 'noise' || kind === 'fire') deps.toggleAmbientLayer(kind);
-          if (deps.getActivePanel() !== null) resetFlyoutIdleTimer();
+          if (deps.s.activePanel !== null) resetFlyoutIdleTimer();
           return;
         }
-
         const patBtn = closestEl(e.target, '[data-jam-pattern]');
-        if (patBtn) { deps.setRhythmPattern(patBtn.getAttribute('data-jam-pattern') || 'straight'); if (deps.getActivePanel() !== null) resetFlyoutIdleTimer(); return; }
-
+        if (patBtn) { deps.setRhythmPattern(patBtn.getAttribute('data-jam-pattern') || 'straight'); if (deps.s.activePanel !== null) resetFlyoutIdleTimer(); return; }
         const bassPatBtn = closestEl(e.target, '[data-jam-bass-pattern]');
-        if (bassPatBtn) { deps.setBassPattern(bassPatBtn.getAttribute('data-jam-bass-pattern') || 'groove'); if (deps.getActivePanel() !== null) resetFlyoutIdleTimer(); return; }
-
+        if (bassPatBtn) { deps.setBassPattern(bassPatBtn.getAttribute('data-jam-bass-pattern') || 'groove'); if (deps.s.activePanel !== null) resetFlyoutIdleTimer(); return; }
         const accompPatBtn = closestEl(e.target, '[data-jam-accomp-pattern]');
-        if (accompPatBtn) { deps.setAccompPattern(accompPatBtn.getAttribute('data-jam-accomp-pattern') || 'pad'); if (deps.getActivePanel() !== null) resetFlyoutIdleTimer(); return; }
-
-        if (closestEl(e.target, '#jamRateBtn')) { deps.setBeatsPerCell(deps.getBeatsPerCell() === 4 ? 2 : 4); return; }
+        if (accompPatBtn) { deps.setAccompPattern(accompPatBtn.getAttribute('data-jam-accomp-pattern') || 'pad'); if (deps.s.activePanel !== null) resetFlyoutIdleTimer(); return; }
+        if (closestEl(e.target, '#jamRateBtn')) { deps.setBeatsPerCell(deps.s.beatsPerCell === 4 ? 2 : 4); return; }
 
         const chip = closestEl(e.target, '.jam-chord-chip');
-        if (chip && deps.getPopoverCellIdx() >= 0) {
+        if (chip && deps.s.popoverCellIdx >= 0) {
           const cid = chip.getAttribute('data-chord');
           if (cid) {
-            const chord = deps.getJamAudio()?.getChordById?.(deps.getKeyId(), cid);
+            const chord = deps.getJamAudio()?.getChordById?.(deps.s.keyId, cid);
             if (chord) deps.getEngine()?.playChordPreview?.(chord);
-            deps.setGridCell(deps.getPopoverCellIdx(), cid);
+            deps.setGridCell(deps.s.popoverCellIdx, cid);
           }
           deps.closeChordPopover();
           return;
         }
-
         const stripCell = closestEl(e.target, '.jam-strip-cell');
         if (stripCell) {
-          if (suppressNextStripClick) { suppressNextStripClick = false; return; }
+          if (stripHold.consumeSuppressed()) return;
           const idx = Number(stripCell.getAttribute('data-cell'));
-          if (deps.getPopoverCellIdx() === idx) deps.closeChordPopover();
+          if (deps.s.popoverCellIdx === idx) deps.closeChordPopover();
           else if (Number.isInteger(idx)) deps.openChordPopover(idx);
           return;
         }
-
-        if (deps.getPopoverCellIdx() !== -1 && !closestEl(e.target, '.jam-chord-popover')) {
+        if (deps.s.popoverCellIdx !== -1 && !closestEl(e.target, '.jam-chord-popover')) {
           deps.closeChordPopover();
           return;
         }
-
         if (isBgTarget(e.target)) {
-          if (ignoreNextBgClick) {
-            ignoreNextBgClick = false;
-            lastBgTapMs = 0;
-            return;
-          }
-          if (deps.getActivePanel() !== null) {
-            lastBgTapMs = 0;
-            deps.openPanel(null);
-            return;
-          }
+          if (ignoreNextBgClick) { ignoreNextBgClick = false; lastBgTapMs = 0; return; }
+          if (deps.s.activePanel !== null) { lastBgTapMs = 0; deps.openPanel(null); return; }
           const now = performance.now();
           const x = typeof e.clientX === 'number' ? e.clientX : 0;
           const y = typeof e.clientY === 'number' ? e.clientY : 0;
-          if (
-            lastBgTapMs > 0 &&
-            (now - lastBgTapMs) <= CONST.BG_DOUBLE_TAP_MS &&
-            Math.hypot(x - lastBgTapX, y - lastBgTapY) <= CONST.BG_DOUBLE_TAP_MAX_DIST_PX
-          ) {
+          if (lastBgTapMs > 0 && (now - lastBgTapMs) <= CONST.BG_DOUBLE_TAP_MS && Math.hypot(x - lastBgTapX, y - lastBgTapY) <= CONST.BG_DOUBLE_TAP_MAX_DIST_PX) {
             lastBgTapMs = 0;
             deps.clearClockPeek(false);
             deps.clearBpmFlash();
@@ -749,11 +591,10 @@
 
       /** @param {PointerEvent} e @param {boolean} persist */
       const updateMasterVolFromBarPointer = (e, persist) => {
-        const masterVolPopEl = dom.masterVolPopEl;
-        if (!masterVolPopEl) return;
-        const rect = masterVolPopEl.getBoundingClientRect?.() || { top: 0, height: 112 };
-        const h = rect.height > 0 ? rect.height : 112;
-        const nextVol = clamp01(1 - ((typeof e.clientY === 'number' ? e.clientY : 0) - rect.top) / h);
+        const pop = dom.masterVolPopEl;
+        if (!pop) return;
+        const rect = pop.getBoundingClientRect?.() || { top: 0, height: 112 };
+        const nextVol = clamp01(1 - ((typeof e.clientY === 'number' ? e.clientY : 0) - rect.top) / (rect.height > 0 ? rect.height : 112));
         deps.setMasterVolume(nextVol, { syncPlayer: true, persist });
       };
 
@@ -761,15 +602,13 @@
         if (e.pointerType === 'mouse' && e.button !== 0) return;
         cancelStopSleepPull();
         stopSleepPointerId = e.pointerId;
-        stopSleepStartY = typeof e.clientY === 'number' ? e.clientY : 0;
-        stopSleepLastY = stopSleepStartY;
+        stopSleepStartY = stopSleepLastY = typeof e.clientY === 'number' ? e.clientY : 0;
         stopSleepActive = false;
         stopSleepPreviewMins = 0;
         suppressNextStopClick = false;
         try { dom.grooveToggleBtnEl?.setPointerCapture?.(e.pointerId); } catch {}
-        stopSleepHoldTimer = window.setTimeout(() => {
+        timers.set('stopSleepHold', () => {
           if (stopSleepPointerId !== e.pointerId) return;
-          stopSleepHoldTimer = undefined;
           stopSleepActive = true;
           suppressNextStopClick = true;
           dom.grooveToggleWrapEl?.classList?.add('pulling');
@@ -791,70 +630,48 @@
         updateMasterVolFromBarPointer(e, false);
       });
       dom.masterVolPopEl?.addEventListener('keydown', (/** @type {KeyboardEvent} */ e) => {
-        if (e.key === 'ArrowUp' || e.key === 'ArrowRight') {
-          e.preventDefault();
-          deps.adjustMasterVolume(0.05);
-        } else if (e.key === 'ArrowDown' || e.key === 'ArrowLeft') {
-          e.preventDefault();
-          deps.adjustMasterVolume(-0.05);
-        }
+        if (e.key === 'ArrowUp' || e.key === 'ArrowRight') { e.preventDefault(); deps.adjustMasterVolume(0.05); }
+        else if (e.key === 'ArrowDown' || e.key === 'ArrowLeft') { e.preventDefault(); deps.adjustMasterVolume(-0.05); }
       });
       dom.spatialWrapEl?.addEventListener('wheel', (/** @type {WheelEvent} */ e) => {
         e.preventDefault();
         deps.adjustMasterVolume(e.deltaY < 0 ? 0.05 : -0.05);
-        if (deps.getActivePanel() !== 'spatial') peekMasterVolPop(1100);
+        if (deps.s.activePanel !== 'spatial') peekMasterVolPop(1100);
       }, { passive: false });
 
-      // X/Y pad: gentle motif corrector (Y register shift, X sparseness); two-finger tap toggles Pad Float
       dom.xyCanvasEl?.addEventListener('pointerdown', (/** @type {PointerEvent} */ e) => {
         if (e.pointerType === 'mouse' && e.button !== 0) return;
         e.preventDefault();
         const now = performance.now();
         const px = typeof e.clientX === 'number' ? e.clientX : 0;
         const py = typeof e.clientY === 'number' ? e.clientY : 0;
-        if (deps.isZenMode()) {
-          deps.handleZenPadPointerDown(e);
-          return;
-        }
-        if (padTwoFingerActive) {
-          if (e.pointerType === 'touch') {
-            padTwoFingerCancelled = true;
-            padTwoFingerPointers.set(e.pointerId, { startX: px, startY: py });
-          }
+        if (deps.isZenMode()) { deps.handleZenPadPointerDown(e); return; }
+        if (padTwoFinger.isActive()) {
+          if (e.pointerType === 'touch') padTwoFinger.addExtra(e.pointerId, px, py);
           return;
         }
         if (e.pointerType === 'touch' && xyPointerId !== -1 && e.pointerId !== xyPointerId && (now - padDownMs) <= CONST.PAD_TWO_FINGER_WINDOW_MS) {
           const prevId = xyPointerId;
-          try { if (dom.xyCanvasEl?.hasPointerCapture?.(prevId)) dom.xyCanvasEl.releasePointerCapture(prevId); } catch {}
+          releaseCap(dom.xyCanvasEl, prevId);
           xyPointerId = -1;
           padTapTimes = [];
-          if (padDownSnap) {
-            deps.restorePadDownSnap(padDownSnap);
-            padDownSnap = null;
-          }
-          padTwoFingerPointers.clear();
-          padTwoFingerPointers.set(prevId, { startX: padPressStartX, startY: padPressStartY });
-          padTwoFingerPointers.set(e.pointerId, { startX: px, startY: py });
-          padTwoFingerActive = true;
-          padTwoFingerCancelled = false;
-          padTwoFingerStartMs = now;
+          if (padDownSnap) { deps.restorePadDownSnap(padDownSnap); padDownSnap = null; }
+          padTwoFinger.start(prevId, padPressStartX, padPressStartY, e.pointerId, px, py, now);
           return;
         }
-        if (deps.getActivePanel() !== null) deps.openPanel(null);
+        if (deps.s.activePanel !== null) deps.openPanel(null);
         deps.clearPadFloatAnimTimer();
         padDownMs = now;
         padDownSnap = deps.snapshotPadDown();
-        const wasActive = padDownSnap.autoSoloActive;
         padPressStartX = px;
         padPressStartY = py;
         recordPadTap(px, py, now);
         deps.ensurePadDrumsAutoStarted();
         xyPointerId = e.pointerId;
         try { dom.xyCanvasEl?.setPointerCapture?.(e.pointerId); } catch {}
-        updateXyFromPointer(e, !wasActive, 0);
+        updateXyFromPointer(e, !padDownSnap.autoSoloActive, 0);
       });
 
-      // BPM button: tap tempo, drag ↕ fine-tune BPM, hold stop/resume
       dom.centerBtnEl?.addEventListener('pointerdown', (/** @type {PointerEvent} */ e) => {
         if (e.pointerType === 'mouse' && e.button !== 0) return;
         e.preventDefault();
@@ -865,9 +682,8 @@
         centerStartX = e.clientX;
         centerStartY = e.clientY;
         centerDragging = false;
-        if (deps.hasActiveGroove() || deps.isGroovePaused()) {
-          centerHoldTimer = window.setTimeout(() => {
-            centerHoldTimer = undefined;
+        if (deps.hasActiveGroove() || deps.s.groovePaused) {
+          timers.set('centerHold', () => {
             deps.restoreTempoState(centerTempoSnap);
             centerTempoSnap = null;
             deps.clearBpmFlash();
@@ -876,7 +692,6 @@
         }
       });
 
-      // Desktop hover flyouts & touch long-tap toggle (drums, bass, accomp style, ambient & spatial volume)
       /** @type {Array<[HTMLElement | null, HTMLElement | null, 'drums' | 'bass' | 'accomp' | 'ambient' | 'spatial']>} */
       const flyoutPairs = [
         [dom.drumsWrapEl, dom.drumsBtnEl, 'drums'],
@@ -890,11 +705,9 @@
           if (e.pointerType !== 'mouse') return;
           flyoutMouseHovered = kind;
           clearFlyoutIdleTimer();
-          if (hoverCloseTimer !== undefined) { clearTimeout(hoverCloseTimer); hoverCloseTimer = undefined; }
-          if (hoverOpenTimer !== undefined) clearTimeout(hoverOpenTimer);
-          hoverOpenTimer = window.setTimeout(() => {
-            hoverOpenTimer = undefined;
-            if (deps.getActivePanel() !== kind) deps.openPanel(kind);
+          timers.clear('hoverClose');
+          timers.set('hoverOpen', () => {
+            if (deps.s.activePanel !== kind) deps.openPanel(kind);
           }, CONST.FLYOUT_HOVER_OPEN_MS);
         });
         wrap?.addEventListener('pointerleave', (/** @type {PointerEvent} */ e) => {
@@ -902,11 +715,9 @@
           if (kind === 'ambient' && ambVolActiveKind !== null) return;
           if (kind === 'spatial' && (masterVolBarPointerId !== -1 || masterVolHoldDragActive)) return;
           if (flyoutMouseHovered === kind) flyoutMouseHovered = null;
-          if (hoverOpenTimer !== undefined) { clearTimeout(hoverOpenTimer); hoverOpenTimer = undefined; }
-          if (hoverCloseTimer !== undefined) clearTimeout(hoverCloseTimer);
-          hoverCloseTimer = window.setTimeout(() => {
-            hoverCloseTimer = undefined;
-            if (deps.getActivePanel() === kind) deps.openPanel(null);
+          timers.clear('hoverOpen');
+          timers.set('hoverClose', () => {
+            if (deps.s.activePanel === kind) deps.openPanel(null);
           }, CONST.FLYOUT_HOVER_CLOSE_MS);
         });
         btn?.addEventListener('pointerdown', (/** @type {PointerEvent} */ e) => {
@@ -918,20 +729,19 @@
           suppressNextActionClick = false;
           if (kind === 'spatial') {
             masterVolHoldStartY = typeof e.clientY === 'number' ? e.clientY : 0;
-            masterVolHoldStartVal = deps.getMasterVolume();
+            masterVolHoldStartVal = deps.s.masterVolume;
             masterVolHoldDragActive = false;
             masterVolHoldDragged = false;
           }
           try { btn.setPointerCapture?.(e.pointerId); } catch {}
-          flyoutHoldTimer = window.setTimeout(() => {
+          timers.set('flyoutHold', () => {
             if (flyoutPointerId !== e.pointerId) return;
-            flyoutHoldTimer = undefined;
             flyoutHoldFired = true;
             suppressNextActionClick = true;
             btn.classList?.add('holding');
             if (kind === 'spatial') {
               masterVolHoldDragActive = true;
-              masterVolHoldStartVal = deps.getMasterVolume();
+              masterVolHoldStartVal = deps.s.masterVolume;
             }
             deps.openPanel(kind);
           }, CONST.FLYOUT_HOLD_MS);
@@ -945,17 +755,8 @@
         if (!cell) return;
         const idx = Number(cell.getAttribute('data-cell'));
         if (!Number.isInteger(idx) || idx < 0 || idx >= CONST.LOOP_BARS) return;
-        cancelStripHold();
-        stripHoldPointerId = e.pointerId;
-        stripHoldStartX = e.clientX;
-        stripHoldStartY = e.clientY;
-        stripHoldTimer = window.setTimeout(() => {
-          stripHoldTimer = undefined;
-          stripHoldPointerId = -1;
-          suppressNextStripClick = true;
-          window.setTimeout(() => { suppressNextStripClick = false; }, 500);
-          deps.openChordPopover(idx);
-        }, CONST.STRIP_HOLD_MS);
+        pendingStripCellIdx = idx;
+        stripHold.start(e);
       });
 
       window.addEventListener('pointermove', (/** @type {PointerEvent} */ e) => {
@@ -974,10 +775,7 @@
           stopSleepLastY = typeof e.clientY === 'number' ? e.clientY : stopSleepLastY;
           const dy = Math.max(0, stopSleepLastY - stopSleepStartY);
           if (!stopSleepActive && dy >= 14) {
-            if (stopSleepHoldTimer !== undefined) {
-              clearTimeout(stopSleepHoldTimer);
-              stopSleepHoldTimer = undefined;
-            }
+            timers.clear('stopSleepHold');
             stopSleepActive = true;
             suppressNextStopClick = true;
             dom.grooveToggleWrapEl?.classList?.add('pulling');
@@ -999,26 +797,9 @@
           return;
         }
         if (deps.handleZenPointerMove(e)) return;
-        if (bgTwoFingerActive && bgTwoFingerPointers.has(e.pointerId)) {
-          const p = bgTwoFingerPointers.get(e.pointerId);
-          if (p && Math.hypot((e.clientX || 0) - p.startX, (e.clientY || 0) - p.startY) > CONST.PAD_TWO_FINGER_MAX_MOVE_PX) {
-            bgTwoFingerCancelled = true;
-          }
-          return;
-        }
-        if (bgHoldPointerId !== -1 && e.pointerId === bgHoldPointerId) {
-          if (Math.hypot((e.clientX || 0) - bgHoldStartX, (e.clientY || 0) - bgHoldStartY) > CONST.BG_HOLD_MAX_MOVE_PX) {
-            cancelBgHold();
-          }
-          return;
-        }
-        if (padTwoFingerActive && padTwoFingerPointers.has(e.pointerId)) {
-          const p = padTwoFingerPointers.get(e.pointerId);
-          if (p && Math.hypot((e.clientX || 0) - p.startX, (e.clientY || 0) - p.startY) > CONST.PAD_TWO_FINGER_MAX_MOVE_PX) {
-            padTwoFingerCancelled = true;
-          }
-          return;
-        }
+        if (bgTwoFinger.onMove(e)) return;
+        if (bgHold.move(e)) return;
+        if (padTwoFinger.onMove(e)) return;
         if (xyPointerId !== -1 && e.pointerId === xyPointerId) {
           if (padTapTimes.length > 0 && Math.hypot((e.clientX || 0) - padPressStartX, (e.clientY || 0) - padPressStartY) > CONST.PAD_TAP_DRAG_PX) {
             padTapTimes = [];
@@ -1030,17 +811,14 @@
           const dx = e.clientX - centerStartX;
           const dy = e.clientY - centerStartY;
           if (!centerDragging) {
-            if (Math.hypot(dx, dy) > CONST.BPM_DRAG_THRESHOLD_PX && centerHoldTimer !== undefined) {
-              clearTimeout(centerHoldTimer);
-              centerHoldTimer = undefined;
-            }
+            if (Math.hypot(dx, dy) > CONST.BPM_DRAG_THRESHOLD_PX) timers.clear('centerHold');
             if (Math.abs(dy) >= CONST.BPM_DRAG_THRESHOLD_PX && Math.abs(dy) >= Math.abs(dx)) {
               centerDragging = true;
               deps.restoreTempoState(centerTempoSnap);
               centerTempoSnap = null;
               centerDragOriginY = e.clientY;
-              centerDragBaseBpm = deps.getBpm();
-              deps.markBpmRevealed();
+              centerDragBaseBpm = deps.s.bpm;
+              deps.s.bpmRevealed = true;
               dom.centerBtnEl?.classList?.add('dragging-bpm');
               deps.showBpmFlash(0);
               deps.syncTopControlsUI();
@@ -1048,17 +826,12 @@
             }
           }
           if (centerDragging) {
-            const delta = Math.round((centerDragOriginY - e.clientY) / CONST.BPM_DRAG_PX_PER_STEP);
-            const nextBpm = Math.max(CONST.BPM_MIN, Math.min(CONST.BPM_MAX, centerDragBaseBpm + delta));
-            if (nextBpm !== deps.getBpm()) deps.setBpm(nextBpm);
+            const nextBpm = Math.max(CONST.BPM_MIN, Math.min(CONST.BPM_MAX, centerDragBaseBpm + Math.round((centerDragOriginY - e.clientY) / CONST.BPM_DRAG_PX_PER_STEP)));
+            if (nextBpm !== deps.s.bpm) deps.setBpm(nextBpm);
           }
           return;
         }
-        if (stripHoldPointerId !== -1 && e.pointerId === stripHoldPointerId) {
-          if (Math.hypot(e.clientX - stripHoldStartX, e.clientY - stripHoldStartY) > 10) {
-            cancelStripHold();
-          }
-        }
+        stripHold.move(e);
       });
 
       /** @param {PointerEvent | null} e */
@@ -1066,40 +839,7 @@
         if (flyoutPointerId === -1 || (e && e.pointerId !== flyoutPointerId)) return;
         const fired = flyoutHoldFired;
         cancelFlyoutTimers();
-        if (fired) window.setTimeout(() => { suppressNextActionClick = false; }, 0);
-      };
-
-      /** @param {PointerEvent} e @param {boolean} cancelled */
-      const finishBgTwoFingerPointer = (e, cancelled) => {
-        if (!bgTwoFingerActive || !bgTwoFingerPointers.has(e.pointerId)) return false;
-        if (cancelled) bgTwoFingerCancelled = true;
-        bgTwoFingerPointers.delete(e.pointerId);
-        if (bgTwoFingerPointers.size === 0) {
-          const ok = !bgTwoFingerCancelled && (performance.now() - bgTwoFingerStartMs) <= CONST.PAD_TWO_FINGER_MAX_DURATION_MS;
-          bgTwoFingerActive = false;
-          bgTwoFingerCancelled = false;
-          if (ok && !deps.isZenMode()) {
-            lastBgTapMs = 0;
-            deps.clearClockPeek(false);
-            deps.clearBpmFlash();
-            deps.toggleNotesHidden();
-          }
-        }
-        return true;
-      };
-
-      /** @param {PointerEvent} e @param {boolean} cancelled */
-      const finishPadTwoFingerPointer = (e, cancelled) => {
-        if (!padTwoFingerActive || !padTwoFingerPointers.has(e.pointerId)) return false;
-        if (cancelled) padTwoFingerCancelled = true;
-        padTwoFingerPointers.delete(e.pointerId);
-        if (padTwoFingerPointers.size === 0) {
-          const ok = !padTwoFingerCancelled && (performance.now() - padTwoFingerStartMs) <= CONST.PAD_TWO_FINGER_MAX_DURATION_MS;
-          padTwoFingerActive = false;
-          padTwoFingerCancelled = false;
-          if (ok) deps.togglePadFloat(true);
-        }
-        return true;
+        if (fired) timers.set('actionSuppressClear', () => { suppressNextActionClick = false; }, 0);
       };
 
       /** @param {boolean} cancelled */
@@ -1108,13 +848,11 @@
         const didDrag = ambVolDragged;
         const finalVol = activeKind ? deps.getAmbientLayerVolume(activeKind) : 0;
         cancelAmbVolHold();
-        if (activeKind && !cancelled && didDrag) {
-          setAmbientLayerVolume(activeKind, finalVol, true);
-        }
+        if (activeKind && !cancelled && didDrag) setAmbientLayerVolume(activeKind, finalVol, true);
         if (activeKind) {
           suppressNextAmbientClick = true;
-          window.setTimeout(() => { suppressNextAmbientClick = false; }, 0);
-          if (deps.getActivePanel() === 'ambient' && flyoutMouseHovered !== 'ambient') resetFlyoutIdleTimer();
+          timers.set('ambSuppressClear', () => { suppressNextAmbientClick = false; }, 0);
+          if (deps.s.activePanel === 'ambient' && flyoutMouseHovered !== 'ambient') resetFlyoutIdleTimer();
         }
       };
 
@@ -1125,59 +863,43 @@
         cancelStopSleepPull();
         if (wasActive) {
           suppressNextStopClick = true;
-          window.setTimeout(() => { suppressNextStopClick = false; }, 0);
+          timers.set('stopSuppressClear', () => { suppressNextStopClick = false; }, 0);
           if (!cancelled) {
             const ctx = deps.getCtx();
-            if (chosenMins > 0) {
-              ctx.timers?.setSleepTimer?.(String(chosenMins));
-            } else if ((Number(ctx.state?.sleepEndMs) || 0) > 0 || ctx.state?.sleepEndOfTrack) {
-              ctx.timers?.clearSleepTimer?.({ silent: false });
-            }
+            if (chosenMins > 0) ctx.timers?.setSleepTimer?.(String(chosenMins));
+            else if ((Number(ctx.state?.sleepEndMs) || 0) > 0 || ctx.state?.sleepEndOfTrack) ctx.timers?.clearSleepTimer?.({ silent: false });
           }
           syncSleepBarUI();
         }
       };
 
-      const onWindowPointerUp = (/** @type {PointerEvent} */ e) => {
-        if (stopSleepPointerId !== -1 && e.pointerId === stopSleepPointerId) {
-          finishStopSleepPull(false);
-          return;
-        }
+      window.addEventListener('pointerup', (/** @type {PointerEvent} */ e) => {
+        if (stopSleepPointerId !== -1 && e.pointerId === stopSleepPointerId) { finishStopSleepPull(false); return; }
         if (masterVolBarPointerId !== -1 && e.pointerId === masterVolBarPointerId) {
-          try { if (dom.masterVolPopEl?.hasPointerCapture?.(e.pointerId)) dom.masterVolPopEl.releasePointerCapture(e.pointerId); } catch {}
+          releaseCap(dom.masterVolPopEl, e.pointerId);
           const wasTouch = masterVolBarIsTouch;
           masterVolBarPointerId = -1;
           masterVolBarIsTouch = false;
           dom.masterVolPopEl?.classList?.remove('dragging');
-          deps.setMasterVolume(deps.getMasterVolume(), { syncPlayer: true, persist: true });
+          deps.setMasterVolume(deps.s.masterVolume, { syncPlayer: true, persist: true });
           if (wasTouch) deps.openPanel(null);
-          else if (deps.getActivePanel() === 'spatial' && flyoutMouseHovered !== 'spatial') resetFlyoutIdleTimer();
+          else if (deps.s.activePanel === 'spatial' && flyoutMouseHovered !== 'spatial') resetFlyoutIdleTimer();
           return;
         }
-        if (ambVolPointerId !== -1 && e.pointerId === ambVolPointerId) {
-          finishAmbVolHold(false);
-          return;
-        }
+        if (ambVolPointerId !== -1 && e.pointerId === ambVolPointerId) { finishAmbVolHold(false); return; }
         if (deps.handleZenPointerUp(e)) return;
-        if (finishBgTwoFingerPointer(e, false)) return;
-        if (bgHoldPointerId !== -1 && e.pointerId === bgHoldPointerId) {
-          cancelBgHold();
-        }
-        if (finishPadTwoFingerPointer(e, false)) return;
+        if (bgTwoFinger.finish(e, false)) return;
+        bgHold.end(e.pointerId);
+        if (padTwoFinger.finish(e, false)) return;
         if (xyPointerId !== -1 && e.pointerId === xyPointerId) {
-          try { if (dom.xyCanvasEl?.hasPointerCapture?.(e.pointerId)) dom.xyCanvasEl.releasePointerCapture(e.pointerId); } catch {}
+          releaseCap(dom.xyCanvasEl, e.pointerId);
           xyPointerId = -1;
           padDownSnap = null;
-          // Flush any debounced render immediately on release so the final motif shaping plays cleanly
           deps.flushPendingRender();
           deps.afterPadRelease();
         }
-        if (motifHoldPointerId !== -1 && e.pointerId === motifHoldPointerId) {
-          cancelMotifHold();
-        }
-        if (randTimbreHoldPointerId !== -1 && e.pointerId === randTimbreHoldPointerId) {
-          cancelRandTimbreHold();
-        }
+        motifHold.end(e.pointerId);
+        randTimbreHold.end(e.pointerId);
         if (centerPointerId !== -1 && e.pointerId === centerPointerId) {
           if (centerDragging) {
             deps.clearTapTimes();
@@ -1186,62 +908,50 @@
           }
           cancelCenterHold();
         }
-        if (stripHoldPointerId !== -1 && e.pointerId === stripHoldPointerId) {
-          cancelStripHold();
-        }
+        stripHold.end(e.pointerId);
         if (masterVolHoldDragActive && flyoutPointerId !== -1 && e.pointerId === flyoutPointerId) {
           const didDrag = masterVolHoldDragged;
           masterVolHoldDragActive = false;
           masterVolHoldDragged = false;
           if (didDrag) {
-            deps.setMasterVolume(deps.getMasterVolume(), { syncPlayer: true, persist: true });
+            deps.setMasterVolume(deps.s.masterVolume, { syncPlayer: true, persist: true });
             deps.openPanel(null);
           }
         }
         endFlyoutHold(e);
-      };
+      });
 
-      const onWindowPointerCancel = (/** @type {PointerEvent} */ e) => {
-        if (stopSleepPointerId !== -1 && e.pointerId === stopSleepPointerId) {
-          finishStopSleepPull(true);
-          return;
-        }
+      window.addEventListener('pointercancel', (/** @type {PointerEvent} */ e) => {
+        if (stopSleepPointerId !== -1 && e.pointerId === stopSleepPointerId) { finishStopSleepPull(true); return; }
         if (masterVolBarPointerId !== -1 && e.pointerId === masterVolBarPointerId) {
-          try { if (dom.masterVolPopEl?.hasPointerCapture?.(e.pointerId)) dom.masterVolPopEl.releasePointerCapture(e.pointerId); } catch {}
+          releaseCap(dom.masterVolPopEl, e.pointerId);
           masterVolBarPointerId = -1;
           masterVolBarIsTouch = false;
           dom.masterVolPopEl?.classList?.remove('dragging');
           return;
         }
-        if (ambVolPointerId !== -1 && e.pointerId === ambVolPointerId) {
-          finishAmbVolHold(true);
-          return;
-        }
+        if (ambVolPointerId !== -1 && e.pointerId === ambVolPointerId) { finishAmbVolHold(true); return; }
         if (deps.handleZenPointerCancel(e)) return;
-        if (finishBgTwoFingerPointer(e, true)) return;
-        if (bgHoldPointerId !== -1 && e.pointerId === bgHoldPointerId) {
-          cancelBgHold();
-        }
-        if (finishPadTwoFingerPointer(e, true)) return;
+        if (bgTwoFinger.finish(e, true)) return;
+        bgHold.end(e.pointerId);
+        if (padTwoFinger.finish(e, true)) return;
         if (xyPointerId !== -1 && e.pointerId === xyPointerId) {
-          try { if (dom.xyCanvasEl?.hasPointerCapture?.(e.pointerId)) dom.xyCanvasEl.releasePointerCapture(e.pointerId); } catch {}
+          releaseCap(dom.xyCanvasEl, e.pointerId);
           xyPointerId = -1;
           padDownSnap = null;
           padTapTimes = [];
         }
-        if (motifHoldPointerId !== -1 && e.pointerId === motifHoldPointerId) cancelMotifHold();
-        if (randTimbreHoldPointerId !== -1 && e.pointerId === randTimbreHoldPointerId) cancelRandTimbreHold();
+        motifHold.end(e.pointerId);
+        randTimbreHold.end(e.pointerId);
         if (centerPointerId !== -1 && e.pointerId === centerPointerId) cancelCenterHold();
-        if (stripHoldPointerId !== -1 && e.pointerId === stripHoldPointerId) cancelStripHold();
+        stripHold.end(e.pointerId);
         if (flyoutPointerId !== -1 && e.pointerId === flyoutPointerId) {
           masterVolHoldDragActive = false;
           masterVolHoldDragged = false;
           endFlyoutHold(null);
         }
-      };
+      });
 
-      window.addEventListener('pointerup', onWindowPointerUp);
-      window.addEventListener('pointercancel', onWindowPointerCancel);
       window.addEventListener('blur', () => {
         cancelAll({ forBlur: true });
         deps.cancelSpaceHold();
@@ -1256,20 +966,20 @@
       syncSleepBarUI,
       syncAmbientVolUI,
       getAmbVolActiveKind: () => ambVolActiveKind,
-      isMasterVolPeeking: () => masterVolPeekTimer !== undefined,
+      isMasterVolPeeking: () => timers.has('masterVolPeek'),
       isCenterDragging: () => centerDragging,
       isXyPointerDown: () => xyPointerId !== -1,
       resetFlyoutIdleTimer,
       clearFlyoutIdleTimer,
       cancelFlyoutTimers,
-      cancelStripHold,
+      cancelStripHold: () => stripHold.cancel(),
       cancelAmbVolHold,
       cancelCenterHold,
-      cancelMotifHold,
-      cancelRandTimbreHold,
+      cancelMotifHold: () => motifHold.cancel(),
+      cancelRandTimbreHold: () => randTimbreHold.cancel(),
       cancelMasterVolState,
       cancelStopSleepPull,
-      cancelBgHold,
+      cancelBgHold: () => bgHold.cancel(),
       clearPadTapTimes: () => { padTapTimes = []; }
     };
   }

@@ -3,6 +3,7 @@
   'use strict';
 
   const ns = /** @type {any} */ (window).TapeBeta = /** @type {any} */ (window).TapeBeta || {};
+  const { createTimerBag } = ns.utils;
   const { CONST, clamp01 } = ns.jamView;
 
   /** @param {any} deps */
@@ -13,10 +14,7 @@
     let zenPrevState = null;
     /** @type {any} */
     let zenWakeLock = null;
-    /** @type {number | undefined} */
-    let zenHoldShowTimer;
-    /** @type {number | undefined} */
-    let zenHoldCompleteTimer;
+    const timers = createTimerBag();
     let zenHoldPointerId = -1;
     let zenHoldStartX = 0;
     let zenHoldStartY = 0;
@@ -54,14 +52,8 @@
     }
 
     function cancelHold() {
-      if (zenHoldShowTimer !== undefined) {
-        clearTimeout(zenHoldShowTimer);
-        zenHoldShowTimer = undefined;
-      }
-      if (zenHoldCompleteTimer !== undefined) {
-        clearTimeout(zenHoldCompleteTimer);
-        zenHoldCompleteTimer = undefined;
-      }
+      timers.clear('holdShow');
+      timers.clear('holdComplete');
       const dom = deps.getDom();
       dom?.xyWrapEl?.classList?.remove('zen-holding');
       try {
@@ -137,14 +129,12 @@
       zenHoldStartY = py;
       zenHoldDragging = false;
       try { dom?.xyCanvasEl?.setPointerCapture?.(e.pointerId); } catch {}
-      zenHoldShowTimer = window.setTimeout(() => {
-        zenHoldShowTimer = undefined;
+      timers.set('holdShow', () => {
         if (zenMode && zenHoldPointerId === e.pointerId && !zenHoldDragging) {
           dom?.xyWrapEl?.classList?.add('zen-holding');
         }
       }, CONST.ZEN_HOLD_SHOW_DELAY_MS);
-      zenHoldCompleteTimer = window.setTimeout(() => {
-        zenHoldCompleteTimer = undefined;
+      timers.set('holdComplete', () => {
         if (zenMode && zenHoldPointerId === e.pointerId && !zenHoldDragging) {
           cancelHold();
           exit(true);
@@ -159,8 +149,8 @@
       const px = typeof e.clientX === 'number' ? e.clientX : zenHoldStartX;
       const py = typeof e.clientY === 'number' ? e.clientY : zenHoldStartY;
       if (!zenHoldDragging && Math.hypot(px - zenHoldStartX, py - zenHoldStartY) > CONST.ZEN_HOLD_MOVE_CANCEL_PX) {
-        if (zenHoldShowTimer !== undefined) { clearTimeout(zenHoldShowTimer); zenHoldShowTimer = undefined; }
-        if (zenHoldCompleteTimer !== undefined) { clearTimeout(zenHoldCompleteTimer); zenHoldCompleteTimer = undefined; }
+        timers.clear('holdShow');
+        timers.clear('holdComplete');
         dom?.xyWrapEl?.classList?.remove('zen-holding');
         zenHoldDragging = true;
         deps.clearPadFloatAnimTimer();

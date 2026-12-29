@@ -195,105 +195,28 @@
       const ac = liveCtx;
       const inputNode = busOutNode;
       try { inputNode.disconnect(ac.destination); } catch { try { inputNode.disconnect(); } catch {} }
-
-      spatialDryGain = ac.createGain();
-      safeSet(spatialDryGain.gain, cfg.spatialMode === 0 ? 1 : 0, ac.currentTime || 0);
-      inputNode.connect(spatialDryGain);
-      spatialDryGain.connect(ac.destination);
-
-      if (typeof ac.createStereoPanner === 'function') {
-        const t0 = (ac.currentTime || 0) + 0.02;
-
-        // Speakers mode: gentle stereo pan (±0.6, ~18s cycle)
-        const spkPanner = ac.createStereoPanner();
-        const spkLfo = ac.createOscillator();
-        const spkLfoGain = ac.createGain();
-        spkLfo.type = 'sine';
-        safeSet(spkLfo.frequency, 0.055, t0);
-        safeSet(spkLfoGain.gain, 0.6, t0);
-        spkLfo.connect(spkLfoGain);
-        if (spkPanner.pan) spkLfoGain.connect(spkPanner.pan);
-        safeStart(spkLfo, t0);
-        spatialSpeakersGain = ac.createGain();
-        safeSet(spatialSpeakersGain.gain, cfg.spatialMode === 1 ? 1 : 0, ac.currentTime || 0);
-        inputNode.connect(spkPanner);
-        spkPanner.connect(spatialSpeakersGain);
-        spatialSpeakersGain.connect(ac.destination);
-
-        // Headphones mode: 360° orbit
-        const hpFilter = typeof ac.createBiquadFilter === 'function' ? ac.createBiquadFilter() : null;
-        if (hpFilter) {
-          hpFilter.type = 'lowpass';
-          safeSet(hpFilter.frequency, 11500, t0);
-          safeSet(hpFilter.Q, 0.5, t0);
-        }
-        const hpDepthGain = ac.createGain();
-        safeSet(hpDepthGain.gain, 0.9, t0);
-        const hpPanner = ac.createStereoPanner();
-
-        const hpPanLfo = ac.createOscillator();
-        const hpPanDepth = ac.createGain();
-        hpPanLfo.type = 'sine';
-        safeSet(hpPanLfo.frequency, 0.055, t0);
-        safeSet(hpPanDepth.gain, 0.6, t0);
-        hpPanLfo.connect(hpPanDepth);
-        if (hpPanner.pan) hpPanDepth.connect(hpPanner.pan);
-
-        const hpCosLfo = ac.createOscillator();
-        safeSet(hpCosLfo.frequency, 0.055, t0);
-        if (typeof ac.createPeriodicWave === 'function' && typeof hpCosLfo.setPeriodicWave === 'function') {
-          try { hpCosLfo.setPeriodicWave(ac.createPeriodicWave(new Float32Array([0, 1]), new Float32Array([0, 0]))); } catch {}
-        } else {
-          hpCosLfo.type = 'sine';
-        }
-        if (hpFilter) {
-          const hpFreqDepth = ac.createGain();
-          safeSet(hpFreqDepth.gain, 6500, t0);
-          hpCosLfo.connect(hpFreqDepth);
-          if (hpFilter.frequency) hpFreqDepth.connect(hpFilter.frequency);
-        }
-        const hpVolDepth = ac.createGain();
-        safeSet(hpVolDepth.gain, 0.08, t0);
-        hpCosLfo.connect(hpVolDepth);
-        if (hpDepthGain.gain) hpVolDepth.connect(hpDepthGain.gain);
-
-        safeStart(hpPanLfo, t0);
-        safeStart(hpCosLfo, t0);
-
-        spatialHrtfGain = ac.createGain();
-        safeSet(spatialHrtfGain.gain, cfg.spatialMode === 2 ? 1 : 0, ac.currentTime || 0);
-        if (hpFilter) {
-          inputNode.connect(hpFilter);
-          hpFilter.connect(hpDepthGain);
-        } else {
-          inputNode.connect(hpDepthGain);
-        }
-        hpDepthGain.connect(hpPanner);
-        hpPanner.connect(spatialHrtfGain);
-        spatialHrtfGain.connect(ac.destination);
+      const branches = ns.spatial?.attachOrbitSpatial?.(ac, inputNode, {
+        dest: ac.destination,
+        initialMode: cfg.spatialMode,
+        withBalance: false
+      });
+      if (branches) {
+        spatialDryGain = branches.dryGain;
+        spatialSpeakersGain = branches.speakersGain;
+        spatialHrtfGain = branches.hrtfGain;
+        spatialAttached = true;
       }
-
-      spatialAttached = true;
     }
 
     function applySpatialGains() {
       if (!spatialAttached || !liveCtx) return;
-      const now = liveCtx.currentTime || 0;
       const m = cfg.spatialMode === 1 || cfg.spatialMode === 2 ? cfg.spatialMode : 0;
-      const rampGain = (/** @type {GainNode | null} */ g, /** @type {number} */ target) => {
-        if (!g?.gain) return;
-        try {
-          if (typeof g.gain.cancelScheduledValues === 'function') g.gain.cancelScheduledValues(now);
-          const cur = typeof g.gain.value === 'number' ? g.gain.value : target;
-          safeSet(g.gain, cur, now);
-          safeLinear(g.gain, target, now + 0.06);
-        } catch {
-          g.gain.value = target;
-        }
-      };
-      rampGain(spatialDryGain, m === 0 || (!spatialSpeakersGain && m > 0) ? 1 : 0);
-      rampGain(spatialSpeakersGain, m === 1 ? 1 : 0);
-      rampGain(spatialHrtfGain, m === 2 ? 1 : 0);
+      ns.spatial?.rampSpatialGains?.(
+        liveCtx,
+        { dryGain: spatialDryGain, speakersGain: spatialSpeakersGain, hrtfGain: spatialHrtfGain },
+        m,
+        0.06
+      );
     }
 
     /**

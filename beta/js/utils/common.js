@@ -705,8 +705,62 @@
     }
   };
 
+  /**
+   * Managed registry of named timeouts and intervals so controllers can clear all timers cleanly.
+   */
+  function createTimerBag() {
+    /** @type {Map<string, number>} */
+    const timers = new Map();
+    /** @type {Map<string, number>} */
+    const intervals = new Map();
+    /** @param {string} name */
+    function clear(name) {
+      const tid = timers.get(name);
+      if (tid !== undefined) {
+        clearTimeout(tid);
+        timers.delete(name);
+      }
+      const iid = intervals.get(name);
+      if (iid !== undefined) {
+        clearInterval(iid);
+        intervals.delete(name);
+      }
+    }
+    return {
+      /** @param {string} name @param {() => void} fn @param {number} ms */
+      set(name, fn, ms) {
+        clear(name);
+        const id = window.setTimeout(() => {
+          timers.delete(name);
+          fn();
+        }, ms);
+        timers.set(name, id);
+        return id;
+      },
+      /** @param {string} name @param {() => void} fn @param {number} ms */
+      setInterval(name, fn, ms) {
+        clear(name);
+        const id = window.setInterval(fn, ms);
+        intervals.set(name, id);
+        return id;
+      },
+      clear,
+      /** @param {string} name */
+      has(name) {
+        return timers.has(name) || intervals.has(name);
+      },
+      clearAll() {
+        for (const id of timers.values()) clearTimeout(id);
+        for (const id of intervals.values()) clearInterval(id);
+        timers.clear();
+        intervals.clear();
+      }
+    };
+  }
+
   const ns = /** @type {any} */ (window).TapeBeta = /** @type {any} */ (window).TapeBeta || {};
   ns.utils = {
+    createTimerBag,
     closestEl,
     isEditableEl,
     isMobileDevice,

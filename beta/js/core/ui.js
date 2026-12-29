@@ -917,9 +917,134 @@
     return { renderQrPopup, closeQrPopup, getCurrentQrLink: () => currentQrLink };
   }
 
+  /**
+   * Reusable two-finger tap recognizer (touch start window, move tolerance, max duration).
+   * @param {{ maxDurationMs?: number, maxMovePx?: number, onTrigger: () => void }} opts
+   */
+  function createTwoFingerTap({ maxDurationMs = 450, maxMovePx = 18, onTrigger }) {
+    let active = false;
+    let cancelled = false;
+    let startMs = 0;
+    /** @type {Map<number, { startX: number, startY: number }>} */
+    const pointers = new Map();
+    return {
+      isActive: () => active,
+      /** @param {number} id1 @param {number} x1 @param {number} y1 @param {number} id2 @param {number} x2 @param {number} y2 @param {number} [now] */
+      start(id1, x1, y1, id2, x2, y2, now = performance.now()) {
+        pointers.clear();
+        pointers.set(id1, { startX: x1, startY: y1 });
+        pointers.set(id2, { startX: x2, startY: y2 });
+        active = true;
+        cancelled = false;
+        startMs = now;
+      },
+      /** @param {number} id @param {number} x @param {number} y */
+      addExtra(id, x, y) {
+        cancelled = true;
+        pointers.set(id, { startX: x, startY: y });
+      },
+      /** @param {PointerEvent} e @returns {boolean} */
+      onMove(e) {
+        if (!active || !pointers.has(e.pointerId)) return false;
+        const p = pointers.get(e.pointerId);
+        if (p && Math.hypot((e.clientX || 0) - p.startX, (e.clientY || 0) - p.startY) > maxMovePx) {
+          cancelled = true;
+        }
+        return true;
+      },
+      /** @param {PointerEvent} e @param {boolean} [isCancel] @returns {boolean} */
+      finish(e, isCancel = false) {
+        if (!active || !pointers.has(e.pointerId)) return false;
+        if (isCancel) cancelled = true;
+        pointers.delete(e.pointerId);
+        if (pointers.size === 0) {
+          const ok = !cancelled && (performance.now() - startMs) <= maxDurationMs;
+          active = false;
+          cancelled = false;
+          if (ok) onTrigger();
+        }
+        return true;
+      },
+      reset() {
+        active = false;
+        cancelled = false;
+        pointers.clear();
+      }
+    };
+  }
+
+  /**
+   * Reusable long-press tracker with optional move cancellation and click suppression.
+   * @param {{ delayMs: number, moveTolPx?: number, onHold: (pointerId: number) => void }} opts
+   */
+  function createHoldTracker({ delayMs, moveTolPx = 0, onHold }) {
+    /** @type {number | undefined} */
+    let timer;
+    let pointerId = -1;
+    let startX = 0;
+    let startY = 0;
+    let suppressed = false;
+    function cancel() {
+      if (timer !== undefined) {
+        clearTimeout(timer);
+        timer = undefined;
+      }
+      pointerId = -1;
+    }
+    return {
+      isActive: () => pointerId !== -1,
+      /** @param {number} id */
+      isPointer: (id) => pointerId !== -1 && pointerId === id,
+      getPointerId: () => pointerId,
+      getStart: () => ({ x: startX, y: startY }),
+      consumeSuppressed() {
+        if (!suppressed) return false;
+        suppressed = false;
+        return true;
+      },
+      /** @param {PointerEvent} e @param {{ suppressClick?: boolean, delay?: number }} [opts2] */
+      start(e, opts2 = {}) {
+        cancel();
+        pointerId = e.pointerId;
+        startX = typeof e.clientX === 'number' ? e.clientX : 0;
+        startY = typeof e.clientY === 'number' ? e.clientY : 0;
+        suppressed = false;
+        const pid = e.pointerId;
+        timer = window.setTimeout(() => {
+          timer = undefined;
+          if (pointerId !== pid) return;
+          pointerId = -1;
+          if (opts2.suppressClick !== false) suppressed = true;
+          onHold(pid);
+        }, opts2.delay ?? delayMs);
+      },
+      /** @param {PointerEvent} e @returns {boolean} */
+      move(e) {
+        if (pointerId === -1 || e.pointerId !== pointerId) return false;
+        if (moveTolPx > 0 && Math.hypot((e.clientX || 0) - startX, (e.clientY || 0) - startY) > moveTolPx) {
+          cancel();
+        }
+        return true;
+      },
+      /** @param {number} id @returns {boolean} */
+      end(id) {
+        if (pointerId === -1 || id !== pointerId) return false;
+        cancel();
+        return true;
+      },
+      cancel,
+      resetAll() {
+        cancel();
+        suppressed = false;
+      }
+    };
+  }
+
   ns.ui = {
     bindHoldAction,
     bindWheelSteps,
+    createTwoFingerTap,
+    createHoldTracker,
     createToast,
     createTooltips,
     createQrPopup
