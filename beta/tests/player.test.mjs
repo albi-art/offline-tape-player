@@ -4264,6 +4264,15 @@ test('[beta/index.html] Jam Mode lifecycle: radio solo motif, 5-min rotation, 1-
     addEventListener() {}
   };
   const motifNextStub = makeIconStub();
+  const motifDotAttrs = new Map();
+  const motifDotStub = {
+    setAttribute: (k, v) => motifDotAttrs.set(k, String(v)),
+    getAttribute: (k) => motifDotAttrs.get(k) ?? null
+  };
+  const motifRingStub = {
+    classList: makeCls(),
+    querySelector: (sel) => (sel === '#jamMotifDot' ? motifDotStub : null)
+  };
   const randTimbreStub = makeIconStub();
   const exitSummaryStub = { classList: makeCls(), setAttribute() {} };
   const exitSummaryTimeStub = { textContent: '' };
@@ -4283,6 +4292,8 @@ test('[beta/index.html] Jam Mode lifecycle: radio solo motif, 5-min rotation, 1-
       if (sel === '#jamHotkeysBtn') return hkBtnStub;
       if (sel === '#jamHotkeysGrid') return hkGridStub;
       if (sel === '#jamMotifNextBtn') return motifNextStub;
+      if (sel === '#jamMotifRing') return motifRingStub;
+      if (sel === '#jamMotifDot') return motifDotStub;
       if (sel === '[data-jam-timbre="random"]') return randTimbreStub;
       if (sel === '#jamExitSummary') return exitSummaryStub;
       if (sel === '#jamExitSummaryTime') return exitSummaryTimeStub;
@@ -4680,6 +4691,33 @@ test('[beta/index.html] Jam Mode lifecycle: radio solo motif, 5-min rotation, 1-
   assert.equal(mainPlayCalls, 1);
 
   // 7. #jamExitBtn shows full-screen compact session duration (~1.8s), then fades out smoothly (without returning to Meditation)
+  // Motif lamp dot orbits inside Next button on curated switches, fades out gently, and hides in random motif mode
+  ctx.jam.open();
+  assert.match(overlayStub.innerHTML, /id="jamMotifRing"/);
+  assert.match(overlayStub.innerHTML, /id="jamMotifDot"/);
+  ctx.jam.setMelodyTimbre('glucophone');
+  const ringIdx0 = ctx.jam.getState().curatedMotifIdx;
+  const cx0 = motifDotStub.getAttribute('cx');
+  const cy0 = motifDotStub.getAttribute('cy');
+  ctx.jam.nextMotif(false);
+  const ringIdx1 = ctx.jam.getState().curatedMotifIdx;
+  assert.notEqual(ringIdx1, ringIdx0);
+  assert.equal(motifRingStub.classList.contains('lit'), true, 'Motif lamp lights up on curated switch');
+  assert.equal(motifDotStub.getAttribute('data-motif-idx'), String(ringIdx1));
+  assert.ok(motifDotStub.getAttribute('cx') !== cx0 || motifDotStub.getAttribute('cy') !== cy0, 'Motif dot orbits to next clock position');
+  advanceTime(1700);
+  assert.equal(motifRingStub.classList.contains('lit'), false, 'Motif lamp fades out after timeout');
+  ctx.jam.nextMotif(false);
+  assert.equal(motifRingStub.classList.contains('lit'), true);
+  ctx.jam.toggleRandomMotifMode(false);
+  assert.equal(ctx.jam.getState().motifMode, 'random');
+  assert.equal(motifRingStub.classList.contains('lit'), false, 'Motif lamp cancels immediately in random motif mode');
+  ctx.jam.toggleRandomMotifMode(false);
+  assert.equal(ctx.jam.getState().motifMode, 'curated');
+  assert.equal(motifRingStub.classList.contains('lit'), true, 'Motif lamp lights back up when returning to curated mode');
+  assert.equal(motifDotStub.getAttribute('data-motif-idx'), String(ctx.jam.getState().curatedMotifIdx));
+  ctx.jam.close();
+
   breathOn = true;
   ctx.jam.open();
   assert.equal(breathOn, false);

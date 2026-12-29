@@ -53,6 +53,7 @@
     ZEN_HOLD_MOVE_CANCEL_PX: 18,
     PAD_RENDER_DEBOUNCE_MS: 120,
     MOTIF_ROTATE_MS: 5 * 60 * 1000,
+    MOTIF_DOT_FLASH_MS: 1600,
     SESSION_ANCHOR_MS: 45 * 60 * 1000,
     SESSION_SAND_COUNT: 45,
     SESSION_FLASH_MS: 3500,
@@ -337,7 +338,7 @@
                 </div>
               </div>
             </div>
-            <div class="jam-side-col" id="jamTimbreRow" role="group" aria-label="Instrument">${timbresHtml}<button type="button" class="jam-pill jam-icon-pill jam-motif-next-btn" id="jamMotifNextBtn" aria-label="Next Motif · Hold: Random" data-tip="Next Motif · Hold: Random" aria-pressed="false">${JAM_ICONS.nextMotif}</button></div>
+            <div class="jam-side-col" id="jamTimbreRow" role="group" aria-label="Instrument">${timbresHtml}<div class="jam-action-wrap jam-motif-next-wrap" id="jamMotifNextWrap"><svg class="jam-motif-ring" id="jamMotifRing" viewBox="0 0 64 64" aria-hidden="true"><circle class="jam-motif-dot" id="jamMotifDot" cx="32" cy="1" r="1.75"/></svg><button type="button" class="jam-pill jam-icon-pill jam-motif-next-btn" id="jamMotifNextBtn" aria-label="Next Motif · Hold: Random" data-tip="Next Motif · Hold: Random" aria-pressed="false">${JAM_ICONS.nextMotif}</button></div></div>
           </div>
         </div>
         <button type="button" class="jam-exit-btn" id="jamExitBtn" aria-label="Exit Jam Mode (Esc)" data-tip="Exit Jam Mode (Esc)">${JAM_ICONS.close}</button>
@@ -395,6 +396,7 @@
   /** @param {any} overlay */
   function queryDomRefs(overlay) {
     const sandRingEl = /** @type {SVGSVGElement | null} */ (overlay.querySelector?.('#jamSandRing') || null);
+    const motifRingEl = /** @type {SVGSVGElement | null} */ (overlay.querySelector?.('#jamMotifRing') || null);
     return {
       xyCanvasEl: /** @type {HTMLCanvasElement | null} */ (overlay.querySelector?.('#jamXyCanvas') || null),
       xyWrapEl: /** @type {HTMLElement | null} */ (overlay.querySelector?.('#jamXyWrap') || null),
@@ -431,6 +433,8 @@
       spatialBtnEl: /** @type {HTMLElement | null} */ (overlay.querySelector?.('#jamSpatialBtn') || null),
       chordPopoverEl: /** @type {HTMLElement | null} */ (overlay.querySelector?.('#jamChordPopover') || null),
       motifNextBtnEl: /** @type {HTMLElement | null} */ (overlay.querySelector?.('#jamMotifNextBtn') || null),
+      motifRingEl,
+      motifDotEl: /** @type {Element | null} */ (overlay.querySelector?.('#jamMotifDot') || null),
       exitSummaryEl: /** @type {HTMLElement | null} */ (overlay.querySelector?.('#jamExitSummary') || null),
       exitSummaryTimeEl: /** @type {HTMLElement | null} */ (overlay.querySelector?.('#jamExitSummaryTime') || null)
     };
@@ -559,6 +563,7 @@
       hasActiveGroove,
       melodyTimbre,
       motifMode,
+      curatedMotifIdx,
       soloMotif,
       rhythmPattern,
       bassPattern,
@@ -577,6 +582,8 @@
       centerBtnEl,
       bpmFlashEl,
       motifNextBtnEl,
+      motifRingEl,
+      motifDotEl,
       spatialBtnEl,
       unlockBarEl,
       grooveToggleWrapEl,
@@ -638,6 +645,20 @@
       motifNextBtnEl.setAttribute('aria-pressed', String(randActive));
       motifNextBtnEl.setAttribute('aria-label', nextTip);
       motifNextBtnEl.setAttribute('data-tip', nextTip);
+    }
+    if (motifRingEl) {
+      if (motifMode === 'random') {
+        motifRingEl.classList.remove('lit');
+      } else if (motifDotEl) {
+        const motifCount = Math.max(1, (jamAudio?.SOLO_MOTIF_LIBRARY || []).length || 12);
+        const activeIdx = (((Number(curatedMotifIdx) || 0) % motifCount) + motifCount) % motifCount;
+        const ang = ((-90 + activeIdx * (360 / motifCount)) * Math.PI) / 180;
+        const cx = (32 + 31 * Math.cos(ang)).toFixed(2);
+        const cy = (32 + 31 * Math.sin(ang)).toFixed(2);
+        motifDotEl.setAttribute?.('cx', cx);
+        motifDotEl.setAttribute?.('cy', cy);
+        motifDotEl.setAttribute?.('data-motif-idx', String(activeIdx));
+      }
     }
 
     const patBtns = overlay.querySelectorAll?.('[data-jam-pattern]') || [];

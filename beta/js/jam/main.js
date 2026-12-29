@@ -38,6 +38,8 @@
     /** @type {number | undefined} */
     let motifRotateTimer;
     /** @type {number | undefined} */
+    let motifDotTimer;
+    /** @type {number | undefined} */
     let barUiTimer;
     /** @type {number | undefined} */
     let diceAnimTimer;
@@ -233,6 +235,7 @@
           hasActiveGroove: hasActiveGroove(),
           melodyTimbre,
           motifMode,
+          curatedMotifIdx,
           soloMotif,
           rhythmPattern,
           bassPattern,
@@ -511,6 +514,30 @@
       cancelZenExitHold: () => zenCtrl.cancelHold()
     });
 
+    function clearMotifDotTimer() {
+      if (motifDotTimer !== undefined) {
+        clearTimeout(motifDotTimer);
+        motifDotTimer = undefined;
+      }
+      dom.motifRingEl?.classList?.remove('lit');
+    }
+
+    function flashMotifDot() {
+      if (!openFlag || motifMode === 'random') {
+        clearMotifDotTimer();
+        return;
+      }
+      if (motifDotTimer !== undefined) {
+        clearTimeout(motifDotTimer);
+        motifDotTimer = undefined;
+      }
+      dom.motifRingEl?.classList?.add('lit');
+      motifDotTimer = window.setTimeout(() => {
+        motifDotTimer = undefined;
+        dom.motifRingEl?.classList?.remove('lit');
+      }, CONST.MOTIF_DOT_FLASH_MS);
+    }
+
     /** @param {boolean} [announce] */
     function nextCuratedMotif(announce = false) {
       const lib = jamAudio?.SOLO_MOTIF_LIBRARY || [];
@@ -530,6 +557,7 @@
       motifCreatedAtMs = Date.now();
       scheduleMotifRotate();
       syncTopControlsUI();
+      flashMotifDot();
       syncSequencerConfig();
       if (!isTabHidden()) drawXyCanvas();
       if (announce) showToast?.(soloMotif?.name || 'Next motif', 1100);
@@ -538,6 +566,7 @@
     /** @param {boolean} [announce] */
     function randomizeMotif(announce = false) {
       motifMode = 'random';
+      clearMotifDotTimer();
       if (!melodyTimbre) melodyTimbre = lastMelodyTimbre || 'glucophone';
       lastMelodyTimbre = melodyTimbre;
       autoSoloActive = true;
@@ -591,6 +620,7 @@
         motifCreatedAtMs = Date.now();
         scheduleMotifRotate();
         syncTopControlsUI();
+        flashMotifDot();
         syncSequencerConfig();
         drawXyCanvas();
         if (announce) showToast?.(`Presets · ${soloMotif?.name || ''}`.trim(), 1200);
@@ -783,6 +813,7 @@
       padCtrl.setFloatFlag(false);
       padCtrl.clearPadFloatTimer();
       clearMotifRotateTimer();
+      clearMotifDotTimer();
       padCtrl.clearSoloFlashTimer();
       padCtrl.clearSoloHitTimer();
       padCtrl.setSoloHit(false);
@@ -1406,6 +1437,7 @@
       wasMainPlaying = false;
       clearRenderDebounce();
       clearMotifRotateTimer();
+      clearMotifDotTimer();
       clearBarUiTimer();
       padCtrl.clearSoloFlashTimer();
       padCtrl.clearPadFloatTimer();
@@ -1436,6 +1468,7 @@
       zenCtrl.forceReset();
       clearRenderDebounce();
       clearMotifRotateTimer();
+      clearMotifDotTimer();
       clearBarUiTimer();
       padCtrl.clearSoloFlashTimer();
       padCtrl.clearPadFloatTimer();
@@ -1458,6 +1491,7 @@
       cancelSpaceHold();
       clearRenderDebounce();
       clearMotifRotateTimer();
+      clearMotifDotTimer();
       clearBarUiTimer();
       padCtrl.clearSoloFlashTimer();
       padCtrl.clearPadFloatTimer();
@@ -1529,6 +1563,7 @@
       sessionCtrl.onVisibilityChange(tabHidden);
       if (tabHidden) {
         clearBarUiTimer();
+        clearMotifDotTimer();
         padCtrl.clearSoloFlashTimer();
         padCtrl.clearPadFloatAnimTimer();
         padCtrl.clearSoloHitTimer();
