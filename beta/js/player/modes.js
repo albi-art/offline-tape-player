@@ -4,13 +4,15 @@
 
   const ns = /** @type {any} */ (window).TapeBeta || (/** @type {any} */ (window).TapeBeta = {});
   const { encodeInitSnapshotB64, parseRawStateBase64 } = ns.session;
+  const { clamp } = ns.utils;
 
   // 0 = normal, 1 = random+, 2 = radio (loop + synced timestamp drift)
   const MODE_NORMAL = 0;
   const MODE_RANDOM_PLUS = 1;
   const MODE_RADIO = 2;
 
-  const RADIO_DRIFT_REPORT_MS = 800;
+  const RADIO_OFFSET_MAX_MS = 2000;
+  const RADIO_OFFSET_STEP_MS = 50;
   /**
    * Shortest signed circular difference (a - b) on a looped track of length dur.
    * For (actual, target, dur): positive means playback is ahead of target; negative means behind.
@@ -31,82 +33,58 @@
    * @param {any} ctx
    */
   function createModesController(ctx) {
-    const { el, ICONS, state: s, ui: { setTip, showToast, showSliderToast } } = ctx;
+    const { el, ICONS, state: s, ui: { setTip, showToast } } = ctx;
 
-    /** @type {number | undefined} */
-    let radioDriftTimer;
-
-    function cancelRadioDriftReport() {
-      clearTimeout(radioDriftTimer);
-      radioDriftTimer = undefined;
+    /** @param {number} [ms] */
+    function formatRadioOffsetLabel(ms = s.radioOffsetMs) {
+      const off = Math.round(Number(ms) || 0);
+      return `Radio · ${off > 0 ? '+' : ''}${off}ms`;
     }
 
-    /** @param {string} label @param {boolean} [deferWhileToast] */
-    function showRadioOffsetToast(label, deferWhileToast = false) {
-      if (typeof showSliderToast === 'function') {
-        showSliderToast({
-          label,
-          onNudge: (deltaMs) => nudgeRadioOffset(deltaMs),
-          onReset: resetRadioOffset,
-          getLabel: () => `Radio · ${s.radioOffsetMs > 0 ? '+' : ''}${s.radioOffsetMs}ms`,
-          getValue: () => s.radioOffsetMs,
-          minValue: -2000,
-          maxValue: 2000,
-          durationMs: 4000,
-          deferWhileToast,
-          shouldShow: () => s.radioOn && !el.audio.paused
-        });
+    function updateRadioOffsetUI() {
+      const thumb = el.radioOffsetThumb;
+      if (!thumb) return;
+      const norm = clamp((Number(s.radioOffsetMs) || 0) / RADIO_OFFSET_MAX_MS, -1, 1);
+      const pctMag = Math.abs(norm) * 50;
+      if (pctMag < 1) {
+        thumb.style.left = 'calc(50% - 2px)';
+        thumb.style.width = '4px';
+      } else if (norm < 0) {
+        thumb.style.left = `${(50 - pctMag).toFixed(1)}%`;
+        thumb.style.width = `${pctMag.toFixed(1)}%`;
       } else {
-        showToast(label);
+        thumb.style.left = '50%';
+        thumb.style.width = `${pctMag.toFixed(1)}%`;
       }
+    }
+
+    /**
+     * @param {number} ms
+     * @param {boolean} [persist]
+     */
+    function setRadioOffset(ms, persist = true) {
+      const snapped = Math.round((Number(ms) || 0) / RADIO_OFFSET_STEP_MS) * RADIO_OFFSET_STEP_MS;
+      const next = clamp(snapped, -RADIO_OFFSET_MAX_MS, RADIO_OFFSET_MAX_MS);
+      const changed = next !== (Number(s.radioOffsetMs) || 0);
+      if (persist) {
+        ctx.library.saveRadioOffset(next);
+      } else {
+        s.radioOffsetMs = next;
+      }
+      updateRadioOffsetUI();
+      updateModeAndShuffleUI();
+      if (changed && s.radioOn) syncRadioLivePos();
     }
 
     /** @param {number} deltaMs */
     function nudgeRadioOffset(deltaMs) {
       if (!s.radioOn) return;
-      const next = (Number(s.radioOffsetMs) || 0) + deltaMs;
-      ctx.library.saveRadioOffset(next);
-      syncRadioLivePos();
+      setRadioOffset((Number(s.radioOffsetMs) || 0) + deltaMs, true);
     }
 
     function resetRadioOffset() {
       if (!s.radioOn) return;
-      ctx.library.saveRadioOffset(0);
-      syncRadioLivePos();
-      showRadioOffsetToast('Radio · 0ms');
-      scheduleRadioDriftReport();
-    }
-
-    /** @param {boolean} [deferWhileToast] */
-    function reportRadioDrift(deferWhileToast = false) {
-      if (!s.radioOn || !el.audio.src || el.audio.seeking || s.seeking) return false;
-      const tr = s.curIdx >= 0 ? s.tracks[s.curIdx] : null;
-      const radioTs = ctx.library.getRadioRefTs();
-      const dur = ctx.player.getTrackDuration(s.curIdx);
-      if (!tr || radioTs === null || !(dur > 1)) return false;
-
-      const baseT = ctx.library.getInitTrackOffset(tr);
-      const actual = Number(el.audio.currentTime) || 0;
-      const rawTarget = ctx.library.resolveEffectivePos(baseT, dur, radioTs, { useDeviceOffset: false });
-      const totalDriftMs = Math.round(computeCircularErrorSec(actual, rawTarget, dur) * 1000);
-      showRadioOffsetToast(`Radio · ${totalDriftMs > 0 ? '+' : ''}${totalDriftMs}ms`, deferWhileToast);
-      return true;
-    }
-
-    function showRadioHoverToast() {
-      if (!s.radioOn || s.seeking) return;
-      if (el.audio.src && !el.audio.paused && reportRadioDrift()) return;
-      const off = Number(s.radioOffsetMs) || 0;
-      showRadioOffsetToast(`Radio · ${off > 0 ? '+' : ''}${off}ms`);
-    }
-
-    function scheduleRadioDriftReport() {
-      cancelRadioDriftReport();
-      if (!s.radioOn || !el.audio.src || el.audio.paused) return;
-      radioDriftTimer = window.setTimeout(() => {
-        radioDriftTimer = undefined;
-        if (!el.audio.paused) reportRadioDrift(true);
-      }, RADIO_DRIFT_REPORT_MS);
+      setRadioOffset(0, true);
     }
 
     function syncAudioLoopToRadio() {
@@ -136,12 +114,17 @@
       el.modeBtn.innerHTML = isRndPlus ? ICONS.dice : ICONS.radio;
 
       /** @type {Record<number, string>} */
+      const off = Number(s.radioOffsetMs) || 0;
+      const radioTip = off
+        ? `Mode 2: Radio (${off > 0 ? '+' : ''}${off}ms) · Click: Off · Hold ↔: Offset`
+        : 'Mode 2: Radio · Click: Off · Hold ↔: Offset';
       const titles = {
         [MODE_NORMAL]: 'Mode 0: Off · Click: Radio · Hold: Random+',
         [MODE_RANDOM_PLUS]: 'Mode 1: Random+ · Click: Off · Hold: Off',
-        [MODE_RADIO]: 'Mode 2: Radio · Click: Off · Hold: Random+'
+        [MODE_RADIO]: radioTip
       };
       setTip(el.modeBtn, titles[s.mode] || titles[MODE_NORMAL]);
+      updateRadioOffsetUI();
 
       el.shuffleBtn.classList.toggle('active-toggle', s.shuffleOn);
       el.shuffleBtn.setAttribute('aria-pressed', String(s.shuffleOn));
@@ -172,7 +155,6 @@
       }
       s.radioOn = s.mode === MODE_RADIO;
       if (s.radioOn && s.curSpeed !== 1) ctx.player.setSpeed(1);
-      if (!s.radioOn) cancelRadioDriftReport();
       syncAudioLoopToRadio();
       ctx.library.savePrefs();
       updateModeAndShuffleUI();
@@ -246,7 +228,6 @@
         const dur = ctx.player.getTrackDuration(s.curIdx);
         ctx.player.applySeekSec(ctx.library.resolveEffectivePos(baseT, dur, radioTs), false);
         if (el.audio.paused) el.audio.play().catch(() => {});
-        else scheduleRadioDriftReport();
       } else {
         const synced = syncToRadioSnapshotTrack(true);
         if (!synced && el.audio.src && el.audio.paused) el.audio.play().catch(() => {});
@@ -268,10 +249,9 @@
       syncRadioLivePos,
       syncToRadioSnapshotTrack,
       activateRadioMode,
-      scheduleRadioDriftReport,
-      cancelRadioDriftReport,
-      reportRadioDrift,
-      showRadioHoverToast,
+      formatRadioOffsetLabel,
+      updateRadioOffsetUI,
+      setRadioOffset,
       nudgeRadioOffset,
       resetRadioOffset
     };

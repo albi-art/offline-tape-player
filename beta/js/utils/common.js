@@ -609,7 +609,7 @@
       '--bg': rgb(bg),
       '--bg-rgb': tri(bg),
       '--bg-deep': rgb(bgDeep),
-      '--surface': rgb(surface),
+      '--surface': `rgba(${tri(surface)}, 0.96)`,
       '--surface-rgb': tri(surface),
       '--surface-2': rgb(surface2),
       '--surface-2-hover': rgb(surface2Hover),

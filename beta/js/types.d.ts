@@ -114,7 +114,6 @@ interface AppContext {
     showToast(msg: string, ms?: number, opts?: { isReplay?: boolean; recallable?: boolean }): void;
     replayLastToast?(): boolean;
     onToastHostVisible?(): void;
-    showSliderToast?(label: string, val: string): void;
     showTimerNoteToast?(...args: any[]): void;
     showTtsToast?(...args: any[]): void;
     hideTtsToast?(): void;

@@ -79,8 +79,6 @@
     /** @type {number | undefined} */
     let toastTimer;
     /** @type {number | undefined} */
-    let pendingSliderTimer;
-    /** @type {number | undefined} */
     let ttsHideTimer;
     /** @type {number | undefined} */
     let recallDotTimer;
@@ -90,7 +88,6 @@
     let recallDotUntil = 0;
     let pendingRecallDot = false;
     let replayActive = false;
-    let noticeUntil = 0;
 
     /** @param {number} elapsedMs */
     const formatRecallAge = (elapsedMs) => {
@@ -179,7 +176,6 @@
       toastEl.textContent = text;
       toastEl.classList.add('show');
       clearTimeout(toastTimer);
-      noticeUntil = Date.now() + durationMs;
       toastTimer = window.setTimeout(() => {
         toastEl.classList.remove('show');
         replayActive = false;
@@ -214,88 +210,6 @@
     });
 
     /**
-     * @param {{ label: string, onNudge: (deltaMs: number) => void, onReset?: () => void, getLabel?: () => string, getValue?: () => number, minValue?: number, maxValue?: number, durationMs?: number, deferWhileToast?: boolean, shouldShow?: () => boolean }} opts
-     */
-    function showSliderToast(opts) {
-      if (!toastEl) return;
-      clearTimeout(pendingSliderTimer);
-      if (opts.deferWhileToast && noticeUntil > Date.now()) {
-        pendingSliderTimer = window.setTimeout(() => {
-          if (!opts.shouldShow || opts.shouldShow()) showSliderToast(opts);
-        }, noticeUntil - Date.now());
-        return;
-      }
-      replayActive = false;
-      hideRecallDot(false);
-      const { label, onNudge, onReset, getLabel, getValue, minValue = -2000, maxValue = 2000, durationMs = 4000 } = opts;
-      noticeUntil = 0;
-      const labelBtn = document.createElement('button');
-      labelBtn.type = 'button';
-      labelBtn.className = 'toast-step-label';
-      labelBtn.textContent = label;
-      if (onReset) {
-        labelBtn.setAttribute('aria-label', 'Reset offset');
-        labelBtn.onclick = (e) => { e.stopPropagation(); onReset(); };
-      }
-
-      const control = document.createElement('div');
-      control.className = 'toast-radio-control';
-      const rangeWrap = document.createElement('div');
-      rangeWrap.className = 'toast-radio-range-wrap';
-      const plusLabel = document.createElement('span');
-      plusLabel.className = 'toast-radio-end';
-      plusLabel.textContent = '−';
-      plusLabel.setAttribute('aria-hidden', 'true');
-      const range = document.createElement('input');
-      range.type = 'range';
-      range.className = 'toast-radio-range';
-      range.min = String(minValue);
-      range.max = String(maxValue);
-      range.step = '50';
-      range.setAttribute('aria-label', 'Radio delay');
-      const centerMark = document.createElement('span');
-      centerMark.className = 'toast-radio-center';
-      centerMark.setAttribute('aria-hidden', 'true');
-      const minusLabel = document.createElement('span');
-      minusLabel.className = 'toast-radio-end';
-      minusLabel.textContent = '+';
-      minusLabel.setAttribute('aria-hidden', 'true');
-
-      const update = () => {
-        if (getLabel) labelBtn.textContent = getLabel();
-        if (getValue) {
-          const value = clamp(Number(getValue()) || 0, minValue, maxValue);
-          range.value = String(value);
-          range.setAttribute('aria-valuetext', `${value > 0 ? '+' : ''}${value}ms`);
-        }
-      };
-      update();
-
-      const refreshTimer = () => {
-        clearTimeout(toastTimer);
-        toastTimer = window.setTimeout(() => toastEl.classList.remove('show', 'interactive'), durationMs);
-      };
-      range.addEventListener('input', () => {
-        const nextOffset = Number(range.value);
-        onNudge(nextOffset - (Number(getValue?.()) || 0));
-        update();
-        refreshTimer();
-      });
-
-      rangeWrap.append(plusLabel, range, centerMark, minusLabel);
-      control.append(labelBtn, rangeWrap);
-      toastEl.replaceChildren(control);
-      clearPromptMenu();
-      clearTimeout(ttsHideTimer);
-      ttsHideTimer = undefined;
-      ttsDom = null;
-      toastEl.onclick = null;
-      toastEl.classList.remove('toast-timer-note', 'toast-timer-prompt', 'has-saved-notes', 'note-menu-open', 'toast-tts', 'tts-clean');
-      toastEl.classList.add('interactive', 'show');
-      refreshTimer();
-    }
-
-    /**
      * Interactive timer toast with a `+ note` / `edit` prompt, save toggle, delete button, and upward saved-notes menu.
      * @param {{ label: string, note?: string, maxLen?: number, promptDurationMs?: number, editDurationMs?: number, savedNotes?: string[], isSaved?: boolean, onToggleSave?: (note: string) => boolean, onDeleteSaved?: (note: string) => string[] | void, onOpenEditor?: () => void, onSave?: (note: string) => void, onClear?: () => void }} opts
      */
@@ -304,11 +218,9 @@
       replayActive = false;
       hideRecallDot(false);
       clearPromptMenu();
-      clearTimeout(pendingSliderTimer);
       clearTimeout(toastTimer);
       clearTimeout(ttsHideTimer);
       ttsHideTimer = undefined;
-      noticeUntil = 0;
 
       const {
         label,
@@ -767,12 +679,10 @@
       replayActive = false;
       hideRecallDot(false);
       clearPromptMenu();
-      clearTimeout(pendingSliderTimer);
       clearTimeout(toastTimer);
       clearTimeout(ttsHideTimer);
       ttsHideTimer = undefined;
       toastTimer = undefined;
-      noticeUntil = 0;
       toastEl.onclick = null;
 
       const { index, total, text, paused, rate, clean = false, onPrev, onToggle, onNext, onRate, onStop } = opts;
@@ -868,7 +778,7 @@
       }, 300);
     }
 
-    return { showToast, replayLastToast, hideRecallDot, onToastHostVisible, showSliderToast, showTimerNoteToast, showTtsToast, hideTtsToast };
+    return { showToast, replayLastToast, hideRecallDot, onToastHostVisible, showTimerNoteToast, showTtsToast, hideTtsToast };
   }
 
   /**

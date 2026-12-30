@@ -356,29 +356,14 @@ test('[beta/index.html] Radio sync preserves ms precision, ignores <2s HTTP Date
     playlist: { updateHideInactiveUI: noop }
   });
 
-  // Target at startMs + 5800ms (after 800ms report delay) is 15.80s; audio at 15.72s -> -80ms behind
-  setNowMs(startMs + 5000);
-  api.el.audio.currentTime = 15.72;
-  modes.scheduleRadioDriftReport();
-  advanceTime(800);
-  assert.equal(toasts.at(-1), 'Radio · -80ms');
-  assert.equal(api.el.audio.playbackRate, 1);
-  assert.equal(api.el.audio.currentTime, 15.72);
-
-  // Ahead by +45ms -> '+45ms'
-  api.el.audio.currentTime = 15.845;
-  modes.reportRadioDrift();
-  assert.equal(toasts.at(-1), 'Radio · +45ms');
-
-  // 5. The radio slider adjusts and persists per-device offset, applies it to live sync, and resets to 0ms.
+  // 4. Per-device radio offset adjusts, persists, updates #radioOffsetThumb, applies to live sync, and resets to 0ms.
   let lastSeek = null;
-  let lastSlider = null;
   setNowMs(startMs + 10_000); // raw target = 20.000s
   const stepModes = createModesController({
     el: api.el,
     ICONS: { dice: '', radio: '' },
     state: libState,
-    ui: { setTip: noop, showToast: noop, showSliderToast: (opts) => { lastSlider = opts; } },
+    ui: { setTip: noop, showToast: (msg) => toasts.push(msg) },
     library: lib,
     player: {
       getTrackDuration: () => 100,
@@ -388,28 +373,46 @@ test('[beta/index.html] Radio sync preserves ms precision, ignores <2s HTTP Date
     },
     playlist: { updateHideInactiveUI: noop }
   });
-  stepModes.reportRadioDrift();
-  assert.ok(lastSlider);
-  lastSlider.onNudge(-50); // 0 -> -50ms
+  stepModes.updateRadioOffsetUI();
+  assert.equal(api.el.radioOffsetThumb.style.left, 'calc(50% - 2px)');
+  assert.equal(api.el.radioOffsetThumb.style.width, '4px');
+
+  stepModes.nudgeRadioOffset(-50); // 0 -> -50ms
   assert.equal(libState.radioOffsetMs, -50);
   assert.equal(JSON.parse(window.localStorage.getItem('tape_prefs')).radioOffset, -50);
   assert.ok(Math.abs(lastSeek - 19.95) < 0.005);
-  assert.equal(lastSlider.getLabel(), 'Radio · -50ms');
+  assert.equal(stepModes.formatRadioOffsetLabel(), 'Radio · -50ms');
+  assert.equal(api.el.radioOffsetThumb.style.left, '48.8%');
+  assert.equal(api.el.radioOffsetThumb.style.width, '1.3%');
 
-  lastSlider.onNudge(-50); // -50 -> -100ms
+  stepModes.setRadioOffset(420, false); // snaps to +400ms without persisting
+  assert.equal(libState.radioOffsetMs, 400);
+  assert.equal(JSON.parse(window.localStorage.getItem('tape_prefs')).radioOffset, -50);
+  assert.ok(Math.abs(lastSeek - 20.40) < 0.005);
+  assert.equal(stepModes.formatRadioOffsetLabel(), 'Radio · +400ms');
+  assert.equal(api.el.radioOffsetThumb.style.left, '50%');
+  assert.equal(api.el.radioOffsetThumb.style.width, '10.0%');
+
+  stepModes.setRadioOffset(-50, true);
+  stepModes.nudgeRadioOffset(-50); // -50 -> -100ms
   assert.equal(libState.radioOffsetMs, -100);
   assert.ok(Math.abs(lastSeek - 19.90) < 0.005);
-  assert.equal(lastSlider.getLabel(), 'Radio · -100ms');
+  assert.equal(stepModes.formatRadioOffsetLabel(), 'Radio · -100ms');
 
-  lastSlider.onNudge(50); // -100 -> -50ms
+  stepModes.nudgeRadioOffset(50); // -100 -> -50ms
   assert.equal(libState.radioOffsetMs, -50);
-  assert.equal(lastSlider.getLabel(), 'Radio · -50ms');
+  assert.equal(stepModes.formatRadioOffsetLabel(), 'Radio · -50ms');
 
-  lastSlider.onReset(); // 0ms
+  stepModes.resetRadioOffset(); // 0ms
   assert.equal(libState.radioOffsetMs, 0);
   assert.equal(JSON.parse(window.localStorage.getItem('tape_prefs')).radioOffset, undefined);
   assert.ok(Math.abs(lastSeek - 20.00) < 0.005);
-  assert.equal(lastSlider.getLabel(), 'Radio · 0ms');
+  assert.equal(stepModes.formatRadioOffsetLabel(), 'Radio · 0ms');
+  assert.equal(api.el.radioOffsetThumb.style.left, 'calc(50% - 2px)');
+  assert.equal(api.el.radioOffsetThumb.style.width, '4px');
+
+  assert.equal(stepModes.scheduleRadioDriftReport, undefined);
+  assert.equal(stepModes.reportRadioDrift, undefined);
 
   // 6. persistCurrentProgress does not clobber Normal-mode saved position while in Radio mode
   libState.radioOn = false;
@@ -997,7 +1000,7 @@ test('[beta/index.html] background horizontal swipe changes session color, left 
   assert.ok(brightGrayLevel !== null && brightGrayLevel <= 5, `Expected bright gray level, got ${state.bgColorHue}`);
   assert.equal(window.document.body.style.backgroundColor, '#000000');
   for (const prop of ['--surface', '--text', '--muted', '--accent', '--accent-hi']) {
-    const gm = rootStyle.getPropertyValue(prop).match(/^rgb\((\d+), (\d+), (\d+)\)$/);
+    const gm = rootStyle.getPropertyValue(prop).match(/^rgba?\((\d+), (\d+), (\d+)(?:, [\d.]+)?\)$/);
     assert.ok(gm && gm[1] === gm[2] && gm[2] === gm[3], `Expected neutral gray for ${prop}`);
   }
   // Reset turns bgMode back to 'color' so gray background renders normally
@@ -1191,7 +1194,7 @@ test('[beta/index.html] background horizontal swipe changes session color, left 
   // buildThemePalette preserves surface separation and perceptual luminance across hues and neutral gray
   assert.equal(window.TapeBeta.utils.buildThemePalette(null), null);
   const parseRgbLum = (val) => {
-    const m = val.match(/^rgb\((\d+), (\d+), (\d+)\)$/);
+    const m = val.match(/^rgba?\((\d+), (\d+), (\d+)(?:, [\d.]+)?\)$/);
     assert.ok(m, `Expected rgb() string, got ${val}`);
     const lin = (c) => {
       const n = Number(c) / 255;
@@ -1204,6 +1207,7 @@ test('[beta/index.html] background horizontal swipe changes session color, left 
     assert.ok(p);
     const bgLum = parseRgbLum(p['--bg']);
     assert.ok(Math.abs(bgLum - 0.00249) <= 0.0002, `bg luminance mismatch for ${hue}: ${bgLum}`);
+    assert.match(p['--surface'], /^rgba\(\d+, \d+, \d+, 0\.96\)$/);
     const surfLum = parseRgbLum(p['--surface']);
     const surf2Lum = parseRgbLum(p['--surface-2']);
     const surf3Lum = parseRgbLum(p['--surface-3']);
@@ -1216,7 +1220,7 @@ test('[beta/index.html] background horizontal swipe changes session color, left 
     assert.ok(Math.abs(parseRgbLum(p['--accent-hi']) - 0.5070) <= 0.008, `accent-hi luminance mismatch for ${hue}`);
     if (hue === 'gray') {
       for (const prop of ['--surface', '--text', '--muted', '--accent', '--accent-hi']) {
-        const gm = p[prop].match(/^rgb\((\d+), (\d+), (\d+)\)$/);
+        const gm = p[prop].match(/^rgba?\((\d+), (\d+), (\d+)(?:, [\d.]+)?\)$/);
         assert.ok(gm && gm[1] === gm[2] && gm[2] === gm[3], `Expected neutral gray for ${prop}`);
       }
     }
@@ -2452,4 +2456,153 @@ test('[beta/index.html] toast recall dot and T hotkey replay only important noti
   isJamOpen = true;
   fireKey(false);
   assert.equal(replays, 2);
+});
+
+test('[beta/index.html] modeBtn hold-and-drag opens #radioOffsetPop in Radio mode and adjusts offset in 50ms steps', async () => {
+  const { api, window, advanceTime } = loadPlayerModule('beta/index.html');
+  window.Element = class Element {};
+  window.HTMLElement = class HTMLElement extends window.Element {};
+  const noop = () => {};
+  const toasts = [];
+  const savedOffsets = [];
+  let lastSeek = null;
+
+  const modeBtnListeners = new Map();
+  const origAdd = api.el.modeBtn.addEventListener?.bind(api.el.modeBtn);
+  api.el.modeBtn.addEventListener = (t, fn) => {
+    if (!modeBtnListeners.has(t)) modeBtnListeners.set(t, []);
+    modeBtnListeners.get(t).push(fn);
+    return origAdd?.(t, fn);
+  };
+  api.el.modeBtn.getBoundingClientRect = () => ({ left: 300, width: 40, top: 500, bottom: 540, right: 340, height: 40 });
+  api.el.modeBtn.setPointerCapture = noop;
+  api.el.modeBtn.releasePointerCapture = noop;
+  const emitModeBtn = async (t, ev = {}) => {
+    const e = { pointerId: 1, button: 0, clientX: 320, clientY: 520, type: t, preventDefault() {}, stopPropagation() {}, ...ev };
+    for (const fn of modeBtnListeners.get(t) || []) await fn(e);
+  };
+
+  const state = {
+    mode: 0,
+    radioOn: false,
+    loopOn: false,
+    shuffleOn: false,
+    curSpeed: 1,
+    curIdx: 0,
+    seeking: false,
+    radioOffsetMs: 0,
+    progressCache: { t1: { t: 10 } },
+    tracks: [{ id: 't1', duration: 100 }],
+    trackIndexById: { t1: 0 },
+    initSnapshot: { ts: 1000, active_track: 't1', tracks: { t1: 10 } }
+  };
+  api.el.audio.src = 'blob:t1';
+  api.el.audio.paused = false;
+
+  const toastApi = window.TapeBeta.ui.createToast(api.el.toast);
+  assert.equal(toastApi.showSliderToast, undefined);
+
+  const lib = {
+    savePrefs: noop,
+    persistCurrentProgress: noop,
+    getRadioRefTs: () => 1000,
+    getInitTrackOffset: () => 10,
+    resolveEffectivePos: (baseT, dur, _ts, opts) => {
+      const off = (opts && opts.useDeviceOffset === false) ? 0 : (state.radioOffsetMs / 1000);
+      return ((baseT + off) % dur + dur) % dur;
+    },
+    saveRadioOffset: (val) => {
+      const next = Math.max(-2000, Math.min(2000, Math.round(val)));
+      state.radioOffsetMs = next;
+      savedOffsets.push(next);
+    }
+  };
+  const ctx = {
+    el: api.el,
+    ICONS: { prev: '', rew: '', next: '', ffwd: '', dice: '', radio: '' },
+    MODES: { MODE_NORMAL: 0, MODE_RANDOM_PLUS: 1, MODE_RADIO: 2 },
+    state,
+    ui: {
+      setTip: noop,
+      bindTooltips: noop,
+      closeQrPopup: noop,
+      renderQrPopup: noop,
+      getCurrentQrLink: () => '',
+      showToast: (msg, ms) => { toasts.push(msg); toastApi.showToast(msg, ms); }
+    },
+    gestures: { bindVolumeControl: noop, bindPlaySpeedMenu: noop, bindSheetSleepBar: noop, bindStepSeek: noop },
+    sound: { setBgNoise: noop, toggleAllAmbient: noop, cycleSpatialMode: noop, toggleEqBypass: noop, resumeSpatialIfActive: noop, onMainAudioPlay: noop, onMainAudioPause: noop },
+    player: {
+      getTrackDuration: () => 100,
+      applySeekSec: (sec) => { lastSeek = sec; api.el.audio.currentTime = sec; },
+      renderCurTime: noop,
+      renderDuration: noop,
+      syncLayout: noop,
+      setMinimalView: noop,
+      toggleMinimalPin: noop,
+      toggleDeckInfo: noop,
+      setSpeed: noop,
+      updatePlayUI: noop,
+      syncMediaPosition: noop,
+      pickRandomTrackAndPos: noop
+    },
+    playlist: { updatePlaylistExpandUI: noop, updateHideInactiveUI: noop, updatePlaylistItem: noop },
+    clock: { bindEvents: noop, getState: () => ({ analogClockOn: false, purrCatVisible: false, calendarOn: false, breathOn: false }), syncCompactClockSlot: noop },
+    obsidian: { bindEvents: noop },
+    library: lib,
+    setSheets: noop
+  };
+  ctx.modes = window.TapeBeta.modes.createModesController(ctx);
+  window.TapeBeta.events.bindEvents(ctx);
+  window.TapeBeta.mediaEvents?.bindMediaEvents?.(ctx);
+
+  // 1. Turning Radio ON shows a plain non-interactive toast; onplay does not trigger a slider toast
+  await emitModeBtn('click');
+  assert.equal(state.mode, 2);
+  assert.equal(state.radioOn, true);
+  assert.equal(toasts.at(-1), 'Radio · 0ms');
+  assert.equal(api.el.toast.classList.contains('interactive'), false);
+  api.el.audio.onplay?.();
+  advanceTime(1000);
+  assert.equal(api.el.toast.classList.contains('interactive'), false);
+
+  // 2. Holding #modeBtn (380ms) in Radio mode opens #radioOffsetPop; dragging adjusts offset in 50ms steps and persists on release
+  await emitModeBtn('pointerdown', { clientX: 320, clientY: 520 });
+  advanceTime(380);
+  assert.equal(api.el.radioOffsetPop.classList.contains('open'), true);
+  assert.equal(api.el.radioOffsetPop.style.left, '320px');
+  assert.equal(api.el.radioOffsetPop.style.top, '486px');
+
+  // dx = +28 -> adjDx = +20 -> round(20 / 4) * 50 = +250ms
+  await emitModeBtn('pointermove', { clientX: 348, clientY: 520 });
+  assert.equal(state.radioOffsetMs, 250);
+  assert.equal(savedOffsets.length, 0);
+  assert.ok(Math.abs(lastSeek - 10.25) < 0.005);
+  assert.equal(api.el.radioOffsetThumb.style.left, '50%');
+  assert.equal(toasts.at(-1), 'Radio · +250ms');
+
+  await emitModeBtn('pointerup', { clientX: 348, clientY: 520 });
+  assert.equal(api.el.radioOffsetPop.classList.contains('open'), false);
+  assert.equal(state.mode, 2);
+  assert.equal(savedOffsets.at(-1), 250);
+  advanceTime(0);
+
+  // 3. Holding #modeBtn in Radio mode and releasing without dragging closes #radioOffsetPop and stays in Radio mode
+  await emitModeBtn('pointerdown', { clientX: 320, clientY: 520 });
+  advanceTime(380);
+  assert.equal(api.el.radioOffsetPop.classList.contains('open'), true);
+  await emitModeBtn('pointerup', { clientX: 320, clientY: 520 });
+  assert.equal(api.el.radioOffsetPop.classList.contains('open'), false);
+  assert.equal(state.mode, 2);
+  advanceTime(0);
+
+  // 4. Clicking #modeBtn exits Radio; holding #modeBtn in Normal mode switches directly to Random+ without opening #radioOffsetPop
+  await emitModeBtn('click'); // Radio -> Normal
+  assert.equal(state.mode, 0);
+  await emitModeBtn('pointerdown', { clientX: 320, clientY: 520 });
+  advanceTime(380);
+  assert.equal(api.el.radioOffsetPop.classList.contains('open'), false);
+  assert.equal(state.mode, 1);
+  await emitModeBtn('pointerup', { clientX: 320, clientY: 520 });
+  assert.equal(state.mode, 1);
 });

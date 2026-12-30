@@ -2,7 +2,7 @@
   --bg: #090808;
   --bg-rgb: 9, 8, 8;
   --bg-deep: #130f0e;
-  --surface: #161212;
+  --surface: #161212f5;
   --surface-rgb: 22, 18, 18;
   --surface-2: #211c1a;
   --surface-2-hover: #2b2421;
@@ -333,8 +333,7 @@ body.meditation-bg .fullscreen-launcher { background-color: #000000; }
 button, .toast, .ui-tooltip, .qr-popup-title, .qr-zip-btn, .qr-copy-btn, .qr-close-btn,
 .paste-prompt-title, .paste-act-btn, .speed-opt, .launcher-mode-btn, .launcher-brand,
 .bottom-pill, .hide-inactive-btn, .sheet-toggle-bar, .pl-btn, .ctrl-btn, .analog-clock,
-.fullscreen-open-sub, .about-body, .qr-link-preview, .toast-step-label,
-.toast-radio-end, .toast-radio-center, .sheet-sleep-label,
+.fullscreen-open-sub, .about-body, .qr-link-preview, .sheet-sleep-label,
 .cassette-window[data-tip], .reel-hit-area[data-tip], .reel-pack[data-tip],
 #curTime, #durTime, #playlistCountBtn, #playlistExpandBtn, #shuffleBtn, #modeBtn,
 #aboutToggleBtn, #pickFolderBtn, #sheetToggleBtn, #resetSessionBtn, #analogClock,

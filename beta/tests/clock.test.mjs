@@ -571,7 +571,7 @@ test('[beta/index.html] clock timer voice reminder: prompt toast, 60-char word c
     for (const fn of winListeners.get(t) || []) fn(e);
   };
   const toastEl = makeEl('div');
-  const { showToast, showSliderToast, showTimerNoteToast } = window.TapeBeta.ui.createToast(toastEl);
+  const { showToast, showTimerNoteToast } = window.TapeBeta.ui.createToast(toastEl);
 
   const spoken = [];
   let cancelCalls = 0;
@@ -613,7 +613,6 @@ test('[beta/index.html] clock timer voice reminder: prompt toast, 60-char word c
     state: { curVolume: 0.5, bgNoiseOn: false, bgNoiseVol: 0, fadingToPause: false, uiHidden: false, ambient: { purr: { on: false } } },
     ui: {
       showToast: (m) => { toasts.push(m); showToast(m); },
-      showSliderToast,
       showTimerNoteToast,
       syncBgColor: () => {}
     },
@@ -1046,28 +1045,56 @@ test('[beta/index.html] clock 2-o-clock pusher toggles 6-segment elapsed interva
   assert.ok(clockCtrl.getState().elapsedStartMs > startTs);
   clockCtrl.stopElapsedInterval(false);
 
-  // Hotkey W triggers clock interval, Shift+W still triggers stopwatch
+  // Hotkey W starts/peeks, hold W (400ms) stops running interval, Shift+W still toggles stopwatch
   window.HTMLElement = class HTMLElement {};
-  const keyListeners = [];
+  const downListeners = [];
+  const upListeners = [];
   const origAdd = window.addEventListener;
-  window.addEventListener = (t, fn) => { if (t === 'keydown') keyListeners.push(fn); return origAdd?.(t, fn); };
+  window.addEventListener = (t, fn) => {
+    if (t === 'keydown') downListeners.push(fn);
+    if (t === 'keyup') upListeners.push(fn);
+    return origAdd?.(t, fn);
+  };
   let wCalls = 0;
+  let wStops = 0;
   let swCalls = 0;
+  let hkElapsed = 0;
   const hidden = { classList: { contains: () => true } };
   const closed = { classList: { contains: () => false } };
   window.TapeBeta.hotkeys.bindHotkeys({
     el: { launcher: hidden, jamOverlay: closed, obsPopup: closed, qrPopup: closed, pastePrompt: closed, plSheet: closed, aboutSheet: closed, hotkeysSheet: closed, infoSheet: closed },
-    getState: () => ({ clock: {} }),
+    getState: () => ({ clock: { elapsedStartMs: hkElapsed } }),
     actions: {
-      tapClockElapsed: () => { wCalls++; },
+      tapClockElapsed: () => { wCalls++; if (!hkElapsed) hkElapsed = window.Date.now(); },
+      stopClockElapsed: () => { wStops++; hkElapsed = 0; },
       toggleStopwatch: () => { swCalls++; }
     }
   });
-  for (const fn of keyListeners) {
-    fn({ code: 'KeyW', key: 'w', metaKey: false, ctrlKey: false, altKey: false, shiftKey: false, repeat: false, preventDefault() {} });
-    fn({ code: 'KeyW', key: 'W', metaKey: false, ctrlKey: false, altKey: false, shiftKey: true, repeat: false, preventDefault() {} });
-  }
+  const emitKey = (list, extra = {}) => {
+    for (const fn of list) fn({ code: 'KeyW', key: 'w', metaKey: false, ctrlKey: false, altKey: false, shiftKey: false, repeat: false, preventDefault() {}, ...extra });
+  };
+  // 1. Hold W while OFF starts interval and does NOT stop it
+  emitKey(downListeners);
+  advanceTime(450);
+  emitKey(upListeners);
   assert.equal(wCalls, 1);
+  assert.equal(wStops, 0);
+  assert.ok(hkElapsed > 0);
+  // 2. Short tap W while running only peeks
+  emitKey(downListeners);
+  advanceTime(100);
+  emitKey(upListeners);
+  advanceTime(500);
+  assert.equal(wCalls, 2);
+  assert.equal(wStops, 0);
+  // 3. Hold W (>=400ms) while running stops interval
+  emitKey(downListeners);
+  advanceTime(420);
+  emitKey(upListeners);
+  assert.equal(wStops, 1);
+  assert.equal(hkElapsed, 0);
+  // 4. Shift+W still toggles stopwatch
+  emitKey(downListeners, { key: 'W', shiftKey: true });
   assert.equal(swCalls, 1);
 });
 

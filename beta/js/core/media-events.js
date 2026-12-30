@@ -74,7 +74,6 @@
       }
       ctx.sound.onMainAudioPlay?.();
       ctx.sound.resumeSpatialIfActive();
-      ctx.modes.scheduleRadioDriftReport();
       ctx.player.updatePlayUI();
       ctx.library.persistCurrentProgress();
       if ('mediaSession' in navigator) { navigator.mediaSession.playbackState = 'playing'; ctx.player.syncMediaPosition(); }
@@ -83,7 +82,6 @@
       ctx.sound.onMainAudioPlaying?.();
     };
     el.audio.onpause = () => {
-      ctx.modes.cancelRadioDriftReport();
       if (s.radioOn && !s.applyingFolder && !el.audio.ended) s.radioPausedAtMs = Date.now();
       ctx.player.updatePlayUI();
       ctx.library.persistCurrentProgress();
@@ -148,7 +146,6 @@
           if (!s.seeking) {
             seekHoverShown = true;
             el.seekWrap?.classList.add('hovering');
-            if (s.radioOn) ctx.modes.showRadioHoverToast();
           }
         }, 380);
       }

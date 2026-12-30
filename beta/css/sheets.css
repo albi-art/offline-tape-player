@@ -14,28 +14,34 @@
   display: inline-flex; align-items: center; justify-content: center;
   opacity: 0.2; transition: opacity 0.18s ease, background-color 0.15s ease, color 0.15s ease;
 }
-.bottom-pill:hover, .bottom-pill:focus-visible { background-color: var(--surface-2); color: var(--text-2); opacity: 0.95; }
-.bottom-pill.open, .bottom-pill.active-toggle { background-color: var(--surface-2); color: var(--text); opacity: 0.55; }
+.bottom-pill:hover, .bottom-pill:focus-visible { background-color: var(--surface-2); color: var(--text-2); opacity: 0.36; }
+.bottom-pill.open, .bottom-pill.active-toggle { background-color: var(--surface-2); color: var(--text); opacity: 0.26; }
 .bottom-pill.active-toggle { background-color: var(--surface-3); }
-.bottom-pill.open:hover, .bottom-pill.active-toggle:hover { background-color: var(--surface-2-hover); color: var(--text-hi); opacity: 0.95; }
+.bottom-pill.open:hover, .bottom-pill.active-toggle:hover { background-color: var(--surface-2-hover); color: var(--text-hi); opacity: 0.36; }
 .bottom-pill.icon-sq { width: 40px; flex-shrink: 0; padding: 0; }
 .bottom-pill.icon-sq svg { width: 16px; height: 16px; }
+#modeBtn { touch-action: none; }
+.bottom-pill.sheet-toggle-bar { opacity: 1; }
 .sheet-toggle-bar { position: relative; flex: 1; min-width: 0; padding: 0 12px; color: var(--muted-hi); overflow: hidden; touch-action: none; }
+.sheet-toggle-bar > #sheetToggleChevron { opacity: 0.28; transition: opacity 0.18s ease; }
+.sheet-toggle-bar:hover > #sheetToggleChevron, .sheet-toggle-bar:focus-visible > #sheetToggleChevron { opacity: 0.95; }
 .sheet-toggle-bar.edge-left { background-image: linear-gradient(90deg, rgba(var(--accent-hi-rgb), 0.16) 0%, rgba(var(--accent-hi-rgb), 0.05) 22%, transparent 30%); }
 .sheet-toggle-bar.edge-right { background-image: linear-gradient(270deg, rgba(var(--accent-hi-rgb), 0.16) 0%, rgba(var(--accent-hi-rgb), 0.05) 22%, transparent 30%); }
 .sheet-toggle-bar.sleep-dragging.edge-left,
 .sheet-toggle-bar.sleep-dragging.edge-right { background-image: none; }
 .sheet-toggle-bar svg { width: 14px; height: 14px; }
-.sheet-toggle-bar > #sheetToggleChevron { position: relative; z-index: 1; display: inline-flex; align-items: center; justify-content: center; transition: opacity 0.2s ease; }
-.app.ui-hidden .sheet-toggle-bar:not(.chime):not(.sleep-dragging) > #sheetToggleChevron { opacity: 0; }
-.sheet-toggle-bar.sleep-active { opacity: 0.55; color: var(--accent-hi); }
-.sheet-toggle-bar.sleep-active:hover { opacity: 0.95; }
-.sheet-toggle-bar.sleep-dragging { opacity: 0.95; color: var(--text); cursor: ew-resize; }
+.sheet-toggle-bar > #sheetToggleChevron { position: relative; z-index: 1; display: inline-flex; align-items: center; justify-content: center; }
+.sheet-toggle-bar.sleep-active { color: var(--accent-hi); }
+.sheet-toggle-bar.sleep-active > #sheetToggleChevron { opacity: 0.75; }
+.sheet-toggle-bar.sleep-active:hover > #sheetToggleChevron { opacity: 0.95; }
+.sheet-toggle-bar.sleep-dragging { color: var(--text); cursor: ew-resize; }
+.sheet-toggle-bar.sleep-dragging > #sheetToggleChevron { opacity: 0.95; }
 .sheet-sleep-fill {
   position: absolute; inset: 0 auto 0 0; width: 0%; pointer-events: none;
-  background-color: rgba(var(--accent-rgb), 0.42);
+  background-color: rgba(var(--accent-rgb), 0.28);
   transition: width 0.25s linear, background-color 0.15s ease;
 }
+.sheet-toggle-bar:hover .sheet-sleep-fill { background-color: rgba(var(--accent-rgb), 0.42); }
 .sheet-toggle-bar.sleep-dragging .sheet-sleep-fill {
   background-color: rgba(var(--accent-hi-rgb), 0.28); transition: width 0.08s ease;
 }
@@ -47,7 +53,14 @@
 }
 .sheet-toggle-bar.sleep-dragging .sheet-sleep-ticks { opacity: 1; }
 .sheet-sleep-label { font-family: var(--mono); font-size: 12px; font-weight: 600; letter-spacing: 0.02em; color: var(--accent-hi); }
-.sheet-toggle-bar.chime { opacity: 0.9; color: var(--accent-hi); overflow: hidden; }
+.sheet-toggle-bar.chime { color: var(--accent-hi); overflow: hidden; }
+.sheet-toggle-bar.chime > #sheetToggleChevron { opacity: 0.95; }
+.app.ui-hidden .sheet-toggle-bar { opacity: 0.2; }
+.app.ui-hidden .sheet-toggle-bar.sleep-active { opacity: 0.55; }
+.app.ui-hidden .sheet-toggle-bar.chime { opacity: 0.9; }
+.app.ui-hidden .sheet-toggle-bar:hover,
+.app.ui-hidden .sheet-toggle-bar.sleep-dragging { opacity: 0.95; }
+.app.ui-hidden .sheet-toggle-bar:not(.chime):not(.sleep-dragging) > #sheetToggleChevron { opacity: 0; }
 .sheet-toggle-bar.chime #sheetToggleChevron {
   width: 100%; height: 100%; display: flex; align-items: center; justify-content: center;
 }
@@ -155,9 +168,10 @@
 .bottom-pill.has-folder { color: var(--text-2); }
 .shuffle-btn { width: 28px; padding: 0; color: var(--muted-hi); }
 .shuffle-btn svg { width: 13px; height: 13px; }
-.bottom-pill.random-plus-mode { background-color: var(--accent-soft); color: var(--text-hi); opacity: 0.55; }
-.bottom-pill.random-plus-mode:hover { background-color: var(--accent); color: #fff; opacity: 0.95; }
+.bottom-pill.random-plus-mode { background-color: var(--accent-soft); color: var(--text-hi); opacity: 0.26; }
+.bottom-pill.random-plus-mode:hover { background-color: var(--accent); color: #fff; opacity: 0.36; }
 .bottom-pill.holding { background-color: var(--surface-3); color: var(--text); opacity: 0.95; }
+.sheet-toggle-bar.holding > #sheetToggleChevron { opacity: 0.95; }
 
 .scroll-list { flex: 1; min-height: 0; overflow-y: auto; padding-right: 4px; display: flex; flex-direction: column; gap: 3px; }
 .track-item {
@@ -194,8 +208,11 @@
   .bottom-pill { opacity: 0.46; }
   .bottom-pill.open,
   .bottom-pill.active-toggle,
-  .bottom-pill.random-plus-mode,
-  .sheet-toggle-bar.sleep-active { opacity: 0.78; }
+  .bottom-pill.random-plus-mode { opacity: 0.52; }
+  .sheet-toggle-bar > #sheetToggleChevron { opacity: 0.48; }
+  .sheet-toggle-bar.sleep-active > #sheetToggleChevron { opacity: 0.85; }
+  .app.ui-hidden .sheet-toggle-bar { opacity: 0.35; }
+  .app.ui-hidden .sheet-toggle-bar.sleep-active { opacity: 0.78; }
 }
 
 @media (max-width: 520px) {

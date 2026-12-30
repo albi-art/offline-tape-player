@@ -1001,45 +1001,45 @@ for (const variant of ['stable/index.html', 'beta/index.html']) {
     assert.equal(state.curIdx, 1);
     assert.deepEqual(activeFlags(), [false, true, false]);
   });
-
-  test(`[${variant}] automatic radio slider waits for notifications`, () => {
-    const { api, window, advanceTime } = loadPlayerModule(variant);
-    const toast = window.TapeBeta.ui.createToast(api.el.toast);
-    const state = {
-      radioOn: true, seeking: false, curIdx: 0, radioOffsetMs: 0,
-      tracks: [{ id: 't1' }]
-    };
-    api.el.audio.src = 'blob:t1';
-    api.el.audio.paused = false;
-    const modes = window.TapeBeta.modes.createModesController({
-      el: api.el, ICONS: {}, state, ui: { ...toast, setTip() {} },
-      library: { getRadioRefTs: () => 1, getInitTrackOffset: () => 0, resolveEffectivePos: () => 0 },
-      player: { getTrackDuration: () => 100 }
-    });
-    let active = true;
-    const slider = {
-      label: 'Radio · 0ms', onNudge() {}, deferWhileToast: true,
-      shouldShow: () => active
-    };
-    toast.showToast('Session partially applied', 4000);
-    modes.scheduleRadioDriftReport();
-    advanceTime(800);
-    assert.equal(api.el.toast.textContent, 'Session partially applied');
-    assert.equal(api.el.toast.classList.contains('interactive'), false);
-    advanceTime(3199);
-    assert.equal(api.el.toast.classList.contains('interactive'), false);
-    advanceTime(1);
-    assert.equal(api.el.toast.classList.contains('interactive'), true);
-
-    toast.showToast('Another notification', 2000);
-    toast.showSliderToast(slider);
-    advanceTime(1000);
-    toast.showToast('New notification', 2000);
-    advanceTime(1000);
-    assert.equal(api.el.toast.textContent, 'New notification');
-    assert.equal(api.el.toast.classList.contains('interactive'), false);
-    active = false;
-    advanceTime(1000);
-    assert.equal(api.el.toast.classList.contains('interactive'), false);
-  });
 }
+
+test('[stable/index.html] automatic radio slider waits for notifications', () => {
+  const { api, window, advanceTime } = loadPlayerModule('stable/index.html');
+  const toast = window.TapeBeta.ui.createToast(api.el.toast);
+  const state = {
+    radioOn: true, seeking: false, curIdx: 0, radioOffsetMs: 0,
+    tracks: [{ id: 't1' }]
+  };
+  api.el.audio.src = 'blob:t1';
+  api.el.audio.paused = false;
+  const modes = window.TapeBeta.modes.createModesController({
+    el: api.el, ICONS: {}, state, ui: { ...toast, setTip() {} },
+    library: { getRadioRefTs: () => 1, getInitTrackOffset: () => 0, resolveEffectivePos: () => 0 },
+    player: { getTrackDuration: () => 100 }
+  });
+  let active = true;
+  const slider = {
+    label: 'Radio · 0ms', onNudge() {}, deferWhileToast: true,
+    shouldShow: () => active
+  };
+  toast.showToast('Session partially applied', 4000);
+  modes.scheduleRadioDriftReport();
+  advanceTime(800);
+  assert.equal(api.el.toast.textContent, 'Session partially applied');
+  assert.equal(api.el.toast.classList.contains('interactive'), false);
+  advanceTime(3199);
+  assert.equal(api.el.toast.classList.contains('interactive'), false);
+  advanceTime(1);
+  assert.equal(api.el.toast.classList.contains('interactive'), true);
+
+  toast.showToast('Another notification', 2000);
+  toast.showSliderToast(slider);
+  advanceTime(1000);
+  toast.showToast('New notification', 2000);
+  advanceTime(1000);
+  assert.equal(api.el.toast.textContent, 'New notification');
+  assert.equal(api.el.toast.classList.contains('interactive'), false);
+  active = false;
+  advanceTime(1000);
+  assert.equal(api.el.toast.classList.contains('interactive'), false);
+});

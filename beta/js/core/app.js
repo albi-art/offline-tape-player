@@ -80,7 +80,7 @@
     aboutBtn: $('aboutToggleBtn'), aboutSheet: $('aboutSheet'), aboutBody: $('aboutBody'),
     plSheet: $('playlistSheet'), plExpandBtn: $('playlistExpandBtn'), hideInactiveBtn: $('hideInactiveBtn'), resetSessionBtn: $('resetSessionBtn'), sheetBtn: $('sheetToggleBtn'), sheetSleepFill: $('sheetSleepFill'), chevron: $('sheetToggleChevron'),
     modeBtn: $('modeBtn'),
-    volRail: $('volumeRail'), volStrip: $('volumeStrip'), volFill: $('volumeFill'), balancePop: $('balancePop'), balanceThumb: $('balanceThumb'), bgColorPop: $('bgColorPop'), bgColorLast: $('bgColorLast'), bgColorCustomImg: $('bgColorCustomImg'), bgColorImg: $('bgColorImg'), bgColorThumb: $('bgColorThumb'),
+    volRail: $('volumeRail'), volStrip: $('volumeStrip'), volFill: $('volumeFill'), balancePop: $('balancePop'), balanceThumb: $('balanceThumb'), radioOffsetPop: $('radioOffsetPop'), radioOffsetThumb: $('radioOffsetThumb'), bgColorPop: $('bgColorPop'), bgColorLast: $('bgColorLast'), bgColorCustomImg: $('bgColorCustomImg'), bgColorImg: $('bgColorImg'), bgColorThumb: $('bgColorThumb'),
     shuffleBtn: $('shuffleBtn'),
     audio: /** @type {HTMLAudioElement} */ ($('audio')), seekWrap: $('seekWrap'), seekFill: $('seekFill'), seekHoverMark: $('seekHoverMark'), seekHoverTime: $('seekHoverTime'), seekBar: /** @type {HTMLInputElement} */ ($('seekBar')),
     cassetteWindow: $('cassetteWindow'), eqPad: $('eqPad'), eqPadSvg: $('eqPadSvg'), reelL: $('reelL'), reelR: $('reelR'), reelPackL: $('reelPackL'), reelPackR: $('reelPackR'),
@@ -172,7 +172,7 @@
   // Startup
   // =========================================================================
 
-  const { showToast, replayLastToast, hideRecallDot, onToastHostVisible, showSliderToast, showTimerNoteToast, showTtsToast, hideTtsToast } = createToast(el.toast, {
+  const { showToast, replayLastToast, hideRecallDot, onToastHostVisible, showTimerNoteToast, showTtsToast, hideTtsToast } = createToast(el.toast, {
     recallDotEl: el.toastRecallDot,
     canShowRecallDot: () => !ctx?.clock?.getState?.().breathOn && !ctx?.jam?.isZenMode?.()
   });
@@ -444,7 +444,7 @@
     ALLOWED_EXTS,
     MODES: { MODE_NORMAL, MODE_RANDOM_PLUS, MODE_RADIO },
     state: appState,
-    ui: { showToast, replayLastToast, hideRecallDot, onToastHostVisible, showSliderToast, showTimerNoteToast, showTtsToast, hideTtsToast, setTip, hideTooltip, bindTooltips, renderQrPopup, closeQrPopup, getCurrentQrLink, syncBgColor, setBgColor, setBgMode, syncBgImageUI, loadBgColor, suspendLampWakeLock, setLampLevel },
+    ui: { showToast, replayLastToast, hideRecallDot, onToastHostVisible, showTimerNoteToast, showTtsToast, hideTtsToast, setTip, hideTooltip, bindTooltips, renderQrPopup, closeQrPopup, getCurrentQrLink, syncBgColor, setBgColor, setBgMode, syncBgImageUI, loadBgColor, suspendLampWakeLock, setLampLevel },
     setSheets: (/** @type {boolean} */ plOpen, /** @type {boolean} */ abOpen, /** @type {boolean} */ hkOpen, /** @type {boolean} */ infoOpen) => setSheets(plOpen, abOpen, hkOpen, infoOpen),
     toggleAboutHeading: (/** @type {Element | null} */ hEl, /** @type {boolean | undefined} */ forceOpen) => toggleAboutHeading(hEl, forceOpen)
   };
@@ -730,7 +730,7 @@
           { title: 'Actions', keys: [
             ['T', 'Repeat Toast'],
             ['Shift+T', 'Chime'],
-            ['W', 'Clock Interval'],
+            ['W', 'Interval · Hold Off'],
             ['Shift+W', 'Stopwatch'],
             ['Shift+S', 'Save State'],
             ['Cmd/Ctrl+C', 'Share QR'],

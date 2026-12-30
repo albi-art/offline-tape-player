@@ -11,6 +11,12 @@
    */
   function bindHotkeys(deps) {
     const { el, getState, actions } = deps;
+    /** @type {number | undefined} */
+    let wHoldTimer;
+    const clearWHold = () => {
+      clearTimeout(wHoldTimer);
+      wHoldTimer = undefined;
+    };
 
     window.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
@@ -190,8 +196,20 @@
         }
         if (e.code === 'KeyW') {
           e.preventDefault();
-          if (sh) actions.toggleStopwatch();
-          else if (!e.repeat) actions.tapClockElapsed?.();
+          if (sh) {
+            clearWHold();
+            actions.toggleStopwatch();
+          } else if (!e.repeat) {
+            const wasRunning = Number(st.clock?.elapsedStartMs) > 0;
+            actions.tapClockElapsed?.();
+            clearWHold();
+            if (wasRunning) {
+              wHoldTimer = window.setTimeout(() => {
+                wHoldTimer = undefined;
+                actions.stopClockElapsed?.();
+              }, 400);
+            }
+          }
           return;
         }
         if (e.code === 'KeyM') {
@@ -242,11 +260,13 @@
     });
 
     window.addEventListener('keyup', (e) => {
+      if (e.code === 'KeyW') clearWHold();
       if (!el.jamOverlay?.classList.contains('open')) return;
       if (e.code === 'Space' || e.key === ' ') {
         actions.releaseJamSpace?.();
       }
     });
+    window.addEventListener('blur', clearWHold);
   }
 
   ns.hotkeys = { bindHotkeys };

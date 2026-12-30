@@ -346,7 +346,7 @@
       } else {
         ctx.library.persistCurrentProgress();
         await ctx.modes.activateRadioMode();
-        ctx.modes.showRadioHoverToast();
+        showToast(ctx.modes.formatRadioOffsetLabel());
       }
     };
     const toggleRandomPlusMode = () => {
@@ -390,17 +390,125 @@
       }
     };
 
-    bindHoldAction(el.modeBtn, {
-      onClick: async () => {
+    (() => {
+      const btn = el.modeBtn;
+      if (!btn) return;
+      let active = false;
+      let popOpen = false;
+      let dragged = false;
+      let held = false;
+      let suppressClick = false;
+      let startX = 0;
+      let startY = 0;
+      let startOffset = 0;
+      /** @type {number | undefined} */
+      let holdTimer;
+      const clearHold = () => {
+        clearTimeout(holdTimer);
+        holdTimer = undefined;
+      };
+      const resetSuppressClick = () => {
+        window.setTimeout(() => { suppressClick = false; }, 0);
+      };
+
+      btn.addEventListener('pointerdown', (/** @type {PointerEvent} */ e) => {
+        if (e.button) return;
+        active = true;
+        popOpen = false;
+        dragged = false;
+        held = false;
+        suppressClick = false;
+        startX = e.clientX;
+        startY = e.clientY;
+        startOffset = Number(s.radioOffsetMs) || 0;
+        btn.classList.add('holding');
+        try { btn.setPointerCapture(e.pointerId); } catch {}
+        clearHold();
+        holdTimer = window.setTimeout(() => {
+          holdTimer = undefined;
+          if (!active || held || popOpen) return;
+          if (s.mode === MODE_RADIO) {
+            popOpen = true;
+            btn.classList.remove('holding');
+            ctx.modes.updateRadioOffsetUI();
+            if (el.radioOffsetPop) {
+              const r = btn.getBoundingClientRect ? btn.getBoundingClientRect() : { left: startX, width: 0, top: startY };
+              const halfW = (el.radioOffsetPop.offsetWidth || 124) / 2;
+              const cx = r.width > 0 ? r.left + r.width / 2 : startX;
+              const py = r.top > 0 ? r.top - 14 : startY - 14;
+              const px = clamp(cx, halfW + 10, Math.max(halfW + 10, window.innerWidth - halfW - 10));
+              const clampedY = clamp(py, 24, Math.max(24, window.innerHeight - 24));
+              el.radioOffsetPop.style.left = `${Math.round(px)}px`;
+              el.radioOffsetPop.style.top = `${Math.round(clampedY)}px`;
+            }
+            el.radioOffsetPop?.classList.add('open');
+            showToast(ctx.modes.formatRadioOffsetLabel(), 900);
+          } else {
+            held = true;
+            suppressClick = true;
+            btn.classList.remove('holding');
+            toggleRandomPlusMode();
+          }
+        }, 380);
+      });
+
+      btn.addEventListener('pointermove', (/** @type {PointerEvent} */ e) => {
+        if (!active) return;
+        if (popOpen) {
+          const dx = e.clientX - startX;
+          if (!dragged && Math.abs(dx) >= 8) dragged = true;
+          if (dragged) {
+            const adjDx = dx > 0 ? dx - 8 : dx + 8;
+            const next = startOffset + Math.round(adjDx / 4) * 50;
+            ctx.modes.setRadioOffset(next, false);
+            showToast(ctx.modes.formatRadioOffsetLabel(), 900);
+          }
+          return;
+        }
+        if (!held && Math.hypot(e.clientX - startX, e.clientY - startY) > 10) {
+          clearHold();
+          btn.classList.remove('holding');
+        }
+      });
+
+      /** @param {PointerEvent} e */
+      const endModeDrag = (e) => {
+        clearHold();
+        if (!active) return;
+        active = false;
+        btn.classList.remove('holding');
+        try { if (e) btn.releasePointerCapture(e.pointerId); } catch {}
+        if (popOpen) {
+          popOpen = false;
+          el.radioOffsetPop?.classList.remove('open');
+          suppressClick = true;
+          resetSuppressClick();
+          if (dragged) {
+            dragged = false;
+            ctx.modes.setRadioOffset(s.radioOffsetMs || 0, true);
+            showToast(ctx.modes.formatRadioOffsetLabel(), 1100);
+          }
+          return;
+        }
+        if (held) {
+          held = false;
+          resetSuppressClick();
+        }
+      };
+
+      btn.addEventListener('pointerup', endModeDrag);
+      btn.addEventListener('pointercancel', endModeDrag);
+      btn.addEventListener('contextmenu', (/** @type {Event} */ e) => e.preventDefault());
+      btn.addEventListener('click', async () => {
+        if (suppressClick) { suppressClick = false; return; }
         if (s.mode === MODE_RANDOM_PLUS) {
           ctx.modes.setMode(MODE_NORMAL);
           showToast('Random+ off');
         } else {
           await toggleRadioMode();
         }
-      },
-      onHold: toggleRandomPlusMode
-    });
+      });
+    })();
 
     el.shuffleBtn.onclick = () => {
       ctx.modes.setShuffle(!s.shuffleOn);
@@ -548,6 +656,7 @@
         setAnalogClock: (v, p) => ctx.clock.setAnalogClock(v, p),
         toggleChimeMode,
         tapClockElapsed: () => ctx.clock.tapElapsedPusher(),
+        stopClockElapsed: () => ctx.clock.stopElapsedInterval(true),
         toggleStopwatch: () => ctx.timers.toggleStopwatch(),
         setClockBreath: (v, p) => ctx.clock.setClockBreath(v, p),
         toggleMute,
