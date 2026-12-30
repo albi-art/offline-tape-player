@@ -1708,3 +1708,150 @@ test('[beta/index.html] hidden crown and pusher zones reveal independently while
   assert.equal(clockCtrl.computeElapsedSegments().minLit, 3);
   clockCtrl.stopElapsedInterval(false);
 });
+
+test('[beta/index.html] circular swipe and wheel on calendar rim previews day, weekday, and signed delta', () => {
+  const html = readRepoFile('beta/index.html');
+  assert.match(html, /id="clockCalDelta"/);
+
+  const { window, advanceTime } = loadPlayerModule('beta/index.html', {
+    nowMs: new Date(2026, 11, 30, 12, 0, 0).getTime()
+  });
+  window.Element = class Element {};
+  const makeNode = () => {
+    const cls = new Set();
+    const attrs = new Map();
+    const listeners = new Map();
+    const node = {
+      innerHTML: '',
+      textContent: '',
+      style: { transform: '' },
+      classList: {
+        add: (...ks) => ks.forEach((k) => cls.add(k)),
+        remove: (...ks) => ks.forEach((k) => cls.delete(k)),
+        toggle: (k, f) => (f === undefined ? (cls.has(k) ? (cls.delete(k), false) : (cls.add(k), true)) : (f ? cls.add(k) : cls.delete(k), Boolean(f))),
+        contains: (k) => cls.has(k)
+      },
+      setAttribute: (k, v) => attrs.set(k, String(v)),
+      getAttribute: (k) => attrs.get(k) ?? null,
+      getBoundingClientRect: () => ({ left: 0, top: 0, width: 188, height: 188 }),
+      querySelectorAll: () => [],
+      setPointerCapture() {},
+      hasPointerCapture: () => false,
+      releasePointerCapture() {},
+      addEventListener: (t, fn) => { if (!listeners.has(t)) listeners.set(t, []); listeners.get(t).push(fn); },
+      emit: (t, ev = {}) => { for (const fn of listeners.get(t) || []) fn({ type: t, stopPropagation() {}, preventDefault() {}, button: 0, pointerType: 'touch', ...ev }); }
+    };
+    Object.setPrototypeOf(node, window.Element.prototype);
+    return node;
+  };
+
+  const winListeners = new Map();
+  const origAddWin = window.addEventListener.bind(window);
+  window.addEventListener = (t, fn, opts) => {
+    if (!winListeners.has(t)) winListeners.set(t, []);
+    winListeners.get(t).push(fn);
+    return origAddWin(t, fn, opts);
+  };
+  const emitWin = (t, ev = {}) => {
+    for (const fn of winListeners.get(t) || []) fn({ type: t, stopPropagation() {}, preventDefault() {}, ...ev });
+  };
+
+  const analogClock = makeNode();
+  const clockCalArc = makeNode();
+  const clockCalDay = makeNode();
+  const clockCalWeekday = makeNode();
+  const clockCalDelta = makeNode();
+  const calHit = makeNode();
+  calHit.closest = (sel) => (sel === '.clock-cal-hit' ? calHit : null);
+
+  const clockCtrl = window.TapeBeta.clock.createClockController({
+    el: {
+      analogClock, clockFace: makeNode(), clockHandH: makeNode(), clockHandM: makeNode(),
+      clockHandHOffset: makeNode(), clockHandMOffset: makeNode(),
+      clockCalArc, clockCalDay, clockCalWeekday, clockCalDelta,
+      ambientWidgets: makeNode(), eqPad: makeNode()
+    },
+    KEYS: { watch: 'tape_watch', timerNotes: 'tape_timer_notes' },
+    state: { ambient: { purr: { on: false } } },
+    ui: { showToast() {}, showTimerNoteToast() {}, setTip: (n, t) => n?.setAttribute?.('data-tip', t) },
+    player: { getTargetAudioVolume: () => 1 },
+    sound: { getSharedAudioCtx: () => null, rampAudioVolume() {}, syncBgNoiseVolume() {}, showSheetPulse() {}, handleBgTap() {} },
+    timers: { formatStopwatch: (s) => String(s) },
+    library: { savePrefs() {} }
+  });
+  clockCtrl.bindEvents();
+  clockCtrl.setAnalogClock(true, false);
+  clockCtrl.setCalendarScale(true, false);
+
+  // 1. Plain click shows today without delta
+  clockCalArc.emit('click', { target: calHit });
+  assert.equal(clockCalDay.textContent, '30');
+  assert.equal(clockCalWeekday.textContent, 'Wednesday');
+  assert.equal(clockCalDelta.textContent, '');
+  assert.equal(clockCalDelta.classList.contains('show'), false);
+
+  // 2. Clockwise rim drag (+3 days across month boundary: Dec 30 -> Jan 2)
+  const cx = 94, cy = 94, r = 75;
+  const ptAt = (deg) => {
+    const rad = ((deg - 90) * Math.PI) / 180;
+    return { clientX: cx + r * Math.cos(rad), clientY: cy + r * Math.sin(rad) };
+  };
+  const stepDeg = 360 / 31;
+  const p0 = ptAt(0);
+  const p1 = ptAt(stepDeg * 3);
+  clockCalArc.emit('pointerdown', { pointerId: 10, target: calHit, ...p0 });
+  emitWin('pointermove', { pointerId: 10, ...p1 });
+  assert.equal(clockCalArc.classList.contains('scrubbing'), true);
+  assert.equal(clockCalDay.textContent, '2');
+  assert.equal(clockCalWeekday.textContent, 'Saturday');
+  assert.equal(clockCalDelta.textContent, 'Jan · +3d');
+  assert.equal(clockCalDelta.classList.contains('show'), true);
+  assert.ok(clockCalArc.innerHTML.includes('clock-cal-seg trail'));
+  assert.ok(clockCalArc.innerHTML.includes('clock-cal-seg selected'));
+
+  // Release keeps preview for CAL_PREVIEW_MS then restores active week arc
+  emitWin('pointerup', { pointerId: 10, ...p1 });
+  assert.equal(clockCalArc.classList.contains('scrubbing'), false);
+  assert.equal(clockCalDay.classList.contains('show'), true);
+  advanceTime(2500);
+  assert.equal(clockCalDay.classList.contains('show'), false);
+  assert.equal(clockCalDelta.classList.contains('show'), false);
+  assert.ok(!clockCalArc.innerHTML.includes('clock-cal-seg selected'));
+
+  // 3. Counter-clockwise rim drag within same month (-4 days: Dec 30 -> Dec 26)
+  const pNeg = ptAt(-stepDeg * 4);
+  clockCalArc.emit('pointerdown', { pointerId: 11, target: calHit, ...p0 });
+  emitWin('pointermove', { pointerId: 11, ...pNeg });
+  assert.equal(clockCalDay.textContent, '26');
+  assert.equal(clockCalWeekday.textContent, 'Saturday');
+  assert.equal(clockCalDelta.textContent, '-4d');
+  emitWin('pointerup', { pointerId: 11, ...pNeg });
+  advanceTime(2500);
+
+  // 4. Wheel scroll steps day offset forward and backward
+  clockCalArc.emit('wheel', { target: calHit, deltaY: 100 });
+  assert.equal(clockCalDay.textContent, '31');
+  assert.equal(clockCalDelta.textContent, '+1d');
+  clockCalArc.emit('wheel', { target: calHit, deltaY: -100 });
+  assert.equal(clockCalDay.textContent, '30');
+  assert.equal(clockCalDelta.textContent, 'today');
+  advanceTime(2500);
+
+  // 5. Unlimited multi-month winding (~6 months ahead) keeps SVG node count <= 31
+  clockCalArc.emit('pointerdown', { pointerId: 12, target: calHit, ...ptAt(0) });
+  for (let q = 1; q <= 24; q++) {
+    emitWin('pointermove', { pointerId: 12, ...ptAt(q * 90) });
+  }
+  const sixMoSegCount = (clockCalArc.innerHTML.match(/clock-cal-seg/g) || []).length;
+  assert.ok(sixMoSegCount >= 1 && sixMoSegCount <= 31, `expected <= 31 segments, got ${sixMoSegCount}`);
+  assert.match(clockCalDelta.textContent, /^[A-Z][a-z]{2} · \+18[23]d$/);
+  // Continue winding past 1 full year (24 -> 48 quarter-turns = 12 revolutions = +365d)
+  for (let q = 25; q <= 48; q++) {
+    emitWin('pointermove', { pointerId: 12, ...ptAt(q * 90) });
+  }
+  assert.equal(clockCalDay.textContent, '30');
+  assert.equal(clockCalWeekday.textContent, "Thu · Dec '27");
+  assert.equal(clockCalDelta.textContent, '+365d');
+  emitWin('pointerup', { pointerId: 12, ...ptAt(0) });
+  advanceTime(2500);
+});

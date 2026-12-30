@@ -128,7 +128,11 @@ body.has-folder-bg .purr-cat::before {
 .analog-clock.timer-ringing .clock-cal-hit { opacity: 0; pointer-events: none; }
 .clock-cal-seg { fill: none; stroke: var(--accent-hi); stroke-width: 1.8; stroke-linecap: round; opacity: 0.14; pointer-events: none; transition: opacity 0.14s ease; }
 .clock-cal-seg.today { opacity: 0.55; }
+.clock-cal-seg.trail { opacity: 0.34; }
+.clock-cal-seg.selected { opacity: 0.96; stroke-width: 2.4; }
+.clock-cal-arc.scrubbing .clock-cal-seg { transition: none; }
 .clock-cal-hit { fill: none; stroke: transparent; stroke-width: 16; stroke-linecap: round; pointer-events: stroke; cursor: pointer; }
+.clock-cal-arc.scrubbing .clock-cal-hit { cursor: grabbing; }
 .clock-cal-arc:hover .clock-cal-seg { opacity: 0.34; }
 .clock-cal-arc:hover .clock-cal-seg.today { opacity: 0.85; }
 .clock-cal-day {
@@ -141,6 +145,11 @@ body.has-folder-bg .purr-cat::before {
   opacity: 0; pointer-events: none; transition: opacity 0.42s ease;
 }
 .clock-cal-weekday.show { opacity: 0.72; transition: opacity 0.52s ease 0.14s; }
+.clock-cal-delta {
+  fill: var(--accent-hi); stroke: none; font-family: var(--mono); font-size: 8.5px; font-weight: 500; letter-spacing: 0.04em;
+  opacity: 0; pointer-events: none; transition: opacity 0.4s ease;
+}
+.clock-cal-delta.show { opacity: 0.92; transition: opacity 0.45s ease 0.14s; }
 .analog-clock.cal-day-visible .clock-face { opacity: 0; transition: opacity 0.35s ease; }
 .clock-hand-offset { transform-origin: 60px 60px; transition: transform 1.8s cubic-bezier(0.22, 1, 0.36, 1); }
 .clock-hand-offset.winding { transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1); }
@@ -272,6 +281,7 @@ body.tab-hidden .clock-crown.ringing {
   .clock-cal-arc,
   .clock-cal-day,
   .clock-cal-weekday,
+  .clock-cal-delta,
   .clock-face,
   .clock-pusher,
   .clock-pusher-inner,

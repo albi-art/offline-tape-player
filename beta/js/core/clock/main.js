@@ -9,6 +9,12 @@
   const { createAlarmController } = ns.clockAlarm;
 
   const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  const WEEKDAYS_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const CAL_DRAG_PX = 8;
+  const CAL_DEG_PER_DAY = 360 / 30.4375;
+  const CAL_YEAR_LABEL_DAYS = 330;
+  const CAL_PREVIEW_MS = 2400;
   const SWIPE_ACTIVATE_PX = 10;
   const PUSHER_HOLD_MS = 400;
   const PUSHER_DRAG_PX = 10;
@@ -37,6 +43,7 @@
     let calendarOn = false;
     let oneHandOn = false;
     let renderedCalKey = '';
+    let calPreviewOffset = 0;
     let eqSwipeId = -1;
     /** @type {HTMLElement | null} */
     let eqSwipeTarget = null;
@@ -222,8 +229,29 @@
       timers.setInterval('clockTick', updateAnalogClock, 10000);
     }
 
-    /** @param {number|string} day @param {number} [autoHideMs] @param {string} [weekday] */
-    function showCalDay(day, autoHideMs = 2500, weekday = '') {
+    /**
+     * @param {Date} baseDate
+     * @param {Date} targetDate
+     * @param {number} offsetDays
+     */
+    function formatCalPreviewLabels(baseDate, targetDate, offsetDays) {
+      if (offsetDays === 0) return { weekday: WEEKDAYS[targetDate.getDay()], delta: 'today' };
+      const daysStr = `${offsetDays > 0 ? '+' : ''}${offsetDays}d`;
+      if (Math.abs(offsetDays) >= CAL_YEAR_LABEL_DAYS) {
+        const yr = String(targetDate.getFullYear()).slice(-2);
+        return {
+          weekday: `${WEEKDAYS_SHORT[targetDate.getDay()]} · ${MONTHS_SHORT[targetDate.getMonth()]} '${yr}`,
+          delta: daysStr
+        };
+      }
+      if (targetDate.getFullYear() === baseDate.getFullYear() && targetDate.getMonth() === baseDate.getMonth()) {
+        return { weekday: WEEKDAYS[targetDate.getDay()], delta: daysStr };
+      }
+      return { weekday: WEEKDAYS[targetDate.getDay()], delta: `${MONTHS_SHORT[targetDate.getMonth()]} · ${daysStr}` };
+    }
+
+    /** @param {number|string} day @param {number} [autoHideMs] @param {string} [weekday] @param {string} [delta] */
+    function showCalDay(day, autoHideMs = 2500, weekday = '', delta = '') {
       if (!el.clockCalDay || !el.analogClock) return;
       timers.clear('calDay');
       el.clockCalDay.textContent = String(day);
@@ -231,6 +259,10 @@
       if (el.clockCalWeekday) {
         el.clockCalWeekday.textContent = weekday;
         el.clockCalWeekday.classList.toggle('show', Boolean(weekday));
+      }
+      if (el.clockCalDelta) {
+        el.clockCalDelta.textContent = delta;
+        el.clockCalDelta.classList.toggle('show', Boolean(delta));
       }
       el.analogClock.classList.add('cal-day-visible');
       if (autoHideMs > 0) timers.set('calDay', hideCalDay, autoHideMs);
@@ -240,7 +272,13 @@
       timers.clear('calDay');
       el.clockCalDay?.classList.remove('show');
       el.clockCalWeekday?.classList.remove('show');
+      el.clockCalDelta?.classList.remove('show');
       el.analogClock?.classList.remove('cal-day-visible');
+      el.clockCalArc?.classList.remove('scrubbing');
+      if (calPreviewOffset !== 0) {
+        calPreviewOffset = 0;
+        if (analogClockOn && calendarOn) renderCalendarScale();
+      }
     }
 
     function syncCompactClockSlot() {
@@ -336,16 +374,43 @@
       syncAmbientClockShell();
     }
 
-    function renderCalendarScale(date = new Date()) {
+    /** @param {Date} [date] @param {number} [offsetDays] */
+    function renderCalendarScale(date = new Date(), offsetDays = 0) {
       if (!el.clockCalArc) return;
       const y = date.getFullYear();
       const m = date.getMonth();
       const today = date.getDate();
-      const key = `${y}-${m}-${today}`;
+      const off = Math.round(Number(offsetDays) || 0);
+      const key = `${y}-${m}-${today}-${off}`;
       if (key === renderedCalKey && el.clockCalArc.innerHTML) return;
       renderedCalKey = key;
 
       const daysInMonth = new Date(y, m + 1, 0).getDate();
+      const R = 48;
+      const pt = (/** @type {number} */ deg) => {
+        const rad = ((deg - 90) * Math.PI) / 180;
+        return [60 + R * Math.cos(rad), 60 + R * Math.sin(rad)];
+      };
+      const parts = [];
+      const absOff = Math.abs(off);
+      if (off !== 0 && absOff >= daysInMonth) {
+        const target = new Date(y, m, today + off);
+        const targetDay = target.getDate();
+        const targetDim = new Date(target.getFullYear(), target.getMonth() + 1, 0).getDate();
+        const tStep = 360 / targetDim;
+        const startD = off > 0 ? 1 : targetDay;
+        const endD = off > 0 ? targetDay : targetDim;
+        for (let d = startD; d <= endD; d++) {
+          const [x1, y1] = pt((d - 1) * tStep + 1.4);
+          const [x2, y2] = pt(d * tStep - 1.4);
+          const cls = d === targetDay ? 'clock-cal-seg selected' : 'clock-cal-seg trail';
+          parts.push(`<path class="${cls}" data-day="${d}" d="M ${x1.toFixed(2)} ${y1.toFixed(2)} A ${R} ${R} 0 0 1 ${x2.toFixed(2)} ${y2.toFixed(2)}"/>`);
+        }
+        parts.push(`<circle class="clock-cal-hit" cx="60" cy="60" r="${R}"/>`);
+        el.clockCalArc.innerHTML = parts.join('');
+        return;
+      }
+
       /** @type {number[][]} */
       const weeks = [];
       /** @type {number[]} */
@@ -360,18 +425,25 @@
       if (curWeek.length > 0) weeks.push(curWeek);
       const activeWeekDays = weeks.find((wk) => wk.includes(today)) || [];
       const stepDeg = 360 / daysInMonth;
-      const R = 48;
-      const pt = (/** @type {number} */ deg) => {
-        const rad = ((deg - 90) * Math.PI) / 180;
-        return [60 + R * Math.cos(rad), 60 + R * Math.sin(rad)];
-      };
-      const parts = [];
       for (const d of activeWeekDays) {
         const [x1, y1] = pt((d - 1) * stepDeg + 1.4);
         const [x2, y2] = pt(d * stepDeg - 1.4);
         parts.push(`<path class="${d === today ? 'clock-cal-seg today' : 'clock-cal-seg'}" data-day="${d}" d="M ${x1.toFixed(2)} ${y1.toFixed(2)} A ${R} ${R} 0 0 1 ${x2.toFixed(2)} ${y2.toFixed(2)}"/>`);
       }
-      if (activeWeekDays.length > 0) {
+      if (off !== 0) {
+        const dir = off > 0 ? 1 : -1;
+        for (let k = 1; k <= absOff; k++) {
+          const dObj = new Date(y, m, today + dir * k);
+          const dNum = dObj.getDate();
+          const dDim = new Date(dObj.getFullYear(), dObj.getMonth() + 1, 0).getDate();
+          const dStep = 360 / dDim;
+          const [x1, y1] = pt((dNum - 1) * dStep + 1.4);
+          const [x2, y2] = pt(dNum * dStep - 1.4);
+          const cls = k === absOff ? 'clock-cal-seg selected' : 'clock-cal-seg trail';
+          parts.push(`<path class="${cls}" data-day="${dNum}" d="M ${x1.toFixed(2)} ${y1.toFixed(2)} A ${R} ${R} 0 0 1 ${x2.toFixed(2)} ${y2.toFixed(2)}"/>`);
+        }
+        parts.push(`<circle class="clock-cal-hit" cx="60" cy="60" r="${R}"/>`);
+      } else if (activeWeekDays.length > 0) {
         const hitA1 = (activeWeekDays[0] - 1) * stepDeg;
         const hitA2 = activeWeekDays[activeWeekDays.length - 1] * stepDeg;
         const [hx1, hy1] = pt(hitA1);
@@ -379,6 +451,20 @@
         parts.push(`<path class="clock-cal-hit" d="M ${hx1.toFixed(2)} ${hy1.toFixed(2)} A ${R} ${R} 0 ${(hitA2 - hitA1) > 180 ? 1 : 0} 1 ${hx2.toFixed(2)} ${hy2.toFixed(2)}"/>`);
       }
       el.clockCalArc.innerHTML = parts.join('');
+    }
+
+    /**
+     * @param {Date} baseDate
+     * @param {number} offsetDays
+     * @param {number} [autoHideMs]
+     */
+    function applyCalScrubPreview(baseDate, offsetDays, autoHideMs = 0) {
+      const off = Math.round(Number(offsetDays) || 0);
+      calPreviewOffset = off;
+      const target = new Date(baseDate.getFullYear(), baseDate.getMonth(), baseDate.getDate() + off);
+      renderCalendarScale(baseDate, off);
+      const { weekday, delta } = formatCalPreviewLabels(baseDate, target, off);
+      showCalDay(target.getDate(), autoHideMs, weekday, delta);
     }
 
     /** @param {boolean} next @param {boolean} [persist] @param {boolean} [announce] */
@@ -554,13 +640,109 @@
         handleBgTap(nowMs);
         analogClockDownMs = 0;
       });
-      el.clockCalArc?.addEventListener('click', (/** @type {MouseEvent} */ e) => {
-        const hit = closestEl(e.target, '.clock-cal-hit');
-        if (!hit || medCtrl.isOn() || alarmCtrl.getState().clockTimerRinging) return;
-        e.stopPropagation();
-        const now = new Date();
-        showCalDay(now.getDate(), 2500, WEEKDAYS[now.getDay()]);
-      });
+      if (el.clockCalArc) {
+        let calPointerId = -1;
+        let calStartX = 0;
+        let calStartY = 0;
+        let calCx = 94;
+        let calCy = 94;
+        let calPrevAngle = 0;
+        let calAccumDeg = 0;
+        let calBaseOffset = 0;
+        let calOffsetDays = 0;
+        let calStepDeg = 360 / 30;
+        let calBaseDate = new Date();
+        let calDragged = false;
+        let suppressCalClick = false;
+        const getClockAngleDeg = (/** @type {number} */ x, /** @type {number} */ y, /** @type {number} */ cx, /** @type {number} */ cy) =>
+          (Math.atan2(y - cy, x - cx) * 180 / Math.PI + 90 + 360) % 360;
+
+        el.clockCalArc.addEventListener('pointerdown', (/** @type {PointerEvent} */ e) => {
+          if (e.pointerType === 'mouse' && e.button !== 0) return;
+          const hit = closestEl(e.target, '.clock-cal-hit');
+          if (!hit || medCtrl.isOn() || alarmCtrl.getState().clockTimerRinging) return;
+          e.preventDefault();
+          e.stopPropagation();
+          const rect = el.analogClock?.getBoundingClientRect?.();
+          calCx = rect && rect.width > 0 ? rect.left + rect.width / 2 : 94;
+          calCy = rect && rect.height > 0 ? rect.top + rect.height / 2 : 94;
+          calPointerId = e.pointerId ?? 0;
+          calStartX = e.clientX || 0;
+          calStartY = e.clientY || 0;
+          calPrevAngle = getClockAngleDeg(calStartX, calStartY, calCx, calCy);
+          calAccumDeg = 0;
+          calBaseOffset = calPreviewOffset;
+          calOffsetDays = calPreviewOffset;
+          calBaseDate = new Date();
+          calStepDeg = CAL_DEG_PER_DAY;
+          calDragged = false;
+          try { el.clockCalArc.setPointerCapture?.(calPointerId); } catch {}
+        });
+        const handleCalMove = (/** @type {PointerEvent} */ e) => {
+          if (calPointerId === -1 || (e.pointerId ?? 0) !== calPointerId) return;
+          const mx = e.clientX || 0;
+          const my = e.clientY || 0;
+          const justStarted = !calDragged;
+          if (justStarted) {
+            if (Math.hypot(mx - calStartX, my - calStartY) < CAL_DRAG_PX) return;
+            calDragged = true;
+            suppressCalClick = true;
+            alarmCtrl.hideClockCrown();
+            el.clockCalArc.classList.add('scrubbing');
+          }
+          const angle = getClockAngleDeg(mx, my, calCx, calCy);
+          const dDeg = ((angle - calPrevAngle + 540) % 360) - 180;
+          calPrevAngle = angle;
+          calAccumDeg += dDeg;
+          const nextOffset = calBaseOffset + Math.round(calAccumDeg / calStepDeg);
+          if (justStarted || nextOffset !== calOffsetDays) {
+            calOffsetDays = nextOffset;
+            applyCalScrubPreview(calBaseDate, calOffsetDays, 0);
+            if (!justStarted || nextOffset !== 0) pulseHaptic(6);
+          }
+        };
+        const finishCalPointer = (/** @type {PointerEvent} */ e, /** @type {boolean} */ cancelled) => {
+          const pid = e.pointerId ?? 0;
+          if (calPointerId === -1 || pid !== calPointerId) return;
+          const wasDragged = calDragged;
+          const commitOffset = calOffsetDays;
+          const commitBase = calBaseDate;
+          calPointerId = -1;
+          calDragged = false;
+          el.clockCalArc.classList.remove('scrubbing');
+          try { if (el.clockCalArc.hasPointerCapture?.(pid)) el.clockCalArc.releasePointerCapture(pid); } catch {}
+          if (wasDragged) {
+            if (cancelled) {
+              hideCalDay();
+            } else {
+              applyCalScrubPreview(commitBase, commitOffset, CAL_PREVIEW_MS);
+            }
+            timers.set('calSuppress', () => { suppressCalClick = false; }, 0);
+          }
+        };
+        window.addEventListener('pointermove', handleCalMove);
+        el.clockCalArc.addEventListener('pointerup', (/** @type {PointerEvent} */ e) => finishCalPointer(e, false));
+        el.clockCalArc.addEventListener('pointercancel', (/** @type {PointerEvent} */ e) => finishCalPointer(e, true));
+        window.addEventListener('pointerup', (/** @type {PointerEvent} */ e) => finishCalPointer(e, false));
+        window.addEventListener('pointercancel', (/** @type {PointerEvent} */ e) => finishCalPointer(e, true));
+        window.addEventListener('touchmove', (e) => { if (calPointerId !== -1) e.preventDefault(); }, { passive: false });
+        el.clockCalArc.addEventListener('click', (/** @type {MouseEvent} */ e) => {
+          const hit = closestEl(e.target, '.clock-cal-hit');
+          if (!hit || medCtrl.isOn() || alarmCtrl.getState().clockTimerRinging) return;
+          if (suppressCalClick) { suppressCalClick = false; e.stopPropagation(); return; }
+          e.stopPropagation();
+          const now = new Date();
+          showCalDay(now.getDate(), 2500, WEEKDAYS[now.getDay()]);
+        });
+        el.clockCalArc.addEventListener('wheel', (/** @type {WheelEvent} */ e) => {
+          if (!closestEl(e.target, '.clock-cal-hit') || medCtrl.isOn() || alarmCtrl.getState().clockTimerRinging) return;
+          e.preventDefault();
+          e.stopPropagation();
+          alarmCtrl.hideClockCrown();
+          const next = calPreviewOffset + (e.deltaY > 0 ? 1 : -1);
+          applyCalScrubPreview(new Date(), next, CAL_PREVIEW_MS);
+        }, { passive: false });
+      }
 
       alarmCtrl.bindCrownEvents();
 
