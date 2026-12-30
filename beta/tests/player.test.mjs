@@ -57,7 +57,7 @@ test('[beta/index.html] cassette reel winding preserves total tape area and move
 });
 
 test('[beta/index.html] cassette spool animation handles wrap, forward seek, paused track switch, cancel, and snap stop', () => {
-  const { api, window, setNowMs, getNowMs } = loadPlayerModule('beta/index.html');
+  const { api, window, advanceTime, setNowMs, getNowMs } = loadPlayerModule('beta/index.html');
   const { rMin, rMax, span } = api.CASSETTE;
   const totalArea = rMax * rMax + rMin * rMin;
 
@@ -163,6 +163,111 @@ test('[beta/index.html] cassette spool animation handles wrap, forward seek, pau
   window.document.hidden = true;
   stepFrame(50);
   assert.ok(Math.abs(Number(api.el.tapePlayed.getAttribute('width')) - 0.03 * span) < 0.2);
+
+  // 6) selectTrack skips spool animation on initial load / applyingFolder (including async onloadedmetadata),
+  //    but animates subsequent track switches
+  window.document.hidden = false;
+  const makeNode = () => {
+    const attrs = new Map();
+    const cls = new Set();
+    return {
+      style: {},
+      value: '0',
+      textContent: '',
+      classList: { add: (k) => cls.add(k), remove: (k) => cls.delete(k), toggle: (k, f) => (f ? cls.add(k) : cls.delete(k)), contains: (k) => cls.has(k) },
+      setAttribute: (k, v) => attrs.set(k, String(v)),
+      getAttribute: (k) => attrs.get(k) ?? null,
+      getBoundingClientRect: () => ({ height: 0 }),
+      querySelectorAll: () => []
+    };
+  };
+  const tapePlayed = makeNode();
+  const cassetteWindow = makeNode();
+  const audioEl = {
+    paused: true,
+    duration: 100,
+    currentTime: 0,
+    playbackRate: 1,
+    volume: 1,
+    src: '',
+    removeAttribute() { this.src = ''; },
+    play: () => Promise.resolve(),
+    pause() { this.paused = true; },
+    onloadedmetadata: null
+  };
+  const st = {
+    tracks: [
+      { id: 't1', name: 'One.mp3', duration: 100, file: null },
+      { id: 't2', name: 'Two.mp3', duration: 100, file: null }
+    ],
+    curIdx: -1,
+    progressCache: { t1: { t: 60 }, t2: { t: 10 } },
+    applyingFolder: true,
+    radioOn: false,
+    shuffleOn: false,
+    mode: 0,
+    curSpeed: 1,
+    curVolume: 1,
+    minimalView: false,
+    uiHidden: false,
+    seeking: false,
+    appClean: false,
+    minimalPinned: false,
+    lastCurLabel: ''
+  };
+  const noop = () => {};
+  const titleNode = makeNode();
+  const playerCtrl = window.TapeBeta.player.createPlayerController({
+    el: {
+      audio: audioEl, seekBar: makeNode(), seekFill: makeNode(), cassetteWindow,
+      reelPackL: makeNode(), reelPackR: makeNode(), reelHubL: makeNode(), reelHubR: makeNode(),
+      tapeStrandL: makeNode(), tapeStrandR: makeNode(), tapePlayed, tapePlayhead: makeNode(),
+      tapeMotionLine: makeNode(), title: titleNode, curTime: makeNode(), durTime: makeNode(),
+      playerCard: makeNode(), app: makeNode()
+    },
+    ICONS: { play: '', pause: '' },
+    MODES: { MODE_RANDOM_PLUS: 1 },
+    state: st,
+    ui: { setTip: noop, showToast: noop, hideTooltip: noop },
+    sound: { markLocalMainPause: noop, beginTrackSwitchAmbientFade: noop, endTrackSwitchAmbientFade: noop },
+    modes: { syncAudioLoopToRadio: noop },
+    playlist: { updateCountUI: noop, updatePlaylistItem: noop, renderTapeArc: noop, isTrackActive: () => true },
+    library: {
+      getRadioRefTs: () => null, getInitTrackOffset: () => 0,
+      resolveEffectivePos: (t) => t, saveLastTrack: noop, savePrefs: noop
+    },
+    clock: { getState: () => ({}) },
+    timers: { isStopwatchRunning: () => false }
+  });
+  rafQueue.clear();
+  // Opening folder: applyingFolder=true, async onloadedmetadata fires AFTER applyingFolder becomes false
+  playerCtrl.selectTrack(0, false, false);
+  st.applyingFolder = false;
+  audioEl.onloadedmetadata();
+  assert.equal(rafQueue.size, 0, 'opening folder must not trigger spool animation');
+  assert.equal(cassetteWindow.classList.contains('cassette-swapping'), false, 'opening folder must not trigger swap fade');
+  assert.equal(titleNode.textContent, 'One');
+  assert.ok(Math.abs(Number(tapePlayed.getAttribute('width')) - 0.60 * span) < 0.5);
+
+  // Subsequent track switch (prevIdx >= 0, prevIdx !== index, applyingFolder=false) uses cassette swap fade
+  playerCtrl.selectTrack(1, false, false);
+  assert.equal(rafQueue.size, 0, 'switching tracks should use swap fade instead of spool');
+  assert.equal(cassetteWindow.classList.contains('cassette-swapping'), true);
+  assert.equal(titleNode.textContent, 'One', 'old title stays during fade-out');
+  assert.ok(Math.abs(Number(tapePlayed.getAttribute('width')) - 0.60 * span) < 0.5, 'old tape geometry stays during fade-out');
+
+  // Async metadata update during fade-out updates target without restarting a second swap
+  advanceTime(100);
+  audioEl.currentTime = 10;
+  audioEl.onloadedmetadata();
+  assert.equal(cassetteWindow.classList.contains('cassette-swapping'), true);
+  assert.equal(titleNode.textContent, 'One');
+
+  // After remaining 200ms, new cassette geometry + title apply and fade back in
+  advanceTime(200);
+  assert.equal(cassetteWindow.classList.contains('cassette-swapping'), false);
+  assert.equal(titleNode.textContent, 'Two');
+  assert.ok(Math.abs(Number(tapePlayed.getAttribute('width')) - 0.10 * span) < 0.5);
 });
 
 test('[beta/index.html] minimal view toggles cassette visibility and persists in tape_prefs', () => {
@@ -1614,17 +1719,38 @@ test('[beta/index.html] tape arc shows track title tooltip in Clean Mode while o
   assert.equal(tooltipEl.textContent, 'Ambient Mix (1h) · 2 tr · 2:00:00 · Hold: Compact Playlist');
 
   // 4. renderTapeArc emits data-clean-tip with stripped extension on .tape-arc-hit
-  const svg = { innerHTML: '', setAttribute: () => {} };
+  const makeSegNode = () => {
+    const cls = new Set();
+    return {
+      classList: {
+        add: (k) => cls.add(k),
+        remove: (k) => cls.delete(k),
+        toggle: (k, f) => (f ? cls.add(k) : cls.delete(k)),
+        contains: (k) => cls.has(k)
+      }
+    };
+  };
+  const segNodes = [makeSegNode(), makeSegNode()];
+  segNodes[0].classList.add('current');
+  let innerHtmlWrites = 0;
+  let storedHtml = '';
+  const svg = {
+    get innerHTML() { return storedHtml; },
+    set innerHTML(v) { innerHtmlWrites++; storedHtml = v; },
+    setAttribute: () => {},
+    querySelectorAll: (sel) => (sel === '.tape-arc-seg' ? segNodes : [])
+  };
   const playerCard = { getBoundingClientRect: () => ({ width: 360, height: 140 }) };
+  const arcState = {
+    tracks: [{ id: 't1', name: 'Evening Tape.opus', active: true }, { id: 't2', name: 'Night Loop.mp3', active: true }],
+    progressCache: {},
+    curIdx: 0,
+    plExpanded: false,
+    hideInactive: false
+  };
   const playlist = window.TapeBeta.playlist.createPlaylistController({
     el: { tapeArcSvg: svg, playerCard, plSheet: {}, plEl: {}, plExpandBtn: {}, countBtn: {}, hideInactiveBtn: {} },
-    state: {
-      tracks: [{ id: 't1', name: 'Evening Tape.opus', active: true }, { id: 't2', name: 'Night Loop.mp3', active: true }],
-      progressCache: {},
-      curIdx: 0,
-      plExpanded: false,
-      hideInactive: false
-    },
+    state: arcState,
     ICONS: { eye: '', eyeOff: '' },
     ui: { setTip: () => {} },
     player: { getTrackDuration: () => 180 }
@@ -1632,6 +1758,14 @@ test('[beta/index.html] tape arc shows track title tooltip in Clean Mode while o
   playlist.renderTapeArc();
   assert.match(svg.innerHTML, /class="tape-arc-hit"[^>]*data-clean-tip="Evening Tape"/);
   assert.match(svg.innerHTML, /class="tape-arc-hit"[^>]*data-clean-tip="Night Loop"/);
+  assert.equal(innerHtmlWrites, 1);
+
+  // Switching curIdx with unchanged geometry toggles .current in-place without rewriting SVG innerHTML
+  arcState.curIdx = 1;
+  playlist.renderTapeArc();
+  assert.equal(innerHtmlWrites, 1, 'should reuse existing .tape-arc-seg nodes so CSS transitions animate');
+  assert.equal(segNodes[0].classList.contains('current'), false);
+  assert.equal(segNodes[1].classList.contains('current'), true);
 });
 
 test('[beta/index.html] double-clicking bottom bar hides and shows player UI and vertical swipes control clock', () => {

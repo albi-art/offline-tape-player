@@ -5,7 +5,7 @@
 }
 .tape-arc-svg.hovering { opacity: 0.95; }
 .tape-arc-svg.session-hint { opacity: 0.9; }
-.tape-arc-seg { fill: none; stroke: var(--border-sub); stroke-width: 2; stroke-linecap: round; transition: stroke 0.16s ease, stroke-width 0.16s ease; }
+.tape-arc-seg { fill: none; stroke: var(--border-sub); stroke-width: 2; stroke-linecap: round; transition: stroke 0.75s ease-in-out, stroke-width 0.75s ease-in-out; }
 .tape-arc-seg.current { stroke: var(--accent-mid); stroke-width: 2.5; }
 .tape-arc-seg.session-active { stroke: var(--accent-hi); stroke-width: 3; animation: tapeArcHintPulse 1.5s ease-in-out infinite; }
 body.tab-hidden .tape-arc-seg.session-active { animation-play-state: paused; }
@@ -14,7 +14,7 @@ body.tab-hidden .tape-arc-seg.session-active { animation-play-state: paused; }
   50% { opacity: 0.45; }
 }
 .tape-arc-svg.hovering .tape-arc-seg { stroke: var(--border-hi); }
-.tape-arc-svg.hovering .tape-arc-seg.hovered { stroke: var(--accent-hi); stroke-width: 3; }
+.tape-arc-svg.hovering .tape-arc-seg.hovered { stroke: var(--accent-hi); stroke-width: 3; transition: stroke 0.18s ease, stroke-width 0.18s ease; }
 .tape-arc-svg.hovering .tape-arc-seg.current { stroke: var(--accent-hi); }
 .tape-arc-hit { fill: none; stroke: transparent; stroke-width: 12; stroke-linecap: butt; pointer-events: stroke; cursor: pointer; }
 
@@ -69,28 +69,50 @@ body.tab-hidden .tape-arc-seg.session-active { animation-play-state: paused; }
   font-size: 12.5px; font-weight: 600; letter-spacing: -0.01em; line-height: 1.25; color: var(--text-2);
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word;
   user-select: none; -webkit-user-select: none; cursor: pointer;
-  opacity: 0.24; transition: opacity 0.36s ease, color 0.15s ease;
+  opacity: 0.24; transition: opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1), color 0.15s ease;
 }
 .track-title:hover { opacity: 0.9; }
 .track-title.copied { color: var(--accent-hi); opacity: 0.95; }
 .cassette-svg { display: block; width: 100%; height: auto; user-select: none; -webkit-user-select: none; }
-.tape-strand { stroke: var(--border); stroke-width: 1.5; stroke-linecap: round; fill: none; transition: stroke 0.16s ease; }
+.tape-strand { stroke: var(--border); stroke-width: 1.5; stroke-linecap: round; fill: none; transition: stroke 0.16s ease, opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1); }
 .cassette-window:hover .tape-strand, .cassette-window.dragging .tape-strand { stroke: var(--accent-soft); }
 .tape-base { fill: var(--surface-2); }
-.tape-played { fill: var(--accent); transition: fill 0.16s ease; }
+.tape-played { fill: var(--accent); transition: fill 0.16s ease, opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1); }
 .cassette-window:hover .tape-played, .cassette-window.dragging .tape-played { fill: var(--accent-mid); }
-.tape-motion { stroke: rgba(var(--accent-hi-rgb), 0.16); stroke-width: 1; stroke-dasharray: 3 9; fill: none; }
-.tape-playhead { fill: var(--accent-hi); opacity: 0.82; transition: fill 0.14s ease, opacity 0.14s ease; }
+.tape-motion { stroke: rgba(var(--accent-hi-rgb), 0.16); stroke-width: 1; stroke-dasharray: 3 9; fill: none; transition: opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1); }
+.tape-playhead { fill: var(--accent-hi); opacity: 0.82; transition: fill 0.14s ease, opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1); }
 .cassette-window:hover .tape-playhead, .cassette-window.dragging .tape-playhead { fill: var(--accent-hi); opacity: 1; }
 #reelL, #reelR { cursor: pointer; touch-action: manipulation; }
 .reel-hit-area { fill: transparent; pointer-events: all; }
-.reel-pack { fill: var(--surface-2); stroke: var(--border); stroke-width: 1; transition: stroke 0.14s ease; }
-.reel-hub-outer { fill: var(--bg-deep); stroke: var(--accent-soft); stroke-width: 1.5; transition: stroke 0.14s ease; }
+.reel-pack { fill: var(--surface-2); stroke: var(--border); stroke-width: 1; transform-box: fill-box; transform-origin: center; transition: stroke 0.14s ease, opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1), transform 0.45s cubic-bezier(0.22, 1, 0.36, 1); }
+.reel-hub-outer { fill: var(--bg-deep); stroke: var(--accent-soft); stroke-width: 1.5; transition: stroke 0.14s ease, opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1); }
 #reelL:hover .reel-hub-outer, #reelR:hover .reel-hub-outer { stroke: var(--accent-mid); }
-.reel-hub-tooth { fill: var(--accent-mid); opacity: 0.68; transition: opacity 0.2s ease; }
+.reel-hub-tooth { fill: var(--accent-mid); opacity: 0.68; transition: opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1); }
 .player-card.playing .reel-hub-tooth { opacity: 0.9; }
 .reel-hub-hole { fill: var(--bg); }
 .guide-roller { fill: var(--border); }
+.player-card .cassette-window.cassette-swapping .track-title,
+.player-card.app-clean:not(.minimal).deck-info-flash .cassette-window.cassette-swapping .track-title {
+  opacity: 0;
+  transition: opacity 0.28s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.cassette-window.cassette-swapping .reel-pack {
+  opacity: 0;
+  transform: scale(0.94);
+  transition: stroke 0.14s ease, opacity 0.28s cubic-bezier(0.4, 0, 0.2, 1), transform 0.28s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.cassette-window.cassette-swapping .tape-strand,
+.cassette-window.cassette-swapping .tape-played,
+.cassette-window.cassette-swapping .tape-playhead,
+.cassette-window.cassette-swapping .tape-motion {
+  opacity: 0;
+  transition: opacity 0.28s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.cassette-window.cassette-swapping .reel-hub-outer,
+.cassette-window.cassette-swapping .reel-hub-tooth {
+  opacity: 0.35;
+  transition: opacity 0.28s cubic-bezier(0.4, 0, 0.2, 1);
+}
 
 .seek-wrap {
   position: absolute; left: 11.818%; width: 76.364%; bottom: 0; height: 26px;

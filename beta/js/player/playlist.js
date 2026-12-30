@@ -14,6 +14,7 @@
     const { el, ICONS, state: s, ui: { setTip } } = ctx;
 
     let highlightedArcIdx = -1;
+    let renderedArcKey = '';
     /** @type {number | undefined} */
     let arcHighlightTimer;
 
@@ -89,6 +90,7 @@
 
       svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
       if (!activeItems.length) {
+        renderedArcKey = '';
         svg.innerHTML = '';
         return;
       }
@@ -113,6 +115,21 @@
         ? (knownCount < count ? `~${formatTime(totalDur)}` : formatTime(totalDur))
         : '--:--';
       const totalTip = `${count} tr · ${durLabel}`;
+      const arcKey = `${w}x${h}|${activeItems.map((/** @type {any} */ { idx }, /** @type {number} */ i) => `${idx}:${weights[i].toFixed(2)}`).join(',')}|${totalTip}`;
+
+      if (arcKey === renderedArcKey && typeof svg.querySelectorAll === 'function') {
+        const segNodes = svg.querySelectorAll('.tape-arc-seg');
+        if (segNodes.length === count) {
+          for (let i = 0; i < count; i++) {
+            const { idx } = activeItems[i];
+            const isHighlighted = idx === highlightedArcIdx && idx !== s.curIdx;
+            segNodes[i].classList?.toggle('current', idx === s.curIdx);
+            segNodes[i].classList?.toggle('session-active', isHighlighted);
+          }
+          if (s.plExpanded) updatePlaylistExpandUI();
+          return;
+        }
+      }
 
       let offset = 0;
       const visParts = [];
@@ -136,6 +153,7 @@
         offset += segLen + gap;
       }
 
+      renderedArcKey = arcKey;
       svg.innerHTML = visParts.join('') + hitParts.join('');
       if (s.plExpanded) updatePlaylistExpandUI();
     }

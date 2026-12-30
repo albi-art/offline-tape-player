@@ -31,6 +31,13 @@
 .sheet-toggle-bar.sleep-dragging.edge-right { background-image: none; }
 .sheet-toggle-bar svg { width: 14px; height: 14px; }
 .sheet-toggle-bar > #sheetToggleChevron { position: relative; z-index: 1; display: inline-flex; align-items: center; justify-content: center; }
+.sheet-toggle-bar > #sheetToggleChevron > svg {
+  animation: sheetChevronIn 0.65s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes sheetChevronIn {
+  0%, 22% { opacity: 0; transform: scale(0.88); }
+  100% { opacity: 1; transform: scale(1); }
+}
 .sheet-toggle-bar.sleep-active { color: var(--accent-hi); }
 .sheet-toggle-bar.sleep-active > #sheetToggleChevron { opacity: 0.75; }
 .sheet-toggle-bar.sleep-active:hover > #sheetToggleChevron { opacity: 0.95; }
@@ -365,3 +372,7 @@
   transition: color 0.14s ease;
 }
 .info-gh-link:hover { color: var(--text-hi); }
+
+@media (prefers-reduced-motion: reduce) {
+  .sheet-toggle-bar > #sheetToggleChevron > svg { animation: none; }
+}

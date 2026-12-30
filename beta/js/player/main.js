@@ -221,6 +221,7 @@
       cancelPlayFade();
       el.audio.volume = getTargetAudioVolume();
       const prevIdx = s.curIdx;
+      const swapSelect = !s.applyingFolder && prevIdx >= 0 && prevIdx !== index;
       if (!s.shuffleOn) {
         prevShuffleIdx = -1;
         nextShuffleIdx = -1;
@@ -270,8 +271,11 @@
       el.audio.playbackRate = s.curSpeed;
       el.audio.volume = s.curVolume;
       const cleanTitle = stripExtension(tr.name);
-      el.title.textContent = cleanTitle;
-      setTip(el.title, `${tr.name} · Hold: Copy`);
+      const applyTitle = () => {
+        el.title.textContent = cleanTitle;
+        setTip(el.title, `${tr.name} · Hold: Copy`);
+      };
+      if (!swapSelect) applyTitle();
       if (!s.applyingFolder) {
         if (s.minimalView) {
           if (cleanTitle) showToast(cleanTitle, 2200);
@@ -281,7 +285,7 @@
         }
       }
       renderCurTime(initPos, savedD);
-      updateSeekUI(savedD > 0 ? (initPos / savedD) * 1000 : 0, { animate: !s.applyingFolder });
+      updateSeekUI(savedD > 0 ? (initPos / savedD) * 1000 : 0, swapSelect ? { swap: true, onSwap: applyTitle } : undefined);
       renderDuration();
 
       if ('mediaSession' in navigator) {
@@ -306,7 +310,7 @@
             : (savedT > 0 ? ctx.library.resolveEffectivePos(savedT, el.audio.duration, origTs) : (el.audio.currentTime || 0)));
         el.audio.currentTime = pos;
         renderCurTime(pos, el.audio.duration);
-        updateSeekUI(el.audio.duration > 0 ? (pos / el.audio.duration) * 1000 : 0, { animate: !s.applyingFolder });
+        updateSeekUI(el.audio.duration > 0 ? (pos / el.audio.duration) * 1000 : 0, swapSelect ? { swapUpdate: true } : undefined);
         if (!s.applyingFolder) {
           if (s.radioOn) ctx.library.saveLastTrack(tr.id, savedT, { updateCache: false });
           else ctx.library.saveLastTrack(tr.id, pos);
@@ -385,7 +389,7 @@
 
     /**
      * @param {number | string} permille
-     * @param {{ animate?: boolean, animateWrap?: boolean }} [opts]
+     * @param {{ animate?: boolean, animateWrap?: boolean, swap?: boolean, swapUpdate?: boolean, onSwap?: () => void }} [opts]
      */
     function updateSeekUI(permille, opts) {
       const c = clamp(Number(permille) || 0, 0, 1000);

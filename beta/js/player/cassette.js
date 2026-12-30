@@ -19,6 +19,7 @@
   const WRAP_START_MIN = 0.55;
   const WRAP_END_MAX = 0.35;
   const WRAP_MIN_DROP = 0.4;
+  const SWAP_FADE_OUT_MS = 300;
 
   /**
    * @param {Record<string, any>} el
@@ -34,8 +35,26 @@
     /** @type {{ startMs: number, durationMs: number, fromP: number, targetP: number } | null} */
     let windAnim = null;
     /** @type {number | undefined} */
+    let swapTimer;
+    let swapTargetP = 0;
+    /** @type {(() => void) | null} */
+    let pendingSwapApply = null;
+    /** @type {number | undefined} */
     let reelRafId;
     let lastReelFrameMs = 0;
+
+    /** @param {boolean} [applyPending] */
+    function cancelCassetteSwap(applyPending = false) {
+      if (swapTimer !== undefined) {
+        clearTimeout(swapTimer);
+        swapTimer = undefined;
+      }
+      el.cassetteWindow?.classList?.remove('cassette-swapping');
+      const fn = pendingSwapApply;
+      pendingSwapApply = null;
+      if (applyPending) applyTapeGeometry(swapTargetP);
+      fn?.();
+    }
 
     /**
      * @param {number} dist
@@ -97,7 +116,7 @@
 
     /**
      * @param {number} progress
-     * @param {{ animate?: boolean, animateWrap?: boolean }} [opts]
+     * @param {{ animate?: boolean, animateWrap?: boolean, swap?: boolean, swapUpdate?: boolean, onSwap?: () => void }} [opts]
      */
     function renderCassetteTape(progress, opts) {
       const p = clamp(progress, 0, 1);
@@ -105,6 +124,38 @@
       const visible = !document.hidden && !state.minimalView && !state.uiHidden;
       const allowExplicit = Boolean(opts?.animate && !state.seeking && visible);
       const allowWrap = Boolean(opts?.animateWrap && !state.seeking && !el.audio.paused && visible);
+
+      if (opts?.swap && !state.seeking && visible) {
+        windAnim = null;
+        swapTargetP = p;
+        pendingSwapApply = opts.onSwap || null;
+        if (swapTimer !== undefined) {
+          clearTimeout(swapTimer);
+          swapTimer = undefined;
+        }
+        el.cassetteWindow?.classList?.add('cassette-swapping');
+        swapTimer = window.setTimeout(() => {
+          swapTimer = undefined;
+          applyTapeGeometry(swapTargetP);
+          const fn = pendingSwapApply;
+          pendingSwapApply = null;
+          fn?.();
+          el.cassetteWindow?.classList?.remove('cassette-swapping');
+        }, SWAP_FADE_OUT_MS);
+        return;
+      }
+      if (opts?.swap) opts.onSwap?.();
+      if (opts?.swapUpdate && swapTimer !== undefined && !state.seeking && visible) {
+        swapTargetP = p;
+        return;
+      }
+      if (swapTimer !== undefined) {
+        if (allowWrap) {
+          swapTargetP = p;
+          return;
+        }
+        cancelCassetteSwap(false);
+      }
 
       if (windAnim) {
         if (allowExplicit) {
@@ -160,6 +211,7 @@
 
     /** @param {boolean} [snap] */
     function stopReelLoop(snap = false) {
+      if (snap && swapTimer !== undefined) cancelCassetteSwap(true);
       if (windAnim && !snap) return;
       if (windAnim) {
         const target = windAnim.targetP;
@@ -180,6 +232,7 @@
       const step = (/** @type {number} */ now) => {
         const { seeking, curSpeed, minimalView, uiHidden } = getState();
         if (document.hidden || minimalView || uiHidden) {
+          if (swapTimer !== undefined) cancelCassetteSwap(true);
           if (windAnim) {
             const target = windAnim.targetP;
             windAnim = null;
