@@ -1,4 +1,5 @@
 .ambient-widgets {
+  --clock-size: clamp(188px, min(28vh, 62vw), 232px);
   position: fixed; top: calc(16px + env(safe-area-inset-top, 0px)); left: 16px; right: 16px;
   bottom: calc(324px + env(safe-area-inset-bottom, 0px)); z-index: 5;
   display: grid; place-items: center;
@@ -8,7 +9,7 @@
 .analog-clock {
   grid-area: 1 / 1;
   display: block;
-  width: 188px; height: 188px;
+  width: var(--clock-size); height: var(--clock-size);
   padding: 0; background: transparent; border-radius: 50%;
   opacity: 0; visibility: hidden; pointer-events: none;
   transform: scale(0.94);
@@ -186,7 +187,7 @@ body.has-folder-bg .purr-cat::before {
 .purr-cat {
   grid-area: 1 / 1;
   display: grid; place-items: center;
-  width: 188px; height: 188px;
+  width: var(--clock-size); height: var(--clock-size);
   padding: 0; background: transparent; border-radius: 50%;
   color: var(--accent-mid);
   opacity: 0; visibility: hidden; pointer-events: none;
@@ -202,7 +203,7 @@ body.has-folder-bg .purr-cat::before {
 .purr-cat.visible:active { transform: scale(0.97); transition: transform 0.14s ease; }
 .purr-cat { position: relative; isolation: isolate; }
 .purr-cat-svg {
-  width: 158px; height: auto; display: block;
+  width: 84%; height: auto; display: block;
   fill: currentColor; overflow: visible;
   opacity: 0.28; transition: opacity 0.55s ease 0.12s;
   transform-origin: 50% 60%;
@@ -307,7 +308,7 @@ body.tab-hidden .clock-crown.ringing {
 
 .eq-pad {
   grid-area: 1 / 1; position: relative; z-index: 2;
-  width: 188px; height: 188px; border-radius: 50%;
+  width: var(--clock-size); height: var(--clock-size); border-radius: 50%;
   pointer-events: none; user-select: none; -webkit-user-select: none;
   opacity: 0; transform: scale(0.94);
   transition: opacity 0.42s ease, transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
