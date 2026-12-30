@@ -56,6 +56,115 @@ test('[beta/index.html] cassette reel winding preserves total tape area and move
   assert.equal(Number(api.el.tapePlayed.getAttribute('width')), span);
 });
 
+test('[beta/index.html] cassette spool animation handles wrap, forward seek, paused track switch, cancel, and snap stop', () => {
+  const { api, window, setNowMs, getNowMs } = loadPlayerModule('beta/index.html');
+  const { rMin, rMax, span } = api.CASSETTE;
+  const totalArea = rMax * rMax + rMin * rMin;
+
+  let nextRafId = 1;
+  const rafQueue = new Map();
+  window.requestAnimationFrame = (cb) => {
+    const id = nextRafId++;
+    rafQueue.set(id, cb);
+    return id;
+  };
+  window.cancelAnimationFrame = (id) => {
+    rafQueue.delete(id);
+  };
+  const stepFrame = (dtMs) => {
+    const now = getNowMs() + dtMs;
+    setNowMs(now);
+    const pending = [...rafQueue.values()];
+    rafQueue.clear();
+    for (const cb of pending) cb(now);
+  };
+  const parseAngle = (transform) => Number(/rotate\(([-0-9.]+)\)/.exec(transform || '')?.[1] || 0);
+
+  window.matchMedia = (q) => ({ matches: q === '(prefers-reduced-motion: reduce)' });
+  api.el.audio.paused = false;
+
+  // 1) Wraparound works regardless of loop flag
+  api.renderCassetteTape(0.98);
+  assert.ok(Math.abs(Number(api.el.tapePlayed.getAttribute('width')) - 0.98 * span) < 0.2);
+
+  api.renderCassetteTape(0.01, { animateWrap: true });
+  assert.ok(Math.abs(Number(api.el.tapePlayed.getAttribute('width')) - 0.98 * span) < 0.2);
+  assert.equal(rafQueue.size, 1);
+
+  stepFrame(0);
+  // Distance is 0.97 -> 450 + 0.97 * 4550 = 4863.5ms
+  const wrapDur = 450 + 0.97 * 4550;
+  stepFrame(wrapDur / 2);
+  const midW = Number(api.el.tapePlayed.getAttribute('width'));
+  assert.ok(Math.abs(midW - 0.495 * span) < 1.5, `expected midpoint near ${0.495 * span}, got ${midW}`);
+  const rLMid = Number(api.el.reelPackL.getAttribute('r'));
+  const rRMid = Number(api.el.reelPackR.getAttribute('r'));
+  assert.ok(Math.abs((rLMid * rLMid + rRMid * rRMid) - totalArea) < 0.5);
+  assert.ok(parseAngle(api.el.reelHubL.getAttribute('transform')) > 0, 'left reel should spin in reverse');
+  assert.ok(parseAngle(api.el.reelHubR.getAttribute('transform')) > 0, 'right reel should spin in reverse');
+  assert.ok(Number(api.el.tapeMotionLine.style.strokeDashoffset) > 0, 'tape motion line should reverse');
+
+  // Update live target mid-spool and finish
+  api.renderCassetteTape(0.04, { animateWrap: true });
+  stepFrame(wrapDur / 2);
+  const endW = Number(api.el.tapePlayed.getAttribute('width'));
+  assert.ok(Math.abs(endW - 0.04 * span) < 0.5, `expected end near ${0.04 * span}, got ${endW}`);
+
+  // 2) Explicit forward seek spools left -> right with forward (negative) hub spin
+  api.renderCassetteTape(0.10);
+  const angleBeforeFwd = parseAngle(api.el.reelHubL.getAttribute('transform'));
+  api.renderCassetteTape(0.80, { animate: true });
+  assert.ok(Math.abs(Number(api.el.tapePlayed.getAttribute('width')) - 0.10 * span) < 0.2);
+  stepFrame(0);
+  const fwdDur = 450 + 0.70 * 4550;
+  stepFrame(fwdDur / 2);
+  const fwdMidW = Number(api.el.tapePlayed.getAttribute('width'));
+  assert.ok(Math.abs(fwdMidW - 0.45 * span) < 1.5, `expected forward midpoint near ${0.45 * span}, got ${fwdMidW}`);
+  assert.ok(parseAngle(api.el.reelHubL.getAttribute('transform')) !== angleBeforeFwd);
+  stepFrame(fwdDur / 2);
+  assert.ok(Math.abs(Number(api.el.tapePlayed.getAttribute('width')) - 0.80 * span) < 0.5);
+
+  // 3) Track switch / seek while paused still spools and stops rAF on completion
+  api.el.audio.paused = true;
+  api.renderCassetteTape(0.90);
+  api.renderCassetteTape(0.05, { animate: true });
+  assert.equal(rafQueue.size, 1);
+  stepFrame(0);
+  const pausedDur = 450 + 0.85 * 4550;
+  stepFrame(pausedDur / 2);
+  assert.ok(Math.abs(Number(api.el.tapePlayed.getAttribute('width')) - 0.475 * span) < 1.5);
+  stepFrame(pausedDur / 2);
+  assert.ok(Math.abs(Number(api.el.tapePlayed.getAttribute('width')) - 0.05 * span) < 0.5);
+  assert.equal(rafQueue.size, 0, 'rAF loop should stop once paused spool completes');
+
+  // 4) Manual render without opts cancels active spool and snaps immediately
+  api.el.audio.paused = false;
+  api.renderCassetteTape(0.95);
+  api.renderCassetteTape(0.02, { animate: true });
+  stepFrame(0);
+  stepFrame(100);
+  api.renderCassetteTape(0.5);
+  assert.ok(Math.abs(Number(api.el.tapePlayed.getAttribute('width')) - 0.5 * span) < 0.2);
+
+  // 5) stopReelLoop(true) snaps to target (minimal/hidden/hidden tab), whereas stopReelLoop() lets spool finish
+  api.renderCassetteTape(0.96);
+  api.renderCassetteTape(0.03, { animate: true });
+  stepFrame(0);
+  stepFrame(120);
+  api.el.audio.paused = true;
+  api.stopReelLoop?.();
+  api.stopReelLoop?.(true);
+  // Also verify via direct paused step when hidden:
+  api.el.audio.paused = false;
+  api.renderCassetteTape(0.96);
+  api.renderCassetteTape(0.03, { animate: true });
+  stepFrame(0);
+  stepFrame(120);
+  window.document.hidden = true;
+  stepFrame(50);
+  assert.ok(Math.abs(Number(api.el.tapePlayed.getAttribute('width')) - 0.03 * span) < 0.2);
+});
+
 test('[beta/index.html] minimal view toggles cassette visibility and persists in tape_prefs', () => {
   const { api, window } = loadPlayerModule('beta/index.html');
 

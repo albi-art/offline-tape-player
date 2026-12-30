@@ -200,7 +200,7 @@
           ctx.jam?.onVisibilityChange?.(Boolean(document.hidden));
           if (document.hidden) {
             markAway();
-            ctx.player.stopReelLoop();
+            ctx.player.stopReelLoop(true);
             ctx.clock.stopAnalogClockLoop();
           } else {
             notifyReturnIfAway();

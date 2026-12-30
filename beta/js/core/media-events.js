@@ -95,7 +95,7 @@
     el.audio.ontimeupdate = () => {
       if (!s.seeking && el.audio.duration > 0) {
         const ct = el.audio.currentTime || 0;
-        ctx.player.updateSeekUI((ct / el.audio.duration) * 1000);
+        ctx.player.updateSeekUI((ct / el.audio.duration) * 1000, { animateWrap: true });
         ctx.player.renderCurTime(ct, el.audio.duration);
       }
     };
@@ -153,20 +153,33 @@
     el.seekWrap?.addEventListener('pointerleave', clearSeekHover);
     el.seekWrap?.addEventListener('pointercancel', clearSeekHover);
 
+    let seekBarDragging = false;
     el.seekBar.oninput = () => {
       clearSeekHover();
       ctx.modes.exitRadioIfActive();
+      const wasSeeking = s.seeking;
       s.seeking = true;
       el.seekWrap.classList.add('dragging');
       el.cassetteWindow?.classList.add('dragging');
-      ctx.player.updateSeekUI(el.seekBar.value);
+      if (wasSeeking) {
+        seekBarDragging = true;
+        ctx.player.updateSeekUI(el.seekBar.value);
+      } else {
+        seekBarDragging = false;
+        const c = clamp(Number(el.seekBar.value) || 0, 0, 1000);
+        el.seekFill.style.width = (c / 10) + '%';
+      }
       if (Number.isFinite(el.audio.duration)) ctx.player.renderCurTime((Number(el.seekBar.value) / 1000) * el.audio.duration, el.audio.duration);
     };
     el.seekBar.onchange = () => {
-      if (Number.isFinite(el.audio.duration)) ctx.player.applySeekSec((Number(el.seekBar.value) / 1000) * el.audio.duration, true);
+      const wasDragging = seekBarDragging;
+      seekBarDragging = false;
       s.seeking = false;
       el.seekWrap.classList.remove('dragging');
       el.cassetteWindow?.classList.remove('dragging');
+      if (Number.isFinite(el.audio.duration)) {
+        ctx.player.applySeekSec((Number(el.seekBar.value) / 1000) * el.audio.duration, true, { animate: !wasDragging });
+      }
     };
   }
 

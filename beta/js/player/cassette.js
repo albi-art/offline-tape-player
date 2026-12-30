@@ -10,10 +10,19 @@
     rMin: 14, rMax: 38,
     gxL: 52, gxR: 388, gy: 108, span: 336
   };
+  const SPOOL_MAX_DURATION_MS = 5000;
+  const SPOOL_BASE_DURATION_MS = 450;
+  const SPOOL_WRAP_MIN_DURATION_MS = 700;
+  const SPOOL_MIN_DELTA = 0.015;
+  const SPOOL_DEG_PER_TAPE = 16200;
+  const SPOOL_DASH_PER_TAPE = 1400;
+  const WRAP_START_MIN = 0.55;
+  const WRAP_END_MAX = 0.35;
+  const WRAP_MIN_DROP = 0.4;
 
   /**
    * @param {Record<string, any>} el
-   * @param {() => { seeking: boolean, curSpeed: number, minimalView?: boolean }} getState
+   * @param {() => { seeking: boolean, curSpeed: number, minimalView?: boolean, uiHidden?: boolean }} getState
    */
   function createCassetteDeck(el, getState) {
     let cassetteProgress = 0;
@@ -22,9 +31,27 @@
     let tapeDashOffset = 0;
     let reelRadiusL = CASSETTE.rMax;
     let reelRadiusR = CASSETTE.rMin;
+    /** @type {{ startMs: number, durationMs: number, fromP: number, targetP: number } | null} */
+    let windAnim = null;
     /** @type {number | undefined} */
     let reelRafId;
     let lastReelFrameMs = 0;
+
+    /**
+     * @param {number} dist
+     * @param {boolean} isWrap
+     */
+    function computeSpoolDurationMs(dist, isWrap) {
+      const scaled = clamp(
+        SPOOL_BASE_DURATION_MS + dist * (SPOOL_MAX_DURATION_MS - SPOOL_BASE_DURATION_MS),
+        SPOOL_BASE_DURATION_MS,
+        SPOOL_MAX_DURATION_MS
+      );
+      if (isWrap && Number.isFinite(el.audio.duration) && el.audio.duration > 0) {
+        return clamp(el.audio.duration * 600, SPOOL_WRAP_MIN_DURATION_MS, scaled);
+      }
+      return scaled;
+    }
 
     function applyReelTransforms() {
       el.reelHubL?.setAttribute('transform', `translate(${CASSETTE.cxL} ${CASSETTE.cy}) rotate(${reelAngleL.toFixed(2)})`);
@@ -33,9 +60,8 @@
     }
 
     /** @param {number} progress */
-    function renderCassetteTape(progress) {
+    function applyTapeGeometry(progress) {
       const p = clamp(progress, 0, 1);
-      const deltaP = p - cassetteProgress;
       cassetteProgress = p;
 
       const rMinSq = CASSETTE.rMin * CASSETTE.rMin;
@@ -67,9 +93,63 @@
       const playedW = CASSETTE.span * p;
       el.tapePlayed?.setAttribute('width', playedW.toFixed(2));
       el.tapePlayhead?.setAttribute('x', (CASSETTE.gxL + playedW - 1).toFixed(2));
+    }
+
+    /**
+     * @param {number} progress
+     * @param {{ animate?: boolean, animateWrap?: boolean }} [opts]
+     */
+    function renderCassetteTape(progress, opts) {
+      const p = clamp(progress, 0, 1);
+      const state = getState();
+      const visible = !document.hidden && !state.minimalView && !state.uiHidden;
+      const allowExplicit = Boolean(opts?.animate && !state.seeking && visible);
+      const allowWrap = Boolean(opts?.animateWrap && !state.seeking && !el.audio.paused && visible);
+
+      if (windAnim) {
+        if (allowExplicit) {
+          const curDir = windAnim.targetP - windAnim.fromP;
+          const nextDir = p - cassetteProgress;
+          const t = windAnim.startMs < 0 ? 0 : clamp((performance.now() - windAnim.startMs) / windAnim.durationMs, 0, 1);
+          if (Math.abs(p - windAnim.targetP) < 0.005) {
+            windAnim.targetP = p;
+            return;
+          }
+          if (t < 0.65 && curDir * nextDir > 0) {
+            windAnim.targetP = p;
+            windAnim.durationMs = Math.max(windAnim.durationMs, computeSpoolDurationMs(Math.abs(p - windAnim.fromP), false));
+            return;
+          }
+          if (Math.abs(p - cassetteProgress) >= SPOOL_MIN_DELTA) {
+            windAnim = { startMs: -1, durationMs: computeSpoolDurationMs(Math.abs(p - cassetteProgress), false), fromP: cassetteProgress, targetP: p };
+            startReelLoop();
+            return;
+          }
+          windAnim = null;
+        } else if (allowWrap) {
+          windAnim.targetP = p;
+          return;
+        } else {
+          windAnim = null;
+        }
+      } else {
+        if (allowExplicit && Math.abs(p - cassetteProgress) >= SPOOL_MIN_DELTA) {
+          windAnim = { startMs: -1, durationMs: computeSpoolDurationMs(Math.abs(p - cassetteProgress), false), fromP: cassetteProgress, targetP: p };
+          startReelLoop();
+          return;
+        }
+        if (allowWrap && cassetteProgress >= WRAP_START_MIN && p <= WRAP_END_MAX && (cassetteProgress - p) >= WRAP_MIN_DROP) {
+          windAnim = { startMs: -1, durationMs: computeSpoolDurationMs(Math.abs(p - cassetteProgress), true), fromP: cassetteProgress, targetP: p };
+          startReelLoop();
+          return;
+        }
+      }
+
+      const deltaP = p - cassetteProgress;
+      applyTapeGeometry(p);
 
       // Wind reels tactilely while user drags the tape seek bar
-      if (getState().seeking && Math.abs(deltaP) > 0.0001) {
+      if (state.seeking && Math.abs(deltaP) > 0.0001) {
         const scrubDeg = deltaP * 900;
         reelAngleL = (reelAngleL - scrubDeg * (CASSETTE.rMax / reelRadiusL)) % 360;
         reelAngleR = (reelAngleR - scrubDeg * (CASSETTE.rMax / reelRadiusR)) % 360;
@@ -78,7 +158,14 @@
       }
     }
 
-    function stopReelLoop() {
+    /** @param {boolean} [snap] */
+    function stopReelLoop(snap = false) {
+      if (windAnim && !snap) return;
+      if (windAnim) {
+        const target = windAnim.targetP;
+        windAnim = null;
+        applyTapeGeometry(target);
+      }
       if (reelRafId !== undefined) {
         cancelAnimationFrame(reelRafId);
         reelRafId = undefined;
@@ -87,18 +174,52 @@
     }
 
     function startReelLoop() {
-      if (reelRafId !== undefined || el.audio.paused || document.hidden || getState().minimalView) return;
+      const initState = getState();
+      if (reelRafId !== undefined || (el.audio.paused && !windAnim) || document.hidden || initState.minimalView || initState.uiHidden) return;
       lastReelFrameMs = performance.now();
       const step = (/** @type {number} */ now) => {
-        const { seeking, curSpeed, minimalView } = getState();
-        if (el.audio.paused || document.hidden || minimalView) {
+        const { seeking, curSpeed, minimalView, uiHidden } = getState();
+        if (document.hidden || minimalView || uiHidden) {
+          if (windAnim) {
+            const target = windAnim.targetP;
+            windAnim = null;
+            applyTapeGeometry(target);
+          }
+          reelRafId = undefined;
+          lastReelFrameMs = 0;
+          return;
+        }
+        if (el.audio.paused && !windAnim) {
           reelRafId = undefined;
           lastReelFrameMs = 0;
           return;
         }
         const dt = Math.min(0.1, Math.max(0, (now - lastReelFrameMs) / 1000));
         lastReelFrameMs = now;
-        if (!seeking) {
+        if (seeking && windAnim) windAnim = null;
+        if (!seeking && windAnim) {
+          if (windAnim.startMs < 0) windAnim.startMs = now;
+          const t = clamp((now - windAnim.startMs) / windAnim.durationMs, 0, 1);
+          const eased = t * t * t * (t * (6 * t - 15) + 10);
+          const nextP = windAnim.fromP + (windAnim.targetP - windAnim.fromP) * eased;
+          const deltaP = nextP - cassetteProgress;
+          applyTapeGeometry(nextP);
+          const forwardBlend = el.audio.paused ? 0 : Math.pow(Math.cos(Math.PI * t), 4);
+          const linearSpeed = 1350 * curSpeed * forwardBlend;
+          const rewDeg = deltaP * SPOOL_DEG_PER_TAPE;
+          reelAngleL = (reelAngleL - (linearSpeed / reelRadiusL) * dt - rewDeg * (CASSETTE.rMax / reelRadiusL)) % 360;
+          reelAngleR = (reelAngleR - (linearSpeed / reelRadiusR) * dt - rewDeg * (CASSETTE.rMax / reelRadiusR)) % 360;
+          tapeDashOffset = (tapeDashOffset - 22 * curSpeed * forwardBlend * dt - deltaP * SPOOL_DASH_PER_TAPE) % 120;
+          applyReelTransforms();
+          if (t >= 1) {
+            windAnim = null;
+            if (el.audio.paused) {
+              reelRafId = undefined;
+              lastReelFrameMs = 0;
+              return;
+            }
+          }
+        } else if (!seeking && !el.audio.paused) {
           const linearSpeed = 1350 * curSpeed;
           reelAngleL = (reelAngleL - (linearSpeed / reelRadiusL) * dt) % 360;
           reelAngleR = (reelAngleR - (linearSpeed / reelRadiusR) * dt) % 360;

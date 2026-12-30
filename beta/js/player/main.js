@@ -89,7 +89,7 @@
 
     const { renderCassetteTape, startReelLoop, stopReelLoop } = createCassetteDeck(
       el,
-      () => ({ seeking: s.seeking, curSpeed: s.curSpeed, minimalView: s.minimalView })
+      () => ({ seeking: s.seeking, curSpeed: s.curSpeed, minimalView: s.minimalView, uiHidden: s.uiHidden })
     );
 
     function getTargetAudioVolume() {
@@ -281,7 +281,7 @@
         }
       }
       renderCurTime(initPos, savedD);
-      updateSeekUI(savedD > 0 ? (initPos / savedD) * 1000 : 0);
+      updateSeekUI(savedD > 0 ? (initPos / savedD) * 1000 : 0, { animate: !s.applyingFolder });
       renderDuration();
 
       if ('mediaSession' in navigator) {
@@ -306,7 +306,7 @@
             : (savedT > 0 ? ctx.library.resolveEffectivePos(savedT, el.audio.duration, origTs) : (el.audio.currentTime || 0)));
         el.audio.currentTime = pos;
         renderCurTime(pos, el.audio.duration);
-        updateSeekUI(el.audio.duration > 0 ? (pos / el.audio.duration) * 1000 : 0);
+        updateSeekUI(el.audio.duration > 0 ? (pos / el.audio.duration) * 1000 : 0, { animate: !s.applyingFolder });
         if (!s.applyingFolder) {
           if (s.radioOn) ctx.library.saveLastTrack(tr.id, savedT, { updateCache: false });
           else ctx.library.saveLastTrack(tr.id, pos);
@@ -348,7 +348,7 @@
         clearTimeout(deckInfoFlashTimer);
         deckInfoFlashTimer = undefined;
         el.playerCard?.classList.remove('deck-info-flash');
-        stopReelLoop();
+        stopReelLoop(true);
       } else {
         clearTimeout(minimalTimeFlashTimer);
         minimalTimeFlashTimer = undefined;
@@ -375,7 +375,7 @@
         }
         el.obsPopup?.classList.remove('open');
         ui.hideTooltip?.();
-        stopReelLoop();
+        stopReelLoop(true);
       } else if (!s.minimalView && !el.audio.paused) {
         startReelLoop();
       }
@@ -383,12 +383,15 @@
       ctx.timers?.updateSleepBarUI?.();
     }
 
-    /** @param {number | string} permille */
-    function updateSeekUI(permille) {
+    /**
+     * @param {number | string} permille
+     * @param {{ animate?: boolean, animateWrap?: boolean }} [opts]
+     */
+    function updateSeekUI(permille, opts) {
       const c = clamp(Number(permille) || 0, 0, 1000);
       el.seekBar.value = String(Math.round(c));
       el.seekFill.style.width = (c / 10) + '%';
-      renderCassetteTape(c / 1000);
+      renderCassetteTape(c / 1000, opts);
     }
 
     /** @param {number} idx */
@@ -439,15 +442,16 @@
     /**
      * @param {number} sec
      * @param {boolean} [persist]
+     * @param {{ animate?: boolean }} [seekOpts]
      */
-    function applySeekSec(sec, persist = true) {
+    function applySeekSec(sec, persist = true, seekOpts) {
       if (s.curIdx < 0 || !s.tracks[s.curIdx] || !el.audio.src) return;
       if (persist) ctx.modes.exitRadioIfActive();
       const dur = getTrackDuration(s.curIdx);
       const pos = dur > 0 ? clamp(sec, 0, dur) : Math.max(0, sec);
       el.audio.currentTime = pos;
       renderCurTime(pos, dur);
-      if (dur > 0) updateSeekUI((pos / dur) * 1000);
+      if (dur > 0) updateSeekUI((pos / dur) * 1000, { animate: seekOpts?.animate !== false });
       if (persist) ctx.library.saveLastTrack(s.tracks[s.curIdx].id, pos);
       ctx.playlist.updatePlaylistItem(s.curIdx);
       syncMediaPosition();
