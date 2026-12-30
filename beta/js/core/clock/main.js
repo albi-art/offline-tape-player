@@ -118,7 +118,7 @@
       const totalMins = Math.floor(elapsedMs / 60000);
       const dayMins = totalMins % 1440;
       const hoursPhase = dayMins >= 60;
-      const minLit = hoursPhase ? 0 : Math.floor(dayMins / 10);
+      const minLit = hoursPhase ? 0 : Math.floor((dayMins + 5) / 10);
       const roundedHours = Math.floor((dayMins + 30) / 60);
       const hourLit = hoursPhase ? ((roundedHours - 1) % 3) + 1 : 0;
       return { active: true, hoursPhase, hourLit, minLit, elapsedMs };

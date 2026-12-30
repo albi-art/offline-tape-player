@@ -977,11 +977,17 @@ test('[beta/index.html] clock 2-o-clock pusher toggles 6-segment elapsed interva
   assert.equal(clockSegH.getAttribute('transform'), clockHandH.getAttribute('transform'));
   assert.equal(clockSegM.getAttribute('transform'), clockHandM.getAttribute('transform'));
 
-  // Exact two-phase segment checks: <1h fills 6×10m minute hand; >=1h turns minute hand solid dim (elapsed-hours) and rounds hours half-up (mod 3)
+  // Exact two-phase segment checks: <1h rounds minutes half-up to nearest 10m (6×10m); >=1h turns minute hand solid dim (elapsed-hours) and rounds hours half-up (mod 3)
   const cases = [
     [0, false, 0, 0],
-    [10, false, 0, 1],
-    [59, false, 0, 5],
+    [4, false, 0, 0],   // 4m -> 0
+    [5, false, 0, 1],   // 5m -> ~10m -> 1
+    [14, false, 0, 1],  // 14m -> ~10m -> 1
+    [15, false, 0, 2],  // 15m -> ~20m -> 2
+    [17, false, 0, 2],  // 17m -> ~20m -> 2
+    [54, false, 0, 5],  // 54m -> ~50m -> 5
+    [55, false, 0, 6],  // 55m -> ~60m -> 6
+    [59, false, 0, 6],  // 59m -> ~60m -> 6
     [60, true, 1, 0],   // 1h 00m -> 1
     [89, true, 1, 0],   // 1h 29m -> 1
     [90, true, 2, 0],   // 1h 30m -> 2
