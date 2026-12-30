@@ -16,7 +16,7 @@
   const CAL_YEAR_LABEL_DAYS = 330;
   const CAL_PREVIEW_MS = 2400;
   const SWIPE_ACTIVATE_PX = 10;
-  const PUSHER_HOLD_MS = 400;
+  const PUSHER_CANCEL_ARM_MS = 2500;
   const PUSHER_DRAG_PX = 10;
   const PUSHER_STEP_PX = 18;
   const PUSHER_STEP_MINS = 10;
@@ -48,6 +48,8 @@
     let calPreviewOffset = 0;
     let lastAwaySec = 0;
     let lastAwayAtMs = 0;
+    let pusherCancelArmed = false;
+    const disarmPusherCancel = () => { pusherCancelArmed = false; timers.clear('pusherCancelArm'); };
     let eqSwipeId = -1;
 
     /** @param {number} sec @param {number} [nowMs] */
@@ -172,7 +174,7 @@
       }
       if (el.clockPusher) {
         const tip = seg.active
-          ? `Elapsed: ${formatElapsedDuration(seg.elapsedMs)} · Hold: Reset`
+          ? `Elapsed: ${formatElapsedDuration(seg.elapsedMs)} · 2× Tap: Reset`
           : 'Tap: Start (W) · Drag: -10..60m';
         if (ctx.ui?.setTip) ctx.ui.setTip(el.clockPusher, tip);
         else el.clockPusher.setAttribute?.('data-tip', tip);
@@ -182,6 +184,7 @@
 
     /** @param {number} [nowMs] @param {{ announce?: boolean }} [opts] */
     function startElapsedInterval(nowMs = Date.now(), { announce = true } = {}) {
+      disarmPusherCancel();
       elapsedStartMs = nowMs;
       saveWatchState({ elapsed: nowMs });
       updateElapsedHandsUI(nowMs);
@@ -191,6 +194,7 @@
 
     /** @param {boolean} [announce] */
     function stopElapsedInterval(announce = true) {
+      disarmPusherCancel();
       const prevMs = elapsedStartMs > 0 ? Math.max(0, Date.now() - elapsedStartMs) : 0;
       elapsedStartMs = 0;
       saveWatchState({ elapsed: 0 });
@@ -234,8 +238,18 @@
         showToast(awaySec > 0 ? `Interval: 0m · Away ${formatCompactDuration(awaySec)}` : 'Interval: 0m', awaySec > 0 ? 3500 : 1500);
         return;
       }
+      if (pusherCancelArmed) {
+        disarmPusherCancel();
+        stopElapsedInterval(true);
+        return;
+      }
+      pusherCancelArmed = true;
+      timers.set('pusherCancelArm', disarmPusherCancel, PUSHER_CANCEL_ARM_MS);
       const durStr = formatElapsedDuration(Date.now() - elapsedStartMs);
-      showToast(awaySec > 0 ? `Interval · ${durStr} · Away ${formatCompactDuration(awaySec)}` : `Interval · ${durStr}`, awaySec > 0 ? 3500 : 2200);
+      showToast(
+        awaySec > 0 ? `Interval · ${durStr} · Away ${formatCompactDuration(awaySec)}` : `Interval · ${durStr} · Tap again to reset`,
+        awaySec > 0 ? 3500 : PUSHER_CANCEL_ARM_MS
+      );
     }
 
     function updateAnalogClock(date = new Date()) {
@@ -781,7 +795,6 @@
         let pusherStartX = 0;
         let pusherStartY = 0;
         let pusherDragged = false;
-        let pusherHeld = false;
         let pusherWasRunning = false;
         let pusherWasShownOnDown = false;
         let pusherNowMs = 0;
@@ -797,7 +810,6 @@
           e.stopPropagation();
           hideCalDay();
           getSharedAudioCtx();
-          timers.clear('pusherHold');
           timers.clear('pusherWheel');
           if (pusherWheelMins > 0) {
             pusherWheelMins = 0;
@@ -809,38 +821,20 @@
           pusherStartX = e.clientX || 0;
           pusherStartY = e.clientY || 0;
           pusherDragged = false;
-          pusherHeld = false;
           pusherWasRunning = elapsedStartMs > 0;
           pusherWasShownOnDown = el.clockPusher.classList.contains('shown');
           pusherNowMs = Date.now();
           pusherMins = 0;
           alarmCtrl.showClockCrown(0, 'pusher');
-          if (pusherWasShownOnDown) {
-            el.clockPusher.classList.add('holding');
-            timers.set('pusherHold', () => {
-              if (pusherPointerId !== pid || pusherDragged) return;
-              pusherHeld = true;
-              suppressPusherClick = true;
-              el.clockPusher?.classList.remove('holding');
-              if (elapsedStartMs > 0) {
-                stopElapsedInterval(true);
-                alarmCtrl.showClockCrown(2500, 'pusher');
-              } else {
-                tapElapsedPusher();
-              }
-            }, PUSHER_HOLD_MS);
-          }
           try { el.clockPusher.setPointerCapture?.(pid); } catch {}
         });
         const handlePusherMove = (/** @type {PointerEvent} */ e) => {
-          if (pusherPointerId === -1 || (e.pointerId ?? 0) !== pusherPointerId || pusherHeld) return;
+          if (pusherPointerId === -1 || (e.pointerId ?? 0) !== pusherPointerId) return;
           const dx = (e.clientX || 0) - pusherStartX;
           const dy = (e.clientY || 0) - pusherStartY;
           const justStarted = !pusherDragged;
           if (justStarted) {
             if (Math.hypot(dx, dy) < PUSHER_DRAG_PX) return;
-            timers.clear('pusherHold');
-            el.clockPusher?.classList.remove('holding');
             if (pusherWasRunning) {
               suppressPusherClick = true;
               return;
@@ -866,15 +860,12 @@
         const finishPusherPointer = (/** @type {PointerEvent} */ e, /** @type {boolean} */ cancelled) => {
           const pid = e.pointerId ?? 0;
           if (pusherPointerId === -1 || pid !== pusherPointerId) return;
-          timers.clear('pusherHold');
           const wasDragged = pusherDragged;
-          const wasHeld = pusherHeld;
           const commitMins = pusherMins;
           pusherPointerId = -1;
           pusherDragged = false;
-          pusherHeld = false;
           pusherMins = 0;
-          el.clockPusher?.classList.remove('holding', 'dragging');
+          el.clockPusher?.classList.remove('dragging');
           try { if (el.clockPusher?.hasPointerCapture?.(pid)) el.clockPusher.releasePointerCapture(pid); } catch {}
           if (wasDragged) {
             if (!cancelled && commitMins > 0) {
@@ -886,9 +877,6 @@
             }
             scheduleClearSuppress();
             alarmCtrl.showClockCrown(2500, 'pusher');
-          } else if (wasHeld) {
-            suppressPusherClick = true;
-            scheduleClearSuppress();
           } else {
             if (!pusherWasShownOnDown) {
               suppressPusherClick = true;

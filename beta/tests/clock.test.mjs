@@ -1017,10 +1017,10 @@ test('[beta/index.html] clock 2-o-clock pusher toggles 6-segment elapsed interva
 
   // Multi-day tooltip/toast formatting keeps minutes with '·' separator
   const tipCases = [
-    [1440, 'Elapsed: 1d · Hold: Reset'],
-    [1460, 'Elapsed: 1d · 20m · Hold: Reset'],
-    [1500, 'Elapsed: 1d · 1h · Hold: Reset'],
-    [31 * 1440 + 13 * 60 + 24, 'Elapsed: 31d · 13h 24m · Hold: Reset']
+    [1440, 'Elapsed: 1d · 2× Tap: Reset'],
+    [1460, 'Elapsed: 1d · 20m · 2× Tap: Reset'],
+    [1500, 'Elapsed: 1d · 1h · 2× Tap: Reset'],
+    [31 * 1440 + 13 * 60 + 24, 'Elapsed: 31d · 13h 24m · 2× Tap: Reset']
   ];
   for (const [mins, expTip] of tipCases) {
     clockCtrl.updateAnalogClock(new Date(startTs + mins * 60000));
@@ -1031,20 +1031,34 @@ test('[beta/index.html] clock 2-o-clock pusher toggles 6-segment elapsed interva
   const freshCtrl = window.TapeBeta.clock.createClockController(makeCtx());
   assert.equal(freshCtrl.getState().elapsedStartMs, startTs);
 
-  // After auto-hide, first click only reveals pusher; repeated clicks while shown peek duration and NEVER reset accidentally
+  // After auto-hide, first click only reveals pusher; single click arms reset, timeout disarms cleanly
   toasts.length = 0;
   advanceTime(90 * 60000);
   clockPusher.emit('click');
   assert.equal(clockPusher.classList.contains('shown'), true);
   clockPusher.emit('click');
+  assert.equal(clockCtrl.getState().elapsedStartMs, startTs);
+  assert.deepEqual(toasts, ['Interval · 1h 30m · Tap again to reset']);
+  advanceTime(2600);
+  clockPusher.emit('click');
+  assert.equal(clockPusher.classList.contains('shown'), true);
   clockPusher.emit('click');
   assert.equal(clockCtrl.getState().elapsedStartMs, startTs);
-  assert.deepEqual(toasts, ['Interval · 1h 30m', 'Interval · 1h 30m']);
+  assert.equal(toasts[toasts.length - 1], 'Interval · 1h 30m · Tap again to reset');
 
-  // Hold (400ms) stops/resets interval and clears localStorage; next tap starts fresh
+  // Holding (420ms) no longer resets interval
+  advanceTime(2600);
+  clockPusher.emit('click');
   clockPusher.emit('pointerdown', { pointerType: 'touch', button: 0 });
   advanceTime(420);
   clockPusher.emit('pointerup', { pointerType: 'touch', button: 0 });
+  assert.equal(clockCtrl.getState().elapsedStartMs, startTs);
+
+  // Two taps within 2500ms reset interval and clear localStorage; next tap starts fresh
+  advanceTime(1);
+  clockPusher.emit('click');
+  assert.equal(clockCtrl.getState().elapsedStartMs, startTs);
+  clockPusher.emit('click');
   assert.equal(clockCtrl.getState().elapsedStartMs, 0);
   assert.equal(window.localStorage.getItem('tape_watch'), null);
   assert.equal(clockFace.classList.contains('elapsed-mode'), false);
@@ -2004,7 +2018,7 @@ test('[beta/index.html] winding ticks + haptics on crown/pusher and Away toast o
   assert.equal(toasts[toasts.length - 1], 'Interval: 0m · Away 18m');
   toasts.length = 0;
   clockCtrl.tapElapsedPusher();
-  assert.equal(toasts[toasts.length - 1], 'Interval · 0m');
+  assert.equal(toasts[toasts.length - 1], 'Interval · 0m · Tap again to reset');
   clockCtrl.stopElapsedInterval(false);
 
   // 6. Away duration expires after 15 minutes
