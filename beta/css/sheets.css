@@ -213,7 +213,6 @@
   display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
 }
 .active-dot-btn:hover { background-color: var(--border-hi); }
-.active-dot-btn.active { background-color: var(--accent-soft); }
 .track-item.active .active-dot-btn, .track-item:hover .active-dot-btn, .active-dot-btn:hover { color: var(--text); }
 
 @media (hover: none) {
