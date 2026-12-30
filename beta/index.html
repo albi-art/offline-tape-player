@@ -372,6 +372,28 @@
     <div class="qr-actions-row" id="qrActionsRow">
       <button type="button" class="qr-zip-btn" id="qrShareZipBtn">Prepare .zip</button>
       <button type="button" class="qr-zip-btn" id="qrShareSessionBtn" style="display:none;">Share session</button>
+      <button type="button" class="qr-zip-btn" id="qrSharePrefsBtn" style="display:none;">Share prefs</button>
+    </div>
+  </div>
+</div>
+
+<div class="qr-popup" id="prefsPrompt" role="dialog" aria-modal="true" aria-label="Import Prefs">
+  <div class="qr-popup-card">
+    <div class="qr-popup-header">
+      <span class="qr-popup-title">Import prefs?</span>
+      <button type="button" class="qr-close-btn" id="prefsCloseBtn" aria-label="Close">×</button>
+    </div>
+    <div class="prefs-check-grid" id="prefsCheckGrid">
+      <label class="paste-radio-check" data-pref-sec="view"><input type="checkbox" value="view" checked><span>View</span></label>
+      <label class="paste-radio-check" data-pref-sec="clock"><input type="checkbox" value="clock" checked><span>Clock</span></label>
+      <label class="paste-radio-check" data-pref-sec="ambient"><input type="checkbox" value="ambient" checked><span>Ambient</span></label>
+      <label class="paste-radio-check" data-pref-sec="obsidian"><input type="checkbox" value="obsidian" checked><span>Obsidian</span></label>
+      <label class="paste-radio-check" data-pref-sec="audio"><input type="checkbox" value="audio" checked><span>Audio</span></label>
+      <label class="paste-radio-check" data-pref-sec="playback"><input type="checkbox" value="playback" checked><span>Playback</span></label>
+    </div>
+    <div class="prefs-prompt-actions">
+      <button type="button" class="paste-act-btn" id="prefsCancelBtn">Cancel</button>
+      <button type="button" class="paste-act-btn primary" id="prefsApplyBtn">Apply</button>
     </div>
   </div>
 </div>
@@ -408,6 +430,7 @@
 <script defer src="../assets/vendor/qrcode.min.js"></script>
 <script defer src="js/utils/common.js"></script>
 <script defer src="js/utils/session.js"></script>
+<script defer src="js/utils/prefs.js"></script>
 <script defer src="js/utils/markdown.js"></script>
 <script defer src="js/player/cassette.js"></script>
 <script defer src="js/core/ui.js"></script>

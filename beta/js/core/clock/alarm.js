@@ -53,7 +53,7 @@
   /** @param {any} deps */
   function createAlarmController(deps) {
     const {
-      el, ctx, getState, TIMER_NOTES_KEY, getSharedAudioCtx, getTargetAudioVolume,
+      el, ctx, getState, TIMER_NOTES_KEY, PREFS_KEY = 'tape_prefs', getSharedAudioCtx, getTargetAudioVolume,
       rampAudioVolume, syncBgNoiseVolume, showSheetPulse, showToast, showTimerNoteToast
     } = deps;
     const timers = createTimerBag();
@@ -258,7 +258,15 @@
 
     /** @returns {string[]} */
     function loadSavedTimerNotes() {
-      const raw = storage.getJson(TIMER_NOTES_KEY);
+      const prefs = PREFS_KEY ? storage.getJson(PREFS_KEY) : null;
+      const fromPrefs = prefs && typeof prefs === 'object' && prefs.clock && typeof prefs.clock === 'object'
+        ? prefs.clock.notes
+        : undefined;
+      const fromLegacy = TIMER_NOTES_KEY ? storage.getJson(TIMER_NOTES_KEY) : undefined;
+      const fromState = ctx?.state?.savedTimerNotes;
+      const raw = Array.isArray(fromPrefs)
+        ? fromPrefs
+        : (Array.isArray(fromLegacy) ? fromLegacy : (Array.isArray(fromState) ? fromState : []));
       if (!Array.isArray(raw)) return [];
       /** @type {string[]} */
       const out = [];
@@ -276,7 +284,29 @@
     }
 
     /** @param {string[]} list */
-    const persistSavedTimerNotes = (list) => (list.length ? storage.setJson(TIMER_NOTES_KEY, list) : storage.del(TIMER_NOTES_KEY));
+    const persistSavedTimerNotes = (list) => {
+      if (ctx?.state) ctx.state.savedTimerNotes = list;
+      if (ctx?.library?.buildPrefsObject) {
+        ctx.library.savePrefs();
+        return;
+      }
+      if (PREFS_KEY) {
+        const rawPrev = storage.getJson(PREFS_KEY);
+        /** @type {Record<string, any>} */
+        const prev = rawPrev && typeof rawPrev === 'object' && !Array.isArray(rawPrev) ? { ...rawPrev } : {};
+        /** @type {Record<string, any>} */
+        const clockObj = prev.clock === true
+          ? { on: true }
+          : (prev.clock && typeof prev.clock === 'object' && !Array.isArray(prev.clock) ? { ...prev.clock } : {});
+        if (list.length) clockObj.notes = list;
+        else delete clockObj.notes;
+        if (Object.keys(clockObj).length) prev.clock = clockObj;
+        else delete prev.clock;
+        if (Object.keys(prev).length) storage.setJson(PREFS_KEY, prev);
+        else storage.del(PREFS_KEY);
+      }
+      if (TIMER_NOTES_KEY) storage.del(TIMER_NOTES_KEY);
+    };
     /** @param {string} raw */
     const isTimerNoteSaved = (raw) => {
       const clean = normalizeTimerNote(raw);

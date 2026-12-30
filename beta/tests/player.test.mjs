@@ -65,12 +65,12 @@ test('[beta/index.html] minimal view toggles cassette visibility and persists in
   api.setMinimalView(true, true);
   assert.equal(api.getMinimalView(), true);
   assert.equal(api.el.cassetteWindow.classList.contains('minimal'), true);
-  assert.equal(JSON.parse(window.localStorage.getItem('tape_prefs')).minimal, true);
+  assert.equal(JSON.parse(window.localStorage.getItem('tape_prefs')).view.mode, 1);
 
   api.setMinimalView(false, true);
   assert.equal(api.getMinimalView(), false);
   assert.equal(api.el.cassetteWindow.classList.contains('minimal'), false);
-  assert.equal(JSON.parse(window.localStorage.getItem('tape_prefs')).minimal, false);
+  assert.equal(JSON.parse(window.localStorage.getItem('tape_prefs') || '{}').view?.mode, undefined);
 });
 
 test('[beta/index.html] track loop toggles audio.loop, shows indicator, persists in tape_prefs, and yields to End-of-track sleep', () => {
@@ -83,7 +83,7 @@ test('[beta/index.html] track loop toggles audio.loop, shows indicator, persists
   assert.equal(api.getLoopOn(), true);
   assert.equal(api.el.audio.loop, true);
   assert.ok(api.el.durTime.textContent.startsWith('↻ '));
-  assert.equal(JSON.parse(window.localStorage.getItem('tape_prefs')).loop, true);
+  assert.equal(JSON.parse(window.localStorage.getItem('tape_prefs')).playback.loop, true);
 
   // End-of-track sleep timer temporarily disables audio.loop so track can finish
   api.setSleepTimer('end');
@@ -93,7 +93,7 @@ test('[beta/index.html] track loop toggles audio.loop, shows indicator, persists
 
   api.setLoop(false, true);
   assert.equal(api.el.audio.loop, false);
-  assert.equal(JSON.parse(window.localStorage.getItem('tape_prefs')).loop, false);
+  assert.equal(JSON.parse(window.localStorage.getItem('tape_prefs') || '{}').playback?.loop, undefined);
 });
 
 test('[beta/index.html] Radio base offset always uses tape_init (0 if missing) and never double-drifts from live progress', () => {
@@ -124,13 +124,15 @@ test('[beta/index.html] right reel Obsidian note arms on unset first click, open
   api.openObsidianModal();
   assert.equal(api.el.obsPopup.classList.contains('open'), true);
 
-  // Save persists to tape_obsidian and opens URI on single click
+  // Save persists to tape_prefs.obsidian and opens URI on single click
   api.saveObsidianConfig('Podcasts', '# Quotes');
-  assert.deepEqual(JSON.parse(window.localStorage.getItem('tape_obsidian')), { note: 'Podcasts', heading: 'Quotes' });
+  assert.deepEqual(JSON.parse(window.localStorage.getItem('tape_prefs')).obsidian, { note: 'Podcasts', heading: 'Quotes' });
+  assert.equal(window.localStorage.getItem('tape_obsidian'), null);
   assert.equal(api.openObsidianNote(), 'obsidian://open?file=Podcasts%23Quotes');
 
-  // Clearing removes key
+  // Clearing removes obsidian from tape_prefs
   api.saveObsidianConfig('', '');
+  assert.equal(JSON.parse(window.localStorage.getItem('tape_prefs') || '{}').obsidian, undefined);
   assert.equal(window.localStorage.getItem('tape_obsidian'), null);
 
   // Markdown allows obsidian:// links
@@ -189,7 +191,7 @@ test('[beta/index.html] right reel Obsidian note arms on unset first click, open
   // Explicitly saved empty fields -> persists flag and opens immediately even outside Clean Mode
   obsState.appClean = false;
   obsCtrl.saveObsidianConfig('', '', { explicit: true });
-  assert.deepEqual(JSON.parse(win2.localStorage.getItem('tape_obsidian')), { note: '', heading: '', empty: true });
+  assert.deepEqual(JSON.parse(win2.localStorage.getItem('tape_obsidian')), { empty: true });
   obsCtrl.loadObsidianConfig();
   assert.equal(obsCtrl.openObsidianNote(), 'obsidian://open');
   assert.equal(toasts.length, 0);
@@ -379,7 +381,7 @@ test('[beta/index.html] Radio sync preserves ms precision, ignores <2s HTTP Date
 
   stepModes.nudgeRadioOffset(-50); // 0 -> -50ms
   assert.equal(libState.radioOffsetMs, -50);
-  assert.equal(JSON.parse(window.localStorage.getItem('tape_prefs')).radioOffset, -50);
+  assert.equal(JSON.parse(window.localStorage.getItem('tape_prefs')).playback.radioOffset, -50);
   assert.ok(Math.abs(lastSeek - 19.95) < 0.005);
   assert.equal(stepModes.formatRadioOffsetLabel(), 'Radio · -50ms');
   assert.equal(api.el.radioOffsetThumb.style.left, '48.8%');
@@ -387,7 +389,7 @@ test('[beta/index.html] Radio sync preserves ms precision, ignores <2s HTTP Date
 
   stepModes.setRadioOffset(420, false); // snaps to +400ms without persisting
   assert.equal(libState.radioOffsetMs, 400);
-  assert.equal(JSON.parse(window.localStorage.getItem('tape_prefs')).radioOffset, -50);
+  assert.equal(JSON.parse(window.localStorage.getItem('tape_prefs')).playback.radioOffset, -50);
   assert.ok(Math.abs(lastSeek - 20.40) < 0.005);
   assert.equal(stepModes.formatRadioOffsetLabel(), 'Radio · +400ms');
   assert.equal(api.el.radioOffsetThumb.style.left, '50%');
@@ -405,7 +407,7 @@ test('[beta/index.html] Radio sync preserves ms precision, ignores <2s HTTP Date
 
   stepModes.resetRadioOffset(); // 0ms
   assert.equal(libState.radioOffsetMs, 0);
-  assert.equal(JSON.parse(window.localStorage.getItem('tape_prefs')).radioOffset, undefined);
+  assert.equal(JSON.parse(window.localStorage.getItem('tape_prefs') || '{}').playback?.radioOffset, undefined);
   assert.ok(Math.abs(lastSeek - 20.00) < 0.005);
   assert.equal(stepModes.formatRadioOffsetLabel(), 'Radio · 0ms');
   assert.equal(api.el.radioOffsetThumb.style.left, 'calc(50% - 2px)');
@@ -896,7 +898,7 @@ test('[beta/index.html] background horizontal swipe changes session color, left 
   const savedColor = window.document.body.style.backgroundColor;
   const savedHue = window.sessionStorage.getItem('tape_bg_color');
   assert.ok(savedHue !== null && Number.isFinite(Number(savedHue)));
-  assert.equal(JSON.parse(window.localStorage.getItem('tape_prefs')).bgLastColor, Number(savedHue));
+  assert.equal(JSON.parse(window.localStorage.getItem('tape_prefs')).view.bgHue, Number(savedHue));
   assert.equal(window.localStorage.getItem('tape_bg_last_color'), null);
   assert.equal(state.bgLastColorHue, Number(savedHue));
   assert.equal(api.el.bgColorPop.classList.contains('has-last-color'), true);
@@ -936,7 +938,7 @@ test('[beta/index.html] background horizontal swipe changes session color, left 
   emitWin('pointerup', { pointerId: 30, clientX: blackStripLeft + 204 * 0.965, clientY: 300 });
   assert.equal(api.el.bgColorPop.classList.contains('blacking'), false);
   assert.equal(state.bgMode, 'black');
-  assert.equal(JSON.parse(window.localStorage.getItem('tape_prefs')).bgMode, 'black');
+  assert.equal(JSON.parse(window.localStorage.getItem('tape_prefs')).view.bg, 'black');
   assert.equal(window.document.body.style.backgroundColor, '#000000');
   assert.equal(rootStyle.getPropertyValue('--bg'), '#000000');
   assert.equal(state.bgColorHue, Number(savedHue));
@@ -950,18 +952,18 @@ test('[beta/index.html] background horizontal swipe changes session color, left 
   assert.equal(window.document.body.style.backgroundColor, '');
   assert.equal(state.bgColorHue, null);
   assert.equal(state.bgMode, 'color');
-  assert.equal(JSON.parse(window.localStorage.getItem('tape_prefs')).bgMode, undefined);
+  assert.equal(JSON.parse(window.localStorage.getItem('tape_prefs') || '{}').view?.bg, undefined);
   for (const prop of ['--bg', '--surface', '--surface-2', '--text', '--muted', '--accent', '--accent-hi']) {
     assert.equal(rootStyle.getPropertyValue(prop), '', `Expected ${prop} to be cleared on reset`);
   }
   assert.equal(window.sessionStorage.getItem('tape_bg_color'), null);
-  assert.equal(JSON.parse(window.localStorage.getItem('tape_prefs')).bgLastColor, Number(savedHue));
+  assert.equal(JSON.parse(window.localStorage.getItem('tape_prefs')).view.bgHue, Number(savedHue));
   assert.equal(window.localStorage.getItem('tape_bg_last_color'), null);
   assert.ok(toasts.includes('Background: Default'));
 
   // Legacy bgBlack: true migrates to bgMode: 'black' on loadPrefs
-  const legacyPrefs = JSON.parse(window.localStorage.getItem('tape_prefs'));
-  delete legacyPrefs.bgMode;
+  const legacyPrefs = JSON.parse(window.localStorage.getItem('tape_prefs') || '{}');
+  if (legacyPrefs.view) delete legacyPrefs.view.bg;
   legacyPrefs.bgBlack = true;
   window.localStorage.setItem('tape_prefs', JSON.stringify(legacyPrefs));
   state.bgMode = 'color';
@@ -995,7 +997,7 @@ test('[beta/index.html] background horizontal swipe changes session color, left 
   assert.equal(api.el.bgColorPop.classList.contains('graying'), true);
   emitWin('pointerup', { pointerId: 3, clientX: stripLeft + 204 * 0.794, clientY: 300 });
   assert.equal(state.bgMode, 'black');
-  assert.equal(JSON.parse(window.localStorage.getItem('tape_prefs')).bgMode, 'black');
+  assert.equal(JSON.parse(window.localStorage.getItem('tape_prefs')).view.bg, 'black');
   const brightGrayLevel = window.TapeBeta.utils.parseGrayLevel(state.bgColorHue);
   assert.ok(brightGrayLevel !== null && brightGrayLevel <= 5, `Expected bright gray level, got ${state.bgColorHue}`);
   assert.equal(window.document.body.style.backgroundColor, '#000000');
@@ -1005,10 +1007,10 @@ test('[beta/index.html] background horizontal swipe changes session color, left 
   }
   // Reset turns bgMode back to 'color' so gray background renders normally
   ctx.ui.setBgMode('color', true);
-  assert.equal(JSON.parse(window.localStorage.getItem('tape_prefs')).bgMode, undefined);
+  assert.equal(JSON.parse(window.localStorage.getItem('tape_prefs') || '{}').view?.bg, undefined);
   assert.equal(window.document.body.style.backgroundColor, 'rgb(8, 8, 8)');
   assert.equal(window.sessionStorage.getItem('tape_bg_color'), state.bgColorHue);
-  assert.equal(JSON.parse(window.localStorage.getItem('tape_prefs')).bgLastColor, Number(savedHue));
+  assert.equal(JSON.parse(window.localStorage.getItem('tape_prefs')).view.bgHue, Number(savedHue));
   assert.equal(window.localStorage.getItem('tape_bg_last_color'), null);
   ctx.ui.setBgColor(null, false);
   ctx.ui.loadBgColor();
@@ -1071,7 +1073,7 @@ test('[beta/index.html] background horizontal swipe changes session color, left 
   emitWin('pointerup', { pointerId: 40, clientX: imgStripLeft + 204 * 0.965, clientY: 300 });
   assert.equal(api.el.bgColorPop.classList.contains('imaging'), false);
   assert.equal(state.bgMode, 'folder');
-  assert.equal(JSON.parse(window.localStorage.getItem('tape_prefs')).bgMode, 'folder');
+  assert.equal(JSON.parse(window.localStorage.getItem('tape_prefs')).view.bg, 'folder');
   assert.equal(window.document.body.classList.contains('has-folder-bg'), true);
   assert.equal(rootStyle.getPropertyValue('--accent'), savedAccent);
 
@@ -1100,7 +1102,7 @@ test('[beta/index.html] background horizontal swipe changes session color, left 
   assert.equal(api.el.bgColorPop.classList.contains('blacking'), true);
   emitWin('pointerup', { pointerId: 42, clientX: imgBlackLeft + 204 * 0.9125, clientY: 300 });
   assert.equal(state.bgMode, 'black');
-  assert.equal(JSON.parse(window.localStorage.getItem('tape_prefs')).bgMode, 'black');
+  assert.equal(JSON.parse(window.localStorage.getItem('tape_prefs')).view.bg, 'black');
   assert.equal(window.document.body.classList.contains('has-folder-bg'), false);
   assert.equal(rootStyle.getPropertyValue('--accent'), accentBeforeBlack);
 
@@ -1113,7 +1115,7 @@ test('[beta/index.html] background horizontal swipe changes session color, left 
   assert.equal(api.el.bgColorPop.classList.contains('resetting'), true);
   emitWin('pointerup', { pointerId: 43, clientX: 100, clientY: 300 });
   assert.equal(state.bgMode, 'color');
-  assert.equal(JSON.parse(window.localStorage.getItem('tape_prefs')).bgMode, undefined);
+  assert.equal(JSON.parse(window.localStorage.getItem('tape_prefs') || '{}').view?.bg, undefined);
   assert.equal(state.bgColorHue, null);
   assert.equal(window.document.body.classList.contains('has-folder-bg'), false);
   assert.equal(api.el.bgColorPop.classList.contains('has-custom-bg-image'), true);
@@ -1127,7 +1129,7 @@ test('[beta/index.html] background horizontal swipe changes session color, left 
   emitWin('pointerup', { pointerId: 44, clientX: customStripLeft + 204 * 0.1225, clientY: 300 });
   assert.equal(api.el.bgColorPop.classList.contains('custom-imaging'), false);
   assert.equal(state.bgMode, 'custom');
-  assert.equal(JSON.parse(window.localStorage.getItem('tape_prefs')).bgMode, 'custom');
+  assert.equal(JSON.parse(window.localStorage.getItem('tape_prefs')).view.bg, 'custom');
   assert.equal(window.document.body.classList.contains('has-folder-bg'), true);
 
   // Overscrolling >= 22px past right edge of strip reveals hidden Warm Lamp mode
@@ -1139,7 +1141,7 @@ test('[beta/index.html] background horizontal swipe changes session color, left 
   emitWin('pointerup', { pointerId: 50, clientX: lampStripLeft + 204 + 26, clientY: 300 });
   assert.equal(api.el.bgColorPop.classList.contains('lamping'), false);
   assert.equal(state.bgMode, 'lamp');
-  assert.equal(JSON.parse(window.localStorage.getItem('tape_prefs')).bgMode, 'lamp');
+  assert.equal(JSON.parse(window.localStorage.getItem('tape_prefs')).view.bg, 'lamp');
   assert.equal(window.document.body.classList.contains('has-lamp-bg'), true);
   assert.equal(window.document.body.style.backgroundColor, '#140803');
   assert.ok(toasts.includes('Background: Warm Lamp'));
@@ -1172,9 +1174,9 @@ test('[beta/index.html] background horizontal swipe changes session color, left 
   assert.equal(window.document.body.classList.contains('has-lamp-bg'), false);
   assert.equal(state.bgColorHue, null);
 
-  // loadPrefs restores bgMode 'lamp'
-  const lampPrefs = JSON.parse(window.localStorage.getItem('tape_prefs'));
-  lampPrefs.bgMode = 'lamp';
+  // loadPrefs restores view.bg 'lamp'
+  const lampPrefs = JSON.parse(window.localStorage.getItem('tape_prefs') || '{}');
+  lampPrefs.view = { ...(lampPrefs.view || {}), bg: 'lamp' };
   window.localStorage.setItem('tape_prefs', JSON.stringify(lampPrefs));
   ctx.library.loadPrefs();
   assert.equal(state.bgMode, 'lamp');
@@ -1331,7 +1333,7 @@ test('[beta/index.html] pasted or dropped image persists in IndexedDB and enable
   assert.equal(state1.bgCustomImageUrl, 'blob:bg-1');
   assert.equal(state1.bgMode, 'custom');
   assert.deepEqual(first.modesSet, [['custom', true]]);
-  assert.equal(JSON.parse(window.localStorage.getItem('tape_prefs')).bgMode, 'custom');
+  assert.equal(JSON.parse(window.localStorage.getItem('tape_prefs')).view.bg, 'custom');
   assert.ok(idbData.get('custom_bg') instanceof Blob);
 
   // Fresh controller restores custom image from IndexedDB and keeps priority over folder _bg.*
@@ -2605,4 +2607,387 @@ test('[beta/index.html] modeBtn hold-and-drag opens #radioOffsetPop in Radio mod
   assert.equal(state.mode, 1);
   await emitModeBtn('pointerup', { clientX: 320, clientY: 520 });
   assert.equal(state.mode, 1);
+});
+
+test('[beta/index.html] v3 tape_prefs migrates v2.1 flat prefs + legacy keys and round-trips #p= URL sharing', () => {
+  const { api, window } = loadPlayerModule('beta/index.html');
+  window.Element = class Element {};
+  const noop = () => {};
+  const toasts = [];
+  let ttsCalls = 0;
+  let pastePromptCalls = 0;
+  let qrRenderedLink = '';
+
+  // 1. Legacy v2.1 flat tape_prefs + tape_obsidian + tape_timer_notes migrate cleanly on loadPrefs()
+  window.localStorage.setItem('tape_prefs', JSON.stringify({
+    beta: true,
+    vol: 0.65,
+    mode: 2,
+    shuffle: true,
+    loop: true,
+    chime: true,
+    noise: true,
+    noiseVol: 0.45,
+    ambient: { purr: { on: true, vol: 0.6 }, fire: { on: false, vol: 0.25 } },
+    spatial: 2,
+    balance: -0.25,
+    eq: [0.3, -0.4],
+    minimal: true,
+    minimalPinned: true,
+    appClean: true,
+    clock: true,
+    cal: true,
+    oneHand: true,
+    radioOffset: -150,
+    bgLastColor: 28,
+    bgMode: 'lamp'
+  }));
+  window.localStorage.setItem('tape_obsidian', JSON.stringify({ note: 'Inbox', heading: 'Audio' }));
+  window.localStorage.setItem('tape_timer_notes', JSON.stringify(['Tea', 'Stretch']));
+
+  const state = {
+    curVolume: 1,
+    isMuted: false,
+    preMuteVol: 1,
+    mode: 0,
+    radioOn: false,
+    shuffleOn: false,
+    loopOn: false,
+    chimeOn: false,
+    bgNoiseOn: false,
+    bgNoiseVol: 0.35,
+    ambient: { purr: { on: false, vol: 0.35 }, fire: { on: false, vol: 0.35 } },
+    spatialMode: 0,
+    audioBalance: 0,
+    eqX: 0,
+    eqY: 0,
+    minimalView: false,
+    minimalPinned: false,
+    appClean: false,
+    initClockPref: false,
+    initCalPref: false,
+    initOneHandPref: false,
+    radioOffsetMs: 0,
+    bgLastColorHue: null,
+    bgMode: 'color',
+    obsidian: null,
+    savedTimerNotes: [],
+    tracks: []
+  };
+  const clockState = { analogClockOn: false, calendarOn: false, oneHandOn: false };
+  const ctx = {
+    el: api.el,
+    KEYS: { prefs: 'tape_prefs', obsidian: 'tape_obsidian', timerNotes: 'tape_timer_notes' },
+    ALLOWED_EXTS: new Set(['mp3']),
+    MODES: { MODE_NORMAL: 0, MODE_RANDOM_PLUS: 1, MODE_RADIO: 2 },
+    state,
+    ui: {
+      setTip: noop,
+      showToast: (m) => toasts.push(m),
+      syncBgColor: noop,
+      renderQrPopup: (link) => { qrRenderedLink = link; },
+      closeQrPopup: noop,
+      getCurrentQrLink: () => qrRenderedLink
+    },
+    clock: {
+      getState: () => clockState,
+      getSavedTimerNotes: () => state.savedTimerNotes,
+      setAnalogClock: (v) => { clockState.analogClockOn = Boolean(v); },
+      setCalendarScale: (v) => { clockState.calendarOn = Boolean(v); },
+      setOneHandClock: (v) => { clockState.oneHandOn = Boolean(v); }
+    },
+    obsidian: {
+      getObsidianConfig: () => state.obsidian,
+      loadObsidianConfig: noop
+    },
+    sound: {
+      setSpatialMode: (m) => { state.spatialMode = m; },
+      setAudioBalance: (b) => { state.audioBalance = b; },
+      setEq: (x, y) => { state.eqX = x; state.eqY = y; },
+      syncBgNoiseVolume: noop,
+      scheduleHalfHourChime: noop
+    },
+    player: {
+      setVolume: (v) => { state.curVolume = v; },
+      setMinimalView: (v) => { state.minimalView = Boolean(v); },
+      renderDuration: noop
+    },
+    modes: {
+      syncAudioLoopToRadio: noop,
+      updateModeAndShuffleUI: noop
+    },
+    tts: {
+      looksLikeSessionHash: () => false,
+      speakText: () => { ttsCalls++; return true; }
+    }
+  };
+  ctx.library = window.TapeBeta.library.createLibraryController(ctx);
+  ctx.library.openPastePrompt = () => { pastePromptCalls++; return true; };
+
+  ctx.library.loadPrefs();
+  assert.equal(state.curVolume, 0.65);
+  assert.equal(state.mode, 2);
+  assert.equal(state.shuffleOn, true);
+  assert.equal(state.loopOn, true);
+  assert.equal(state.chimeOn, true);
+  assert.equal(state.bgNoiseOn, true);
+  assert.equal(state.bgNoiseVol, 0.45);
+  assert.equal(state.ambient.purr.on, true);
+  assert.equal(state.ambient.purr.vol, 0.6);
+  assert.equal(state.spatialMode, 2);
+  assert.equal(state.audioBalance, -0.25);
+  assert.equal(state.eqX, 0.3);
+  assert.equal(state.eqY, -0.4);
+  assert.equal(state.minimalView, true);
+  assert.equal(state.minimalPinned, true);
+  assert.equal(state.appClean, true);
+  assert.equal(state.initClockPref, true);
+  assert.equal(state.initCalPref, true);
+  assert.equal(state.initOneHandPref, true);
+  assert.equal(state.radioOffsetMs, -150);
+  assert.equal(state.bgLastColorHue, 28);
+  assert.equal(state.bgMode, 'lamp');
+  assert.equal(state.obsidian?.note, 'Inbox');
+  assert.equal(state.obsidian?.heading, 'Audio');
+  assert.equal(state.savedTimerNotes.join(','), 'Tea,Stretch');
+
+  // Saving writes v3 nested schema, keeps top-level beta, and deletes legacy obsidian/timer_notes keys
+  clockState.analogClockOn = true;
+  clockState.calendarOn = true;
+  clockState.oneHandOn = true;
+  ctx.library.savePrefs();
+  const savedV3 = JSON.parse(window.localStorage.getItem('tape_prefs'));
+  assert.equal(savedV3.beta, true);
+  assert.equal(savedV3.view?.mode, 0);
+  assert.equal(savedV3.view?.clean, true);
+  assert.equal(savedV3.view?.bg, 'lamp');
+  assert.equal(savedV3.view?.bgHue, 28);
+  assert.equal(savedV3.clock?.on, true);
+  assert.equal(savedV3.clock?.cal, true);
+  assert.equal(savedV3.clock?.oneHand, true);
+  assert.equal(savedV3.clock?.chime, true);
+  assert.deepEqual(savedV3.clock?.notes, ['Tea', 'Stretch']);
+  assert.equal(savedV3.ambient?.noise?.on, true);
+  assert.equal(savedV3.ambient?.noise?.vol, 0.45);
+  assert.equal(savedV3.ambient?.purr?.on, true);
+  assert.equal(savedV3.obsidian?.note, 'Inbox');
+  assert.equal(savedV3.obsidian?.heading, 'Audio');
+  assert.equal(savedV3.audio?.vol, 0.65);
+  assert.deepEqual(savedV3.audio?.eq, [0.3, -0.4]);
+  assert.equal(savedV3.playback?.radioOffset, -150);
+  assert.equal(window.localStorage.getItem('tape_obsidian'), null);
+  assert.equal(window.localStorage.getItem('tape_timer_notes'), null);
+
+  // 2. buildPrefsBase64() uses compact 1-char keys, 1/0 booleans, and ambient tuples (excluding beta),
+  //    while parseRawPrefsBase64() unpacks to full v3 JSON, accepts readable v3 JSON, and rejects #s= hashes
+  const prefsB64 = ctx.library.buildPrefsBase64();
+  const rawCompactJson = api.decodeBase64Url(prefsB64);
+  const rawCompactObj = JSON.parse(rawCompactJson);
+  assert.doesNotMatch(rawCompactJson, /\b(true|false)\b/);
+  assert.equal('beta' in rawCompactObj, false);
+  assert.equal(rawCompactObj.v?.m, 0);
+  assert.equal(rawCompactObj.v?.c, 1);
+  assert.equal(rawCompactObj.c?.o, 1);
+  assert.equal(rawCompactObj.c?.['1'], 1);
+  assert.deepEqual(rawCompactObj.m?.n, [1, 0.45]);
+  assert.deepEqual(rawCompactObj.m?.f, [0, 0.25]);
+  assert.equal(rawCompactObj.o?.n, 'Inbox');
+  assert.equal(rawCompactObj.a?.v, 0.65);
+  assert.equal(rawCompactObj.p?.r, -150);
+
+  const decoded = window.TapeBeta.prefs.parseRawPrefsBase64(`https://example.com/beta/#p=${prefsB64}`);
+  assert.ok(decoded);
+  assert.equal('beta' in decoded, false);
+  assert.equal(decoded.view?.mode, 0);
+  assert.equal(decoded.clock?.on, true);
+  assert.equal(decoded.ambient?.noise?.on, true);
+  assert.equal(decoded.ambient?.fire?.on, undefined);
+  assert.equal(decoded.ambient?.fire?.vol, 0.25);
+  assert.equal(decoded.obsidian?.note, 'Inbox');
+  assert.equal(decoded.audio?.eq?.join(','), '0.3,-0.4');
+  assert.equal(decoded.playback?.radioOffset, -150);
+
+  // Readable unminified v3 JSON in #p= is still accepted
+  const readableB64 = api.encodeBase64Url(JSON.stringify({ view: { mode: 1, clean: true } }));
+  const decodedReadable = window.TapeBeta.prefs.parseRawPrefsBase64(`https://example.com/beta/#p=${readableB64}`);
+  assert.equal(decodedReadable?.view?.mode, 1);
+  assert.equal(decodedReadable?.view?.clean, true);
+
+  const sessionB64 = window.TapeBeta.session.encodeInitSnapshotB64({ ts: 1000, active_track: 't1', tracks: { t1: 12 } });
+  assert.equal(window.TapeBeta.prefs.parseRawPrefsBase64(`https://example.com/beta/#s=${sessionB64}`), null);
+
+  // 3. consumeUrlHashPrefs() merges clock.notes without duplicates, preserves #s=..., and keeps localStorage human-readable
+  state.savedTimerNotes = ['Local', 'tea'];
+  state.minimalView = false;
+  state.minimalPinned = false;
+  state.appClean = false;
+  state.bgMode = 'color';
+  const origReplace = window.history.replaceState;
+  let replacedUrl = '';
+  window.history.replaceState = (_s, _t, u) => { replacedUrl = u; window.location.hash = u.includes('#') ? u.slice(u.indexOf('#')) : ''; };
+  window.location.hash = `#s=${sessionB64}&p=${prefsB64}`;
+  assert.equal(ctx.library.consumeUrlHashPrefs({ applyRuntime: true, persist: true }), true);
+  assert.equal(state.minimalView, true);
+  assert.equal(state.minimalPinned, true);
+  assert.equal(state.appClean, true);
+  assert.equal(state.bgMode, 'lamp');
+  assert.equal(state.savedTimerNotes.join(','), 'Local,tea,Stretch');
+  const storedAfterImport = JSON.parse(window.localStorage.getItem('tape_prefs'));
+  assert.equal(storedAfterImport.view?.clean, true);
+  assert.equal(storedAfterImport.clock?.on, true);
+  assert.equal(storedAfterImport.ambient?.noise?.on, true);
+  assert.equal(replacedUrl.includes(`#s=${sessionB64}`), true);
+  assert.equal(replacedUrl.includes('p='), false);
+  window.history.replaceState = origReplace;
+
+  // 4. App QR shows Share prefs button and opens Prefs QR with #p=... link;
+  //    handlePastedText & takeUrlHashPrefs open #prefsPrompt with per-section checkboxes
+  const secItems = ['view', 'clock', 'ambient', 'obsidian', 'audio', 'playback'].map((sec) => {
+    const chk = { checked: true, value: sec };
+    return {
+      sec,
+      chk,
+      style: { display: '' },
+      getAttribute: (k) => (k === 'data-pref-sec' ? sec : null),
+      querySelector: (sel) => (sel === 'input[type="checkbox"]' ? chk : null)
+    };
+  });
+  api.el.prefsCheckGrid.querySelectorAll = (sel) => (sel === '[data-pref-sec]' ? secItems : []);
+
+  const shareIo = window.TapeBeta.shareIo.bindShareAndLifecycleEvents(ctx);
+  shareIo.openAppQrPopup();
+  assert.equal(api.el.qrSharePrefsBtn.style.display, '');
+  shareIo.openPrefsQrPopup();
+  assert.equal(api.el.qrPopupTitle.textContent, 'Prefs QR');
+  assert.equal(qrRenderedLink.includes('#p='), true);
+  assert.equal(api.el.qrActionsRow.style.display, 'none');
+
+  // Paste opens #prefsPrompt without mutating prefs or calling TTS/session prompt
+  state.appClean = false;
+  state.curVolume = 0.22;
+  state.radioOffsetMs = 500;
+  assert.equal(shareIo.handlePastedText(qrRenderedLink), true);
+  assert.equal(api.el.prefsPrompt.classList.contains('open'), true);
+  assert.equal(state.appClean, false);
+  assert.equal(ttsCalls, 0);
+  assert.equal(pastePromptCalls, 0);
+
+  // Cancel leaves local prefs untouched
+  shareIo.closePrefsPrompt();
+  assert.equal(api.el.prefsPrompt.classList.contains('open'), false);
+  assert.equal(state.appClean, false);
+
+  // Re-open with a partial link (only view + obsidian): only those checkboxes are visible
+  const partialB64 = api.encodeBase64Url(JSON.stringify({ v: { c: 1 }, o: { n: 'Daily' } }));
+  assert.equal(shareIo.handlePastedText(`https://example.com/beta/#p=${partialB64}`), true);
+  const visSecs = secItems.filter((it) => it.style.display !== 'none').map((it) => it.sec);
+  assert.deepEqual(visSecs, ['view', 'obsidian']);
+  shareIo.closePrefsPrompt();
+
+  // Apply full link with audio & playback unchecked -> imports view/clock/ambient/obsidian, preserves local audio/playback
+  assert.equal(shareIo.handlePastedText(qrRenderedLink), true);
+  for (const it of secItems) {
+    if (it.sec === 'audio' || it.sec === 'playback') it.chk.checked = false;
+  }
+  assert.equal(shareIo.applyPendingPrefsPrompt(), true);
+  assert.equal(api.el.prefsPrompt.classList.contains('open'), false);
+  assert.equal(state.appClean, true);
+  assert.equal(state.obsidian?.note, 'Inbox');
+  assert.equal(state.curVolume, 0.22);
+  assert.equal(state.radioOffsetMs, 500);
+  assert.equal(toasts.at(-1), 'Prefs applied');
+
+  // takeUrlHashPrefs extracts #p= while preserving #s= for launcher prompt
+  window.history.replaceState = (_s, _t, u) => { replacedUrl = u; window.location.hash = u.includes('#') ? u.slice(u.indexOf('#')) : ''; };
+  window.location.hash = `#s=${sessionB64}&p=${prefsB64}`;
+  const hashPrefs = ctx.library.takeUrlHashPrefs();
+  assert.ok(hashPrefs);
+  assert.equal(replacedUrl.includes(`#s=${sessionB64}`), true);
+  assert.equal(replacedUrl.includes('p='), false);
+  shareIo.openPrefsPrompt(hashPrefs);
+  assert.equal(api.el.prefsPrompt.classList.contains('open'), true);
+  shareIo.closePrefsPrompt();
+  window.history.replaceState = origReplace;
+
+  // 5. All-default prefs omit every group (deleting tape_prefs when beta is absent),
+  //    and scalar ambient flag m.p = 1 round-trips as purr ON at default vol 0.35 while resetting omitted layers
+  window.localStorage.removeItem('tape_prefs');
+  Object.assign(state, {
+    curVolume: 1,
+    isMuted: false,
+    preMuteVol: 1,
+    mode: 0,
+    radioOn: false,
+    shuffleOn: false,
+    loopOn: false,
+    chimeOn: false,
+    bgNoiseOn: false,
+    bgNoiseVol: 0.35,
+    spatialMode: 0,
+    audioBalance: 0,
+    eqX: 0,
+    eqY: 0,
+    minimalView: false,
+    minimalPinned: false,
+    appClean: false,
+    radioOffsetMs: 0,
+    bgLastColorHue: null,
+    bgMode: 'color',
+    obsidian: null,
+    savedTimerNotes: []
+  });
+  state.ambient.purr = { on: false, vol: 0.35 };
+  state.ambient.fire = { on: false, vol: 0.35 };
+  clockState.analogClockOn = false;
+  clockState.calendarOn = false;
+  clockState.oneHandOn = false;
+  assert.equal(Object.keys(ctx.library.buildPrefsObject({ includeBeta: true })).length, 0);
+  ctx.library.savePrefs();
+  assert.equal(window.localStorage.getItem('tape_prefs'), null);
+
+  const emptyPrefs = window.TapeBeta.prefs.parseRawPrefsBase64(`#p=${api.encodeBase64Url('{}')}`);
+  assert.equal(Object.keys(emptyPrefs).length, 0);
+
+  state.ambient.purr = { on: true, vol: 0.35 };
+  state.ambient.fire = { on: true, vol: 0.8 };
+  const sparseB64 = ctx.library.buildPrefsBase64();
+  const sparseRaw = JSON.parse(api.decodeBase64Url(sparseB64));
+  assert.equal(sparseRaw.m?.p, 1);
+  assert.equal(sparseRaw.v, undefined);
+  assert.equal(sparseRaw.a, undefined);
+  state.ambient.purr = { on: false, vol: 0.9 };
+  state.bgNoiseOn = true;
+  state.bgNoiseVol = 0.7;
+  ctx.library.applyImportedPrefs(window.TapeBeta.prefs.parseRawPrefsBase64(`#p=${sparseB64}`));
+  assert.equal(state.ambient.purr.on, true);
+  assert.equal(state.ambient.purr.vol, 0.35);
+  assert.equal(state.bgNoiseOn, false);
+  assert.equal(state.bgNoiseVol, 0.35);
+
+  // 6. All three view.mode values (0 = minimalPinned, 1 = minimal, 2 = cassette default/omitted) round-trip cleanly
+  state.minimalView = true;
+  state.minimalPinned = false;
+  const minB64 = ctx.library.buildPrefsBase64();
+  assert.equal(JSON.parse(api.decodeBase64Url(minB64)).v?.m, 1);
+  ctx.library.applyImportedPrefs(window.TapeBeta.prefs.parseRawPrefsBase64(`#p=${minB64}`));
+  assert.equal(state.minimalView, true);
+  assert.equal(state.minimalPinned, false);
+
+  state.minimalView = true;
+  state.minimalPinned = true;
+  const pinB64 = ctx.library.buildPrefsBase64();
+  assert.equal(JSON.parse(api.decodeBase64Url(pinB64)).v?.m, 0);
+  ctx.library.applyImportedPrefs(window.TapeBeta.prefs.parseRawPrefsBase64(`#p=${pinB64}`));
+  assert.equal(state.minimalView, true);
+  assert.equal(state.minimalPinned, true);
+
+  state.minimalView = false;
+  state.minimalPinned = false;
+  const casB64 = ctx.library.buildPrefsBase64();
+  assert.equal(JSON.parse(api.decodeBase64Url(casB64)).v?.m, undefined);
+  state.minimalView = true;
+  state.minimalPinned = true;
+  ctx.library.applyImportedPrefs(window.TapeBeta.prefs.parseRawPrefsBase64(`#p=${casB64}`));
+  assert.equal(state.minimalView, false);
+  assert.equal(state.minimalPinned, false);
 });

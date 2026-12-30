@@ -221,7 +221,7 @@
       };
     };
 
-    const shareIo = bindShareAndLifecycleEvents(ctx);
+    const shareIo = ctx.shareIo = bindShareAndLifecycleEvents(ctx);
     el.infoShareBtn?.addEventListener('click', () => {
       ctx.setSheets(false, false, false, false);
       shareIo.openAppQrPopup();
@@ -632,6 +632,7 @@
         pressJamSpace: () => ctx.jam?.pressSpaceTempo?.(),
         releaseJamSpace: () => ctx.jam?.releaseSpaceTempo?.(),
         closeQrPopup: shareIo.closeSessionQrPopup,
+        closePrefsPrompt: shareIo.closePrefsPrompt,
         closePastePrompt: () => ctx.library.closePastePrompt(),
         isTtsActive: () => Boolean(ctx.tts?.getState?.().active),
         stopTts: () => ctx.tts?.stop?.(),

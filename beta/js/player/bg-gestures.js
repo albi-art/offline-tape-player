@@ -16,6 +16,7 @@
 
     const isBgTarget = (/** @type {Event} */ e) =>
       el.launcher.classList.contains('hidden') && !el.qrPopup?.classList.contains('open')
+      && !el.prefsPrompt?.classList.contains('open')
       && !el.obsPopup?.classList.contains('open')
       && !el.pastePrompt?.classList.contains('open')
       && !el.jamOverlay?.classList.contains('open')
@@ -24,6 +25,7 @@
       !el.launcher.classList.contains('hidden')
       && !el.openBtn?.classList.contains('loading')
       && !el.qrPopup?.classList.contains('open')
+      && !el.prefsPrompt?.classList.contains('open')
       && !el.obsPopup?.classList.contains('open')
       && !el.pastePrompt?.classList.contains('open')
       && !el.jamOverlay?.classList.contains('open')

@@ -15,9 +15,59 @@
 
     /** @type {{ blob: Blob, file: File | null, name: string, title: string } | null} */
     let preparedZip = null;
+    /** @type {Record<string, any> | null} */
+    let pendingPrefs = null;
+
+    /** @param {Record<string, any>} prefsObj */
+    function openPrefsPrompt(prefsObj) {
+      if (!prefsObj) return false;
+      pendingPrefs = prefsObj;
+      const present = new Set(ns.prefs?.getPrefsSections?.(prefsObj) || []);
+      const labels = el.prefsCheckGrid?.querySelectorAll?.('[data-pref-sec]') || [];
+      labels.forEach((/** @type {any} */ lbl) => {
+        const sec = lbl.getAttribute?.('data-pref-sec') || '';
+        const has = present.has(sec);
+        if (lbl.style) lbl.style.display = has ? '' : 'none';
+        const chk = lbl.querySelector?.('input[type="checkbox"]');
+        if (chk) chk.checked = has;
+      });
+      closeQrPopup();
+      el.prefsPrompt?.classList?.add('open');
+      return true;
+    }
+
+    function closePrefsPrompt() {
+      pendingPrefs = null;
+      el.prefsPrompt?.classList?.remove('open');
+    }
+
+    function applyPendingPrefsPrompt() {
+      const toApply = pendingPrefs;
+      if (!toApply) { closePrefsPrompt(); return false; }
+      const labels = el.prefsCheckGrid?.querySelectorAll?.('[data-pref-sec]');
+      /** @type {string[] | null} */
+      let sections = null;
+      if (labels && labels.length) {
+        sections = [];
+        labels.forEach((/** @type {any} */ lbl) => {
+          if (lbl.style?.display === 'none') return;
+          const chk = lbl.querySelector?.('input[type="checkbox"]');
+          if (chk?.checked) sections?.push(lbl.getAttribute?.('data-pref-sec') || '');
+        });
+        if (!sections.length) {
+          closePrefsPrompt();
+          return false;
+        }
+      }
+      ctx.library?.applyImportedPrefs?.(toApply, { sections });
+      closePrefsPrompt();
+      showToast('Prefs applied');
+      return true;
+    }
 
     const buildAppLink = () => location.href.split('#')[0].split('?')[0];
     const buildSessionLink = () => `${location.href.split('#')[0]}#s=${ctx.library.buildRawStateBase64(ctx.library.getSyncedNowMs())}`;
+    const buildPrefsLink = () => `${buildAppLink()}#p=${ctx.library.buildPrefsBase64()}`;
     /** @param {number} bytes */
     const formatCompactBytes = (bytes) => {
       if (!(bytes > 0)) return '';
@@ -46,6 +96,7 @@
         if (el.qrActiveOnlyLabel) el.qrActiveOnlyLabel.textContent = `Active tracks only (${activeCount}/${total})`;
       }
       if (el.qrShareSessionBtn) el.qrShareSessionBtn.style.display = 'none';
+      if (el.qrSharePrefsBtn) el.qrSharePrefsBtn.style.display = 'none';
       if (el.qrShareZipBtn) {
         el.qrShareZipBtn.style.display = '';
         updateQrZipLabel();
@@ -60,8 +111,20 @@
       if (el.qrActiveOnlyWrap) el.qrActiveOnlyWrap.style.display = 'none';
       if (el.qrShareZipBtn) el.qrShareZipBtn.style.display = 'none';
       if (el.qrShareSessionBtn) el.qrShareSessionBtn.style.display = '';
+      if (el.qrSharePrefsBtn) el.qrSharePrefsBtn.style.display = '';
       if (el.qrActionsRow) el.qrActionsRow.style.display = '';
       renderQrPopup(buildAppLink());
+    };
+    const openPrefsQrPopup = () => {
+      preparedZip = null;
+      if (el.qrPopupTitle) el.qrPopupTitle.textContent = 'Prefs QR';
+      el.qrPopup?.setAttribute('aria-label', 'Prefs QR Code');
+      if (el.qrActiveOnlyWrap) el.qrActiveOnlyWrap.style.display = 'none';
+      if (el.qrShareZipBtn) el.qrShareZipBtn.style.display = 'none';
+      if (el.qrShareSessionBtn) el.qrShareSessionBtn.style.display = 'none';
+      if (el.qrSharePrefsBtn) el.qrSharePrefsBtn.style.display = 'none';
+      if (el.qrActionsRow) el.qrActionsRow.style.display = 'none';
+      renderQrPopup(buildPrefsLink());
     };
 
     /** @type {number | undefined} */
@@ -165,6 +228,13 @@
     function handlePastedText(rawText) {
       const txt = String(rawText || '').trim();
       if (!txt) return false;
+      const importedPrefs = ns.prefs?.parseRawPrefsBase64?.(txt);
+      if (importedPrefs && ctx.library?.applyImportedPrefs) {
+        if (el.prefsPrompt) return openPrefsPrompt(importedPrefs);
+        ctx.library.applyImportedPrefs(importedPrefs);
+        showToast('Prefs applied');
+        return true;
+      }
       if (ns.session?.parseRawStateBase64?.(txt) || ns.tts?.looksLikeSessionHash?.(txt)) {
         return Boolean(ctx.library.openPastePrompt(txt));
       }
@@ -286,14 +356,25 @@
       }
     });
     el.qrShareSessionBtn?.addEventListener('click', openSessionQrPopup);
+    el.qrSharePrefsBtn?.addEventListener('click', openPrefsQrPopup);
     el.qrCloseBtn?.addEventListener('click', closeSessionQrPopup);
     el.qrPopup?.addEventListener('click', (/** @type {MouseEvent} */ e) => {
       if (e.target === el.qrPopup) closeSessionQrPopup();
+    });
+    el.prefsApplyBtn?.addEventListener('click', applyPendingPrefsPrompt);
+    el.prefsCancelBtn?.addEventListener('click', closePrefsPrompt);
+    el.prefsCloseBtn?.addEventListener('click', closePrefsPrompt);
+    el.prefsPrompt?.addEventListener('click', (/** @type {MouseEvent} */ e) => {
+      if (e.target === el.prefsPrompt) closePrefsPrompt();
     });
 
     return {
       openAppQrPopup,
       openSessionQrPopup,
+      openPrefsQrPopup,
+      openPrefsPrompt,
+      closePrefsPrompt,
+      applyPendingPrefsPrompt,
       closeSessionQrPopup,
       copyQrLink,
       schedulePasteFallback,

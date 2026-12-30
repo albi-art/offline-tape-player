@@ -23,6 +23,7 @@
     const { el, KEYS, ui: { setTip, showToast } } = ctx;
     const { bindHoldAction } = ns.ui;
     const storageKey = KEYS.obsidian;
+    const prefsKey = KEYS.prefs;
     const setSheets = (/** @type {boolean} */ plOpen, /** @type {boolean} */ abOpen) => ctx.setSheets(plOpen, abOpen);
     let obsidianNote = '';
     let obsidianHeading = '';
@@ -55,8 +56,17 @@
       }
     }
 
+    function getObsidianConfig() {
+      if (obsidianNote) return obsidianHeading ? { note: obsidianNote, heading: obsidianHeading } : { note: obsidianNote };
+      if (obsExplicitEmpty) return { empty: true };
+      return null;
+    }
+
     function loadObsidianConfig() {
-      const raw = storage.getJson(storageKey);
+      const fromState = ctx.state?.obsidian;
+      const fromPrefs = prefsKey ? storage.getJson(prefsKey)?.obsidian : null;
+      const fromLegacy = storageKey ? storage.getJson(storageKey) : null;
+      const raw = isObj(fromState) ? fromState : (isObj(fromPrefs) ? fromPrefs : fromLegacy);
       if (isObj(raw)) {
         obsidianNote = typeof raw.note === 'string' ? raw.note.trim() : '';
         obsidianHeading = typeof raw.heading === 'string' ? raw.heading.trim().replace(/^#+\s*/, '') : '';
@@ -66,6 +76,7 @@
         obsidianHeading = '';
         obsExplicitEmpty = false;
       }
+      if (ctx.state) ctx.state.obsidian = getObsidianConfig();
       updateReelRTip();
     }
 
@@ -79,15 +90,21 @@
       disarmObsidianOpen();
       obsidianNote = String(note || '').trim();
       obsidianHeading = String(heading || '').trim().replace(/^#+\s*/, '');
-      if (obsidianNote) {
-        obsExplicitEmpty = false;
-        storage.setJson(storageKey, { note: obsidianNote, heading: obsidianHeading });
-      } else if (opts?.explicit) {
-        obsExplicitEmpty = true;
-        storage.setJson(storageKey, { note: '', heading: '', empty: true });
-      } else {
-        obsExplicitEmpty = false;
-        storage.del(storageKey);
+      obsExplicitEmpty = Boolean(!obsidianNote && opts?.explicit);
+      const next = getObsidianConfig();
+      if (ctx.state) ctx.state.obsidian = next;
+      if (ctx.library?.buildPrefsObject) {
+        ctx.library.savePrefs();
+      } else if (prefsKey) {
+        const prev = isObj(storage.getJson(prefsKey)) ? { ...storage.getJson(prefsKey) } : {};
+        if (next) prev.obsidian = next;
+        else delete prev.obsidian;
+        if (Object.keys(prev).length) storage.setJson(prefsKey, prev);
+        else storage.del(prefsKey);
+        if (storageKey) storage.del(storageKey);
+      } else if (storageKey) {
+        if (next) storage.setJson(storageKey, next);
+        else storage.del(storageKey);
       }
       updateReelRTip();
     }
@@ -161,6 +178,7 @@
 
     return {
       buildObsidianOpenUrl,
+      getObsidianConfig,
       loadObsidianConfig,
       saveObsidianConfig,
       openObsidianModal,

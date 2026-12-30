@@ -94,7 +94,8 @@
     pickBtn: $('pickFolderBtn'), folderLbl: $('folderLabel'), folderIn: /** @type {HTMLInputElement} */ ($('folderInput')),
     pastePrompt: $('pastePrompt'), pastePromptMeta: $('pastePromptMeta'),
     pasteRadioChk: /** @type {HTMLInputElement} */ ($('pasteRadioChk')), pasteTrackWrap: $('pasteTrackWrap'), pasteTrackChk: /** @type {HTMLInputElement} */ ($('pasteTrackChk')), pasteApplyBtn: $('pasteApplyBtn'), pasteCancelBtn: $('pasteCancelBtn'),
-    qrPopup: $('qrPopup'), qrPopupTitle: $('qrPopupTitle'), qrCloseBtn: $('qrCloseBtn'), qrCanvas: /** @type {HTMLCanvasElement} */ ($('qrCanvas')), qrLinkPreview: $('qrLinkPreview'), qrCopyBtn: $('qrCopyBtn'), qrActiveOnlyWrap: $('qrActiveOnlyWrap'), qrActiveOnlyChk: /** @type {HTMLInputElement} */ ($('qrActiveOnlyChk')), qrActiveOnlyLabel: $('qrActiveOnlyLabel'), qrActionsRow: $('qrActionsRow'), qrShareZipBtn: $('qrShareZipBtn'), qrShareSessionBtn: $('qrShareSessionBtn'),
+    qrPopup: $('qrPopup'), qrPopupTitle: $('qrPopupTitle'), qrCloseBtn: $('qrCloseBtn'), qrCanvas: /** @type {HTMLCanvasElement} */ ($('qrCanvas')), qrLinkPreview: $('qrLinkPreview'), qrCopyBtn: $('qrCopyBtn'), qrActiveOnlyWrap: $('qrActiveOnlyWrap'), qrActiveOnlyChk: /** @type {HTMLInputElement} */ ($('qrActiveOnlyChk')), qrActiveOnlyLabel: $('qrActiveOnlyLabel'), qrActionsRow: $('qrActionsRow'), qrShareZipBtn: $('qrShareZipBtn'), qrShareSessionBtn: $('qrShareSessionBtn'), qrSharePrefsBtn: $('qrSharePrefsBtn'),
+    prefsPrompt: $('prefsPrompt'), prefsCheckGrid: $('prefsCheckGrid'), prefsCloseBtn: $('prefsCloseBtn'), prefsCancelBtn: $('prefsCancelBtn'), prefsApplyBtn: $('prefsApplyBtn'),
     obsPopup: $('obsPopup'), obsCloseBtn: $('obsCloseBtn'), obsForm: $('obsForm'),
     obsNoteInput: /** @type {HTMLInputElement} */ ($('obsNoteInput')), obsHeadingInput: /** @type {HTMLInputElement} */ ($('obsHeadingInput')), obsCancelBtn: $('obsCancelBtn'),
     toast: $('toastEl'), toastRecallDot: $('toastRecallDot'), tooltip: $('uiTooltip'), swUpdateBtn: $('swUpdateBtn'),
@@ -139,6 +140,8 @@
     initClockPref: false,
     initCalPref: false,
     initOneHandPref: false,
+    obsidian: /** @type {{ note: string, heading: string, empty?: boolean } | null} */ (null),
+    savedTimerNotes: /** @type {string[]} */ ([]),
     fadingToPause: false,
     initSnapshot: /** @type {InitSnapshot | null} */ (null),
     serverClockOffsetMs: 0,
@@ -511,6 +514,12 @@
     loadObsidianConfig();
     jamCtrl?.init?.();
     bindEvents(ctx);
+    const pendingHashPrefs = libraryCtrl.takeUrlHashPrefs?.();
+    if (pendingHashPrefs) ctx.shareIo?.openPrefsPrompt?.(pendingHashPrefs);
+    window.addEventListener('hashchange', () => {
+      const nextHashPrefs = libraryCtrl.takeUrlHashPrefs?.();
+      if (nextHashPrefs) ctx.shareIo?.openPrefsPrompt?.(nextHashPrefs);
+    });
 
     const storedInit = storage.get(KEYS.init) || '';
     if (storedInit) {

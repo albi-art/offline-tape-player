@@ -360,3 +360,5 @@ body:has(#jamOverlay.zen-mode) .toast-recall-dot {
 .paste-act-btn:hover { background-color: var(--surface-2-hover); color: var(--text); }
 .paste-act-btn.primary { background-color: var(--accent); color: var(--text-hi); }
 .paste-act-btn.primary:hover { background-color: var(--accent-hover); }
+.prefs-check-grid { width: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; }
+.prefs-prompt-actions { width: 100%; display: flex; justify-content: flex-end; gap: 8px; }

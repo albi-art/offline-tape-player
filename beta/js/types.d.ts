@@ -73,6 +73,8 @@ interface AppState {
   initClockPref: boolean;
   initCalPref: boolean;
   initOneHandPref: boolean;
+  obsidian?: { note: string; heading: string; empty?: boolean } | null;
+  savedTimerNotes?: string[];
   fadingToPause: boolean;
   initSnapshot: InitSnapshot | null;
   serverClockOffsetMs: number;

@@ -98,7 +98,7 @@ test('[beta/index.html] left reel analog clock and calendar arc toggle independe
   assert.equal(api.el.clockFace.classList.contains('visible'), true);
   assert.equal(api.el.analogClock.classList.contains('visible'), true);
   assert.equal(api.el.clockCalArc.classList.contains('visible'), false);
-  assert.equal(JSON.parse(window.localStorage.getItem('tape_prefs')).clock, true);
+  assert.equal(JSON.parse(window.localStorage.getItem('tape_prefs')).clock.on, true);
 
   api.updateAnalogClock(new Date(2026, 11, 13, 3, 30, 0));
   assert.equal(api.el.clockHandM.getAttribute('transform'), 'rotate(180.0 60 60)');
@@ -107,7 +107,7 @@ test('[beta/index.html] left reel analog clock and calendar arc toggle independe
   // Turning calendar on with clock enabled, then hiding clock preserves calendar preference
   api.setCalendarScale(true, true);
   assert.equal(api.el.clockCalArc.classList.contains('visible'), true);
-  assert.equal(JSON.parse(window.localStorage.getItem('tape_prefs')).cal, true);
+  assert.equal(JSON.parse(window.localStorage.getItem('tape_prefs')).clock.cal, true);
   assert.ok(api.el.clockCalArc.innerHTML.includes('clock-cal-seg today'));
   assert.equal(api.el.clockCalDay.classList.contains('show'), true);
   assert.equal(api.el.analogClock.classList.contains('cal-day-visible'), true);
@@ -120,14 +120,14 @@ test('[beta/index.html] left reel analog clock and calendar arc toggle independe
   assert.equal(api.el.clockFace.classList.contains('visible'), false);
   assert.equal(api.el.clockCalArc.classList.contains('visible'), false);
   assert.equal(api.el.analogClock.classList.contains('visible'), false);
-  assert.equal(JSON.parse(window.localStorage.getItem('tape_prefs')).cal, true);
+  assert.equal(JSON.parse(window.localStorage.getItem('tape_prefs')).clock.cal, true);
 
   // Re-opening clock restores the calendar arc automatically
   api.setAnalogClock(true, true);
   assert.equal(api.el.clockFace.classList.contains('visible'), true);
   assert.equal(api.el.clockCalArc.classList.contains('visible'), true);
   assert.equal(api.el.analogClock.classList.contains('visible'), true);
-  assert.equal(JSON.parse(window.localStorage.getItem('tape_prefs')).cal, true);
+  assert.equal(JSON.parse(window.localStorage.getItem('tape_prefs')).clock.cal, true);
 });
 
 test('[beta/index.html] purr cat replaces clock slot, clicks to clock, double-clicks back, and yields to meditation', () => {
@@ -757,6 +757,7 @@ test('[beta/index.html] clock timer voice reminder: prompt toast, 60-char word c
 
   // 9. Saved reminder presets: bookmark toggle (max 5 deduped), hold/swipe-up menu selection, and delete
   window.localStorage.removeItem('tape_timer_notes');
+  window.localStorage.removeItem('tape_prefs');
   crownEl.emit('pointerdown', { pointerType: 'mouse', button: 0, pointerId: 8, clientY: 100 });
   emitWin('pointermove', { pointerId: 8, clientY: 116 });
   emitWin('pointerup', { pointerId: 8, clientY: 116 });
@@ -771,9 +772,10 @@ test('[beta/index.html] clock timer voice reminder: prompt toast, 60-char word c
     assert.equal(saveBtn.getAttribute('aria-pressed'), 'true');
   }
   assert.deepEqual(
-    JSON.parse(window.localStorage.getItem('tape_timer_notes')),
+    JSON.parse(window.localStorage.getItem('tape_prefs')).clock.notes,
     ['Кофе', 'Цветы', 'Стирка', 'Духовка', 'Почта']
   );
+  assert.equal(window.localStorage.getItem('tape_timer_notes'), null);
 
   // Toggling bookmark again unsaves the active note
   clockEl.emit('click');
@@ -782,7 +784,7 @@ test('[beta/index.html] clock timer voice reminder: prompt toast, 60-char word c
   unsaveBtn.emit('click');
   assert.equal(unsaveBtn.getAttribute('aria-pressed'), 'false');
   assert.deepEqual(
-    JSON.parse(window.localStorage.getItem('tape_timer_notes')),
+    JSON.parse(window.localStorage.getItem('tape_prefs')).clock.notes,
     ['Цветы', 'Стирка', 'Духовка', 'Почта']
   );
 
@@ -805,7 +807,7 @@ test('[beta/index.html] clock timer voice reminder: prompt toast, 60-char word c
     assert.equal(stirkaOpt.getAttribute('data-note'), 'Стирка');
     stirkaOpt.children[1].emit('click');
     assert.deepEqual(
-      JSON.parse(window.localStorage.getItem('tape_timer_notes')),
+      JSON.parse(window.localStorage.getItem('tape_prefs')).clock.notes,
       ['Цветы', 'Духовка', 'Почта']
     );
 
@@ -821,7 +823,7 @@ test('[beta/index.html] clock timer voice reminder: prompt toast, 60-char word c
     assert.equal(pochtaDel.classList.contains('hover-del'), true);
     emitWin('pointerup', { pointerId: 22, clientY: 165 });
     assert.deepEqual(
-      JSON.parse(window.localStorage.getItem('tape_timer_notes')),
+      JSON.parse(window.localStorage.getItem('tape_prefs')).clock.notes,
       ['Цветы', 'Духовка']
     );
     assert.equal(menuEl.classList.contains('open'), true, 'Menu stays open after slide-deleting one item');
@@ -848,12 +850,13 @@ test('[beta/index.html] clock timer voice reminder: prompt toast, 60-char word c
     assert.equal(clockCtrl.getState().clockTimerNote, 'Духовка');
     assert.equal(toastEl.classList.contains('toast-timer-prompt'), false);
 
-    // Deleting remaining saved notes clears localStorage key completely
+    // Deleting remaining saved notes clears clock.notes and tape_prefs key when empty
     clockEl.emit('click');
     menuEl = toastEl.children[1];
     while (menuEl.children.length > 0) {
       menuEl.children[0].children[1].emit('click');
     }
+    assert.equal(window.localStorage.getItem('tape_prefs'), null);
     assert.equal(window.localStorage.getItem('tape_timer_notes'), null);
     assert.equal(toastEl.classList.contains('has-saved-notes'), false);
 
@@ -1181,7 +1184,7 @@ test('[beta/index.html] tapping idle crown toggles one-hand clock mode, ignores 
   assert.equal(clockCtrl.getState().oneHandOn, true);
   assert.equal(clockFace.classList.contains('one-hand'), true);
   assert.equal(toasts[toasts.length - 1], 'Clock: One-Hand');
-  assert.equal(JSON.parse(window.localStorage.getItem('tape_prefs')).oneHand, true);
+  assert.equal(JSON.parse(window.localStorage.getItem('tape_prefs')).clock.oneHand, true);
 
   // 2. Holding crown into fine mode (>=550ms) without dragging does NOT toggle One-Hand mode
   clockCrown.emit('pointerdown', { pointerId: 2, clientY: 100 });
@@ -1191,13 +1194,13 @@ test('[beta/index.html] tapping idle crown toggles one-hand clock mode, ignores 
   assert.equal(clockFace.classList.contains('one-hand'), true);
   assert.equal(toasts[toasts.length - 1], 'Timer: Off');
 
-  // 3. Second short tap turns One-Hand mode OFF and omits oneHand from tape_prefs
+  // 3. Second short tap turns One-Hand mode OFF and omits oneHand from tape_prefs.clock
   clockCrown.emit('pointerdown', { pointerId: 3, clientY: 100 });
   emitWin('pointerup', { pointerId: 3, clientY: 100 });
   assert.equal(clockCtrl.getState().oneHandOn, false);
   assert.equal(clockFace.classList.contains('one-hand'), false);
   assert.equal(toasts[toasts.length - 1], 'Clock: Standard');
-  assert.equal('oneHand' in JSON.parse(window.localStorage.getItem('tape_prefs')), false);
+  assert.equal('oneHand' in (JSON.parse(window.localStorage.getItem('tape_prefs')).clock || {}), false);
 
   // 4. Active timer: tapping crown arms timer cancel and does NOT toggle One-Hand mode
   clockCrown.emit('pointerdown', { pointerId: 4, clientY: 100 });

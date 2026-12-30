@@ -1121,24 +1121,29 @@ test('[beta/index.html] EQ coordinates persist in tape_prefs and omit eq when fl
     clock: { getState: () => ({ analogClockOn: false, calendarOn: false }) }
   });
 
-  // Flat EQ is omitted from tape_prefs
+  // Flat EQ is omitted from tape_prefs.audio
   library.savePrefs();
-  assert.equal('eq' in JSON.parse(window.localStorage.getItem('tape_prefs')), false);
+  assert.equal(JSON.parse(window.localStorage.getItem('tape_prefs') || '{}').audio?.eq, undefined);
 
-  // Active EQ saves rounded coordinates
+  // Active EQ saves rounded coordinates under audio.eq
   state.eqX = -0.35;
   state.eqY = 0.72;
   library.savePrefs();
-  assert.deepEqual(JSON.parse(window.localStorage.getItem('tape_prefs')).eq, [-0.35, 0.72]);
+  assert.deepEqual(JSON.parse(window.localStorage.getItem('tape_prefs')).audio.eq, [-0.35, 0.72]);
 
-  // loadPrefs restores and clamps out-of-range values
+  // loadPrefs restores and clamps out-of-range values (both v3 and legacy flat eq)
+  window.localStorage.setItem('tape_prefs', JSON.stringify({ audio: { eq: [1.8, -0.456] } }));
+  library.loadPrefs();
+  assert.equal(state.eqX, 1);
+  assert.equal(state.eqY, -0.46);
+
   window.localStorage.setItem('tape_prefs', JSON.stringify({ eq: [1.8, -0.456] }));
   library.loadPrefs();
   assert.equal(state.eqX, 1);
   assert.equal(state.eqY, -0.46);
 
   // Invalid eq payload resets to flat
-  window.localStorage.setItem('tape_prefs', JSON.stringify({ eq: ['bad', 0.2] }));
+  window.localStorage.setItem('tape_prefs', JSON.stringify({ audio: { eq: ['bad', 0.2] } }));
   library.loadPrefs();
   assert.equal(state.eqX, 0);
   assert.equal(state.eqY, 0);

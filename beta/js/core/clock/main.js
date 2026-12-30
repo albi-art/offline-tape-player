@@ -290,7 +290,9 @@
     });
 
     const alarmCtrl = createAlarmController({
-      el, ctx, getState, TIMER_NOTES_KEY: ctx.KEYS?.timerNotes || 'tape_timer_notes',
+      el, ctx, getState,
+      TIMER_NOTES_KEY: ctx.KEYS?.timerNotes || 'tape_timer_notes',
+      PREFS_KEY: ctx.KEYS?.prefs || 'tape_prefs',
       getSharedAudioCtx, getTargetAudioVolume, rampAudioVolume, syncBgNoiseVolume,
       showSheetPulse, showToast, showTimerNoteToast,
       isAnalogClockOn: () => analogClockOn,
