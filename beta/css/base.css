@@ -83,21 +83,18 @@ body.color-dragging:not(.has-folder-bg) .folder-bg { transition-delay: 0s, 0.22s
 .lamp-bg::before,
 .lamp-bg::after {
   content: ''; position: absolute; pointer-events: none; border-radius: 50%;
-  will-change: transform, opacity;
 }
 .lamp-bg::before {
   left: -25%; top: -20%; width: 150%; height: 150%;
   background:
     radial-gradient(ellipse 46% 42% at 38% 58%, rgba(212, 108, 34, 0.42), transparent 72%),
     radial-gradient(ellipse 38% 36% at 64% 40%, rgba(168, 66, 22, 0.34), transparent 74%);
-  animation: lampDriftA 22s ease-in-out infinite alternate;
 }
 .lamp-bg::after {
   left: -25%; top: -20%; width: 150%; height: 150%;
   background:
     radial-gradient(ellipse 42% 38% at 60% 64%, rgba(235, 142, 52, 0.28), transparent 70%),
     radial-gradient(ellipse 34% 34% at 34% 36%, rgba(132, 46, 18, 0.26), transparent 74%);
-  animation: lampDriftB 31s ease-in-out infinite alternate;
 }
 @keyframes lampDriftA {
   0% { transform: translate3d(-4%, 2%, 0) scale(1); opacity: 0.78; }
@@ -113,6 +110,10 @@ body.has-lamp-bg .lamp-bg {
   opacity: var(--lamp-level, 1); visibility: visible;
   transition: opacity 1.05s ease, visibility 0s linear 0s;
 }
+body.has-lamp-bg .lamp-bg::before,
+body.has-lamp-bg .lamp-bg::after { will-change: transform, opacity; }
+body.has-lamp-bg .lamp-bg::before { animation: lampDriftA 22s ease-in-out infinite alternate; }
+body.has-lamp-bg .lamp-bg::after { animation: lampDriftB 31s ease-in-out infinite alternate; }
 body.color-dragging .lamp-bg { transition-duration: 0.22s, 0s; }
 body.color-dragging:not(.has-lamp-bg) .lamp-bg { transition-delay: 0s, 0.22s; }
 body.tab-hidden .lamp-bg::before,
@@ -125,13 +126,16 @@ body.meditation-bg { background-color: #000000 !important; }
 .bg-color-pop {
   position: fixed; left: 50%; top: 50%;
   width: min(204px, calc(100vw - 24px)); height: 22px; padding: 3px; border-radius: 999px;
-  background-color: rgba(var(--surface-rgb), 0.88); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+  background-color: rgba(var(--surface-rgb), 0.88);
   border: 1px solid rgba(var(--accent-hi-rgb), 0.16); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55);
   display: flex; align-items: stretch; gap: 2px; z-index: 110;
   transform: translateY(-50%) scale(0.96); opacity: 0; pointer-events: none;
   transition: opacity 0.14s ease, transform 0.14s ease;
 }
-.bg-color-pop.open { opacity: 0.96; transform: translateY(-50%) scale(1); }
+.bg-color-pop.open {
+  opacity: 0.96; transform: translateY(-50%) scale(1);
+  backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+}
 .bg-color-reset {
   position: relative; flex: 0 0 7%; border-radius: 999px 3px 3px 999px;
   background-color: #090808; border: 1px solid rgba(255, 255, 255, 0.14);
@@ -330,17 +334,9 @@ body.meditation-bg .fullscreen-launcher { background-color: #000000; }
 }
 
 /* Force lowercase for buttons, tooltips, and toasts */
-button, .toast, .ui-tooltip, .qr-popup-title, .qr-zip-btn, .qr-copy-btn, .qr-close-btn,
-.paste-prompt-title, .paste-act-btn, .speed-opt, .launcher-mode-btn, .launcher-brand,
-.bottom-pill, .hide-inactive-btn, .sheet-toggle-bar, .pl-btn, .ctrl-btn, .analog-clock,
-.fullscreen-open-sub, .about-body, .qr-link-preview, .sheet-sleep-label,
-.cassette-window[data-tip], .reel-hit-area[data-tip], .reel-pack[data-tip],
-#curTime, #durTime, #playlistCountBtn, #playlistExpandBtn, #shuffleBtn, #modeBtn,
-#aboutToggleBtn, #pickFolderBtn, #sheetToggleBtn, #resetSessionBtn, #analogClock,
-#playBtn, #prevBtn, #nextBtn, #volumeRail, #volumeStrip, #seekBar, #obsCloseBtn,
-#qrCopyBtn, #qrCloseBtn, #qrShareZipBtn, #pasteApplyBtn, #pasteCancelBtn,
-#obsSaveBtn, #obsCancelBtn {
-  text-transform: lowercase !important;
+button, .toast, .ui-tooltip, .qr-popup-title, .qr-link-preview,
+.paste-prompt-title, .launcher-brand, .fullscreen-open-sub, .about-body, .sheet-sleep-label {
+  text-transform: lowercase;
 }
 
 /* Ensure first letter is lowercase for aria-labels and data-tips (in HTML) */
@@ -353,8 +349,8 @@ button, .toast, .ui-tooltip, .qr-popup-title, .qr-zip-btn, .qr-copy-btn, .qr-clo
   .fullscreen-open-btn {
     transition: none;
   }
-  .lamp-bg::before,
-  .lamp-bg::after {
+  body.has-lamp-bg .lamp-bg::before,
+  body.has-lamp-bg .lamp-bg::after {
     animation: none;
     opacity: 0.8;
   }

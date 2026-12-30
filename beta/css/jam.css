@@ -141,13 +141,21 @@ body.jam-open {
   transition: opacity 0.16s ease, background-color 0.14s ease, color 0.14s ease;
 }
 .jam-icon-pill:hover,
-.jam-icon-pill:focus-visible {
+.jam-icon-pill:focus-visible,
+.jam-action-btn:hover,
+.jam-action-btn:focus-visible,
+.jam-spatial-btn:hover,
+.jam-spatial-btn:focus-visible {
   opacity: 0.96;
   background-color: var(--surface-2);
   color: var(--text);
 }
 .jam-icon-pill.holding,
-.jam-icon-pill.active {
+.jam-icon-pill.active,
+.jam-action-btn.holding,
+.jam-action-btn.active,
+.jam-spatial-btn.holding,
+.jam-spatial-btn.active {
   opacity: 0.88;
   background-color: rgba(var(--accent-rgb), 0.16);
   color: var(--text);
@@ -627,12 +635,6 @@ body.jam-open {
   -webkit-user-select: none;
   transition: opacity 0.16s ease, background-color 0.14s ease, color 0.14s ease;
 }
-.jam-action-btn.holding,
-.jam-action-btn.active {
-  opacity: 0.88;
-  background-color: rgba(var(--accent-rgb), 0.16);
-  color: var(--text);
-}
 @keyframes jamLoopWait {
   0%, 100% { opacity: 0.34; }
   50% { opacity: 0.96; }
@@ -655,12 +657,6 @@ body.jam-open {
   width: 24px;
   height: 24px;
   stroke-width: 1.5;
-}
-.jam-action-btn:hover,
-.jam-action-btn:focus-visible {
-  opacity: 0.96;
-  background-color: var(--surface-2);
-  color: var(--text);
 }
 .jam-stop-wrap {
   display: none;
@@ -1014,18 +1010,6 @@ body.jam-open {
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-.jam-spatial-btn:hover,
-.jam-spatial-btn:focus-visible {
-  opacity: 0.96;
-  background-color: var(--surface-2);
-  color: var(--text);
-}
-.jam-spatial-btn.holding,
-.jam-spatial-btn.active {
-  opacity: 0.88;
-  background-color: rgba(var(--accent-rgb), 0.16);
-  color: var(--text);
-}
 .jam-exit-btn svg,
 .jam-hotkeys-btn svg {
   width: 19px;
@@ -1152,18 +1136,12 @@ body.jam-open {
     bottom: calc(18px + env(safe-area-inset-bottom, 0px));
     gap: 8px;
   }
-  .jam-stop-ring {
-    width: 54px;
-    height: 54px;
-  }
+  .jam-stop-ring,
   .jam-motif-ring {
     width: 54px;
     height: 54px;
   }
-  .jam-master-vol-pop {
-    width: 36px;
-    height: 116px;
-  }
+  .jam-master-vol-pop,
   .jam-amb-vol-pop {
     width: 36px;
     height: 116px;
@@ -1193,6 +1171,17 @@ body.jam-open {
   .jam-hotkeys-btn {
     bottom: calc(10px + env(safe-area-inset-bottom, 0px));
   }
+}
+
+body.tab-hidden .jam-bpm-btn.swinging .jam-tempo-arm,
+body.tab-hidden #jamAccompBtn.waiting,
+body.tab-hidden #jamAccompBtn.waiting svg,
+body.tab-hidden .jam-key-pill.waiting,
+.jam-overlay:not(.open) .jam-bpm-btn.swinging .jam-tempo-arm,
+.jam-overlay:not(.open) #jamAccompBtn.waiting,
+.jam-overlay:not(.open) #jamAccompBtn.waiting svg,
+.jam-overlay:not(.open) .jam-key-pill.waiting {
+  animation-play-state: paused;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -26,13 +26,13 @@
 .purr-cat::before {
   content: ''; position: absolute; inset: 4%; z-index: -1; border-radius: 50%; pointer-events: none;
   background: rgba(0, 0, 0, 0.5);
-  -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
   opacity: 0; visibility: hidden;
   transition: opacity 0.55s ease, visibility 0s linear 0.55s;
 }
 body.has-folder-bg .analog-clock::before,
 body.has-folder-bg .purr-cat::before {
   opacity: 1; visibility: visible;
+  -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
   transition: opacity 0.55s ease, visibility 0s linear 0s;
 }
 .analog-clock.visible:active { transform: scale(0.97); transition: transform 0.14s ease; }
@@ -197,6 +197,8 @@ body.has-folder-bg .purr-cat::before {
   fill: currentColor; overflow: visible;
   opacity: 0.28; transition: opacity 0.55s ease 0.12s;
   transform-origin: 50% 60%;
+}
+.purr-cat.visible .purr-cat-svg {
   animation: purrCatBreathe 4s ease-in-out infinite;
 }
 .purr-cat:hover .purr-cat-svg { opacity: 0.72; transition: opacity 0.2s ease; }
@@ -205,12 +207,18 @@ body.has-folder-bg .purr-cat::before {
 .purr-cat .nose,
 .purr-cat .mouth,
 .purr-cat .whiskers { transform-box: fill-box; }
-.purr-cat .ear-l { transform-origin: 85% 90%; animation: purrEarTwitchL 6s ease-in-out infinite; }
-.purr-cat .ear-r { transform-origin: 15% 90%; animation: purrEarTwitchR 7.5s ease-in-out infinite; }
-.purr-cat .eyes { transform-origin: 50% 70%; animation: purrEyeBlink 10s ease-in-out infinite; }
-.purr-cat .whiskers-l { transform-origin: 100% 30%; animation: purrWhiskerL 4s ease-in-out infinite; }
-.purr-cat .whiskers-r { transform-origin: 0% 30%; animation: purrWhiskerR 4s ease-in-out infinite; }
-.purr-cat .mouth { transform-origin: 50% 0%; animation: purrMouthSmile 4s ease-in-out infinite; }
+.purr-cat .ear-l { transform-origin: 85% 90%; }
+.purr-cat .ear-r { transform-origin: 15% 90%; }
+.purr-cat .eyes { transform-origin: 50% 70%; }
+.purr-cat .whiskers-l { transform-origin: 100% 30%; }
+.purr-cat .whiskers-r { transform-origin: 0% 30%; }
+.purr-cat .mouth { transform-origin: 50% 0%; }
+.purr-cat.visible .ear-l { animation: purrEarTwitchL 6s ease-in-out infinite; }
+.purr-cat.visible .ear-r { animation: purrEarTwitchR 7.5s ease-in-out infinite; }
+.purr-cat.visible .eyes { animation: purrEyeBlink 10s ease-in-out infinite; }
+.purr-cat.visible .whiskers-l { animation: purrWhiskerL 4s ease-in-out infinite; }
+.purr-cat.visible .whiskers-r { animation: purrWhiskerR 4s ease-in-out infinite; }
+.purr-cat.visible .mouth { animation: purrMouthSmile 4s ease-in-out infinite; }
 @keyframes purrCatBreathe {
   0%, 100% { transform: translateY(0) scale(1); }
   50% { transform: translateY(-4px) scale(1.015); }
@@ -247,7 +255,12 @@ body.tab-hidden .purr-cat-svg,
 body.tab-hidden .purr-cat .ear,
 body.tab-hidden .purr-cat .eyes,
 body.tab-hidden .purr-cat .mouth,
-body.tab-hidden .purr-cat .whiskers {
+body.tab-hidden .purr-cat .whiskers,
+body.tab-hidden .clock-breath-ring.breathing,
+body.tab-hidden .clock-breath-guide.breathing .breath-dot,
+body.tab-hidden .clock-timer-dot.active,
+body.tab-hidden .clock-timer-dot.ringing,
+body.tab-hidden .clock-crown.ringing {
   animation-play-state: paused;
 }
 @media (prefers-reduced-motion: reduce) {
@@ -266,11 +279,11 @@ body.tab-hidden .purr-cat .whiskers {
   .clock-seg {
     transition: none;
   }
-  .purr-cat-svg,
-  .purr-cat .ear,
-  .purr-cat .eyes,
-  .purr-cat .mouth,
-  .purr-cat .whiskers {
+  .purr-cat.visible .purr-cat-svg,
+  .purr-cat.visible .ear,
+  .purr-cat.visible .eyes,
+  .purr-cat.visible .mouth,
+  .purr-cat.visible .whiskers {
     animation: none;
   }
 }

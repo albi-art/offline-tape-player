@@ -8,6 +8,7 @@
 .tape-arc-seg { fill: none; stroke: var(--border-sub); stroke-width: 2; stroke-linecap: round; transition: stroke 0.16s ease, stroke-width 0.16s ease; }
 .tape-arc-seg.current { stroke: var(--accent-mid); stroke-width: 2.5; }
 .tape-arc-seg.session-active { stroke: var(--accent-hi); stroke-width: 3; animation: tapeArcHintPulse 1.5s ease-in-out infinite; }
+body.tab-hidden .tape-arc-seg.session-active { animation-play-state: paused; }
 @keyframes tapeArcHintPulse {
   0%, 100% { opacity: 1; }
   50% { opacity: 0.45; }
@@ -155,12 +156,15 @@
 .balance-pop {
   position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%) scale(0.96);
   width: 124px; height: 14px; padding: 0 5px; border-radius: 999px;
-  background-color: rgba(var(--surface-rgb), 0.82); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px);
+  background-color: rgba(var(--surface-rgb), 0.82);
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
   display: flex; align-items: center; justify-content: space-between; overflow: hidden; z-index: 95;
   opacity: 0; pointer-events: none; transition: opacity 0.14s ease, transform 0.14s ease;
 }
-.balance-pop.open { opacity: 0.78; transform: translate(-50%, -50%) scale(1); }
+.balance-pop.open {
+  opacity: 0.78; transform: translate(-50%, -50%) scale(1);
+  backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px);
+}
 .balance-end { position: relative; z-index: 2; font-family: var(--mono); font-size: 8px; line-height: 1; color: var(--text-2); opacity: 0.6; user-select: none; }
 .balance-center { position: absolute; left: 50%; top: 2px; bottom: 2px; width: 1px; background-color: var(--border-hi); transform: translateX(-50%); z-index: 1; }
 .balance-fill {
