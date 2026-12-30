@@ -93,17 +93,21 @@
       if (s.sleepEndOfTrack) {
         const dur = ctx.player.getTrackDuration(s.curIdx);
         const ct = el.audio.currentTime || 0;
-        const pct = dur > 0 ? clamp(((dur - ct) / dur) * 100, 0, 100) : 100;
+        const frac = dur > 0 ? clamp((dur - ct) / dur, 0, 1) : 1;
+        const pct = frac * 100;
         el.sheetSleepFill.style.width = `${pct.toFixed(2)}%`;
         setTip(el.sheetBtn, 'Sleep: End of track · Drag left to cancel');
+        ctx.ui?.setLampLevel?.(Math.pow(frac, 0.85));
         ctx.jam?.syncSleepBarUI?.();
         return;
       }
       const remMs = Math.max(0, s.sleepEndMs - Date.now());
+      const frac = s.sleepTotalMs > 0 ? clamp(remMs / s.sleepTotalMs, 0, 1) : 1;
       const basePct = s.sleepPreset === '15' ? 33.33 : (s.sleepPreset === '30' ? 66.67 : 100);
-      const pct = s.sleepTotalMs > 0 ? clamp((remMs / s.sleepTotalMs) * basePct, 0, basePct) : 0;
+      const pct = s.sleepTotalMs > 0 ? clamp(frac * basePct, 0, basePct) : 0;
       el.sheetSleepFill.style.width = `${pct.toFixed(2)}%`;
       setTip(el.sheetBtn, `Sleep: ${formatTime(Math.ceil(remMs / 1000))} · Drag left to cancel`);
+      ctx.ui?.setLampLevel?.(Math.pow(frac, 0.85));
       ctx.jam?.syncSleepBarUI?.();
     }
 
@@ -124,6 +128,7 @@
       if (wasFading) ctx.sound.cancelAudioDuck();
       ctx.modes.syncAudioLoopToRadio();
       updateSleepBarUI();
+      ctx.ui?.setLampLevel?.(1);
       if (!silent && wasActive) showToast('Sleep timer: OFF');
       s.sleepWaitReturn = false;
     }
@@ -146,6 +151,7 @@
       const fadeMs = (shouldFade || (!immediate && jamPlaying)) ? SLEEP_FADE_MS : 0;
       if (shouldFade) ctx.sound.rampAudioVolume(el.audio.volume, 0, fadeMs);
       if (jamPlaying) ctx.jam?.sleepFadeOut?.(fadeMs);
+      ctx.ui?.setLampLevel?.(0);
       ctx.sound.suppressKeepaliveForSleep?.();
       if (s.bgNoiseOn) ctx.sound.setBgNoise(false, { persist: false, silent: true, fadeMs: fadeMs || 450 });
       for (const kind of ['purr', 'fire']) {
@@ -157,6 +163,7 @@
         if (el.audio.src && !el.audio.paused) el.audio.pause();
         else ctx.modes.exitRadioIfActive();
         ctx.sound.cancelAudioDuck();
+        ctx.ui?.setLampLevel?.(0, { suspendWakeLock: true });
         showToast('Sleep timer paused');
       };
       if (fadeMs > 0) sleepFadeTimer = window.setTimeout(finalizePause, fadeMs + 60);

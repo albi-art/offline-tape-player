@@ -198,7 +198,7 @@
         ...(cs.oneHandOn ? { oneHand: true } : {}),
         ...(s.radioOffsetMs ? { radioOffset: s.radioOffsetMs } : {}),
         ...(typeof s.bgLastColorHue === 'number' && Number.isFinite(s.bgLastColorHue) ? { bgLastColor: s.bgLastColorHue } : {}),
-        ...(s.bgMode === 'black' || s.bgMode === 'custom' || s.bgMode === 'folder' ? { bgMode: s.bgMode } : {})
+        ...(s.bgMode === 'black' || s.bgMode === 'custom' || s.bgMode === 'folder' || s.bgMode === 'lamp' ? { bgMode: s.bgMode } : {})
       });
     }
 
@@ -249,7 +249,7 @@
       } else {
         s.bgLastColorHue = null;
       }
-      s.bgMode = (p.bgMode === 'black' || p.bgMode === 'custom' || p.bgMode === 'folder')
+      s.bgMode = (p.bgMode === 'black' || p.bgMode === 'custom' || p.bgMode === 'folder' || p.bgMode === 'lamp')
         ? p.bgMode
         : (p.bgMode === 'image' ? 'folder' : (p.bgBlack ? 'black' : 'color'));
     }

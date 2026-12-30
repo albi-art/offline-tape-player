@@ -34,6 +34,9 @@
     const BG_COLOR_GRAY_WIDTH = 0.14;
     const BG_COLOR_BLACK_START_RATIO = 0.93;
     const BG_COLOR_STRIP_FALLBACK_W = 204;
+    const BG_LAMP_ENTER_PX = 22;
+    const BG_LAMP_EXIT_PX = 10;
+    const BG_LAMP_RIGHT_PAD_PX = 42;
 
     const getStripLayout = () => {
       const hasLast = typeof s.bgLastColorHue === 'number' && Number.isFinite(s.bgLastColorHue);
@@ -62,8 +65,9 @@
     let bgColorStripWidth = BG_COLOR_STRIP_FALLBACK_W;
     /** @type {number | string | null} */
     let bgColorStartHue = null;
-    /** @type {'color' | 'black' | 'custom' | 'folder'} */
+    /** @type {'color' | 'black' | 'custom' | 'folder' | 'lamp'} */
     let bgThemeModeStart = 'color';
+    let bgLamping = false;
     /** @type {'purr' | 'noise' | 'fire'} */
     let bgKind = 'noise';
     const bgIsOn = () => bgKind === 'noise' ? s.bgNoiseOn : s.ambient[bgKind].on;
@@ -77,6 +81,21 @@
 
     /** @param {number} clientX */
     const applyBgColorAtX = (clientX) => {
+      const overscrollPx = clientX - (bgColorStripLeft + bgColorStripWidth);
+      const wantLamp = bgLamping ? overscrollPx >= BG_LAMP_EXIT_PX : overscrollPx >= BG_LAMP_ENTER_PX;
+      if (wantLamp) {
+        if (!bgLamping) {
+          try { navigator?.vibrate?.(12); } catch {}
+        }
+        bgLamping = true;
+        ctx.ui?.setBgColor?.(bgColorStartHue, false);
+        ctx.ui?.setBgMode?.('lamp', false);
+        el.bgColorPop?.classList.add('lamping');
+        el.bgColorPop?.classList.remove('resetting', 'blacking', 'graying', 'lasting', 'custom-imaging', 'imaging');
+        return;
+      }
+      bgLamping = false;
+      el.bgColorPop?.classList.remove('lamping');
       const ratio = clamp((clientX - bgColorStripLeft) / bgColorStripWidth, 0, 1);
       const { hasLast, hasCustomImg, hasFolderImg, resetEnd, lastEnd, customImgEnd, specStart, imgStart, blackStart, grayStart, specSpan } = getStripLayout();
       if (ratio <= resetEnd) {
@@ -159,8 +178,9 @@
       bgHeld = false;
       bgDragged = false;
       bgFromLauncher = false;
+      bgLamping = false;
       document.body.classList.remove('noise-dragging', 'color-dragging');
-      el.bgColorPop?.classList.remove('open', 'resetting', 'blacking', 'graying', 'lasting', 'custom-imaging', 'imaging');
+      el.bgColorPop?.classList.remove('open', 'resetting', 'blacking', 'graying', 'lasting', 'custom-imaging', 'imaging', 'lamping');
       try { if (document.body.hasPointerCapture(pointerId)) document.body.releasePointerCapture(pointerId); } catch {}
       if (gestureMode === 'color') {
         if (wasFromLauncher) onSuppressLauncherClick?.(performance.now() + 450);
@@ -171,7 +191,8 @@
         } else {
           if (s.bgColorHue !== bgColorStartHue) ctx.ui?.setBgColor?.(s.bgColorHue, true);
           if (s.bgMode !== bgThemeModeStart) ctx.ui?.setBgMode?.(s.bgMode, true);
-          if (s.bgColorHue === null && s.bgMode === 'color' && (bgColorStartHue !== null || bgThemeModeStart !== 'color')) showToast('Background: Default');
+          if (s.bgMode === 'lamp' && bgThemeModeStart !== 'lamp') showToast('Background: Warm Lamp');
+          else if (s.bgColorHue === null && s.bgMode === 'color' && (bgColorStartHue !== null || bgThemeModeStart !== 'color')) showToast('Background: Default');
         }
         return;
       }
@@ -234,7 +255,7 @@
       bgStartY = e.clientY;
       bgStartVol = bgVolume();
       bgColorStartHue = parseGrayLevel(s.bgColorHue) !== null || typeof s.bgColorHue === 'number' ? s.bgColorHue : null;
-      bgThemeModeStart = (s.bgMode === 'black' || s.bgMode === 'custom' || s.bgMode === 'folder') ? s.bgMode : 'color';
+      bgThemeModeStart = (s.bgMode === 'black' || s.bgMode === 'custom' || s.bgMode === 'folder' || s.bgMode === 'lamp') ? s.bgMode : 'color';
       bgDownMs = performance.now();
       bgWasOn = bgIsOn();
       bgHeld = false;
@@ -280,20 +301,23 @@
           }
           document.body.classList.add('color-dragging');
           bgColorStripWidth = Math.min(el.bgColorPop?.offsetWidth || BG_COLOR_STRIP_FALLBACK_W, Math.max(120, window.innerWidth - 24));
+          bgLamping = bgThemeModeStart === 'lamp';
           const { hasCustomImg, hasFolderImg, lastEnd, customImgEnd, specStart, imgStart, blackStart, grayStart, specSpan } = getStripLayout();
           const startGrayLevel = parseGrayLevel(bgColorStartHue);
-          const startRatio = (hasFolderImg && bgThemeModeStart === 'folder')
-            ? (imgStart + 1) / 2
-            : (hasCustomImg && bgThemeModeStart === 'custom')
-              ? (lastEnd + customImgEnd) / 2
-              : bgThemeModeStart === 'black'
-                ? (blackStart + imgStart) / 2
-                : startGrayLevel !== null
-                  ? grayStart + (startGrayLevel / 100) * (blackStart - grayStart)
-                  : typeof bgColorStartHue === 'number'
-                    ? specStart + (bgColorStartHue / 360) * specSpan
-                    : (dx < 0 ? grayStart - 0.05 : BG_COLOR_RESET_RATIO);
-          bgColorStripLeft = clamp(bgStartX - startRatio * bgColorStripWidth, 12, Math.max(12, window.innerWidth - bgColorStripWidth - 12));
+          const startRatio = bgThemeModeStart === 'lamp'
+            ? 1 + (BG_LAMP_ENTER_PX + 4) / bgColorStripWidth
+            : (hasFolderImg && bgThemeModeStart === 'folder')
+              ? (imgStart + 1) / 2
+              : (hasCustomImg && bgThemeModeStart === 'custom')
+                ? (lastEnd + customImgEnd) / 2
+                : bgThemeModeStart === 'black'
+                  ? (blackStart + imgStart) / 2
+                  : startGrayLevel !== null
+                    ? grayStart + (startGrayLevel / 100) * (blackStart - grayStart)
+                    : typeof bgColorStartHue === 'number'
+                      ? specStart + (bgColorStartHue / 360) * specSpan
+                      : (dx < 0 ? grayStart - 0.05 : BG_COLOR_RESET_RATIO);
+          bgColorStripLeft = clamp(bgStartX - startRatio * bgColorStripWidth, 12, Math.max(12, window.innerWidth - bgColorStripWidth - BG_LAMP_RIGHT_PAD_PX));
           const stripTop = clamp(bgStartY, 28, Math.max(28, window.innerHeight - 28));
           if (el.bgColorPop) {
             el.bgColorPop.style.left = `${Math.round(bgColorStripLeft)}px`;

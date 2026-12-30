@@ -1203,6 +1203,80 @@ test('[beta/index.html] tapping idle crown toggles one-hand clock mode, ignores 
   assert.equal(freshFace.classList.contains('one-hand'), true);
 });
 
+test('[beta/index.html] sleep timer smoothly dims Warm Lamp to 0 and suspends Wake Lock on finish, restoring on cancel', () => {
+  const { api, window, advanceTime } = loadPlayerModule('beta/index.html');
+  /** @type {Array<{ level: number, opts: any }>} */
+  const lampCalls = [];
+  const state = {
+    curIdx: 0,
+    curVolume: 0.8,
+    bgNoiseOn: false,
+    sleepEndMs: 0,
+    sleepTotalMs: 0,
+    sleepPreset: '0',
+    sleepEndOfTrack: false,
+    sleepWaitReturn: false,
+    uiHidden: false,
+    chimeOn: false,
+    ambient: { purr: { on: false }, fire: { on: false } }
+  };
+  api.el.audio.src = 'blob:track';
+  api.el.audio.paused = false;
+  api.el.audio.currentTime = 0;
+  api.el.audio.volume = 0.8;
+  const timers = window.TapeBeta.timers.createTimersController({
+    el: api.el,
+    KEYS: { sleepTs: 'tape_sleep_ts' },
+    state,
+    ui: {
+      setTip() {},
+      showToast() {},
+      setLampLevel: (level, opts) => lampCalls.push({ level, opts })
+    },
+    player: { getTrackDuration: () => 100 },
+    modes: { syncAudioLoopToRadio() {}, exitRadioIfActive() {} },
+    sound: {
+      rampAudioVolume() {},
+      setBgNoise() {},
+      setAmbient() {},
+      cancelAudioDuck() {},
+      suppressKeepaliveForSleep() {}
+    }
+  });
+
+  // 15m timer starts at 1, dims to ~0.55 halfway, and finishes at 0 with suspendWakeLock without flashing back to 1
+  timers.setSleepTimer(15);
+  assert.equal(lampCalls[lampCalls.length - 1].level, 1);
+
+  advanceTime(7.5 * 60 * 1000);
+  const midLevel = lampCalls[lampCalls.length - 1].level;
+  assert.ok(midLevel > 0.5 && midLevel < 0.6, `Expected ~0.555 lamp level at halfway, got ${midLevel}`);
+
+  lampCalls.length = 0;
+  advanceTime(7.5 * 60 * 1000 + 6100);
+  const firstZeroIdx = lampCalls.findIndex((c) => c.level === 0);
+  assert.ok(firstZeroIdx >= 0, 'Expected lamp level to reach 0 on finish');
+  const lastFinish = lampCalls[lampCalls.length - 1];
+  assert.equal(lastFinish.level, 0);
+  assert.equal(lastFinish.opts?.suspendWakeLock, true);
+  assert.equal(lampCalls.slice(firstZeroIdx).some((c) => c.level > 0), false, 'Lamp must never flash back above 0 during finish');
+
+  // Cancelling an active timer restores lamp brightness to 1
+  lampCalls.length = 0;
+  timers.setSleepTimer(15);
+  advanceTime(5 * 60 * 1000);
+  timers.clearSleepTimer({ silent: false });
+  assert.equal(lampCalls[lampCalls.length - 1].level, 1);
+
+  // End-of-track timer tracks remaining fraction of track duration
+  lampCalls.length = 0;
+  api.el.audio.currentTime = 50;
+  timers.setSleepTimer('end');
+  const endMidLevel = lampCalls[lampCalls.length - 1].level;
+  assert.ok(endMidLevel > 0.5 && endMidLevel < 0.6, `Expected ~0.555 lamp level at 50% track, got ${endMidLevel}`);
+  timers.clearSleepTimer({ silent: true });
+});
+
 test('[beta/index.html] dragging 2-o-clock pusher up or up-left rewinds interval in 10m steps up to -60m with CCW hand preview', () => {
   const html = readRepoFile('beta/index.html');
   assert.match(html, /id="clockPusher"[^>]*data-tip="Tap: Start \(W\) · Drag: -10\.\.60m"/);

@@ -751,12 +751,15 @@ test('[beta/index.html] background horizontal swipe changes session color, left 
       syncBgColor() {
         const hasCustom = window.TapeBeta.utils.parseGrayLevel(state.bgColorHue) !== null || (typeof state.bgColorHue === 'number' && Number.isFinite(state.bgColorHue));
         const isBlack = state.bgMode === 'black';
+        const isLamp = state.bgMode === 'lamp';
         const activeImgUrl = state.bgMode === 'custom' ? state.bgCustomImageUrl : (state.bgMode === 'folder' ? state.bgFolderImageUrl : null);
         const meditating = Boolean(ctx.clock.getState().breathOn);
         const showImg = Boolean(activeImgUrl && !meditating);
-        const hasActiveBg = hasCustom || isBlack || Boolean(activeImgUrl);
+        const showLamp = Boolean(isLamp && !meditating);
+        const hasActiveBg = hasCustom || isBlack || isLamp || Boolean(activeImgUrl);
         window.document.body.classList.toggle('has-custom-bg', hasCustom || isBlack);
         window.document.body.classList.toggle('has-folder-bg', showImg);
+        window.document.body.classList.toggle('has-lamp-bg', showLamp);
         window.document.body.classList.toggle('meditation-bg', hasActiveBg && meditating);
         const rootStyle = window.document.documentElement.style;
         const themeVars = [
@@ -778,7 +781,7 @@ test('[beta/index.html] background horizontal swipe changes session color, left 
         }
         window.document.body.style.backgroundColor = isBlack
           ? '#000000'
-          : (hasActiveBg && meditating ? '#000000' : (hasCustom && palette ? palette['--bg'] : ''));
+          : (hasActiveBg && meditating ? '#000000' : (showLamp ? '#140803' : (hasCustom && palette ? palette['--bg'] : '')));
       },
       syncBgImageUI() {
         const hasCustomImg = Boolean(state.bgCustomImageUrl);
@@ -820,7 +823,7 @@ test('[beta/index.html] background horizontal swipe changes session color, left 
         }
       },
       setBgMode(mode, persist = true) {
-        state.bgMode = (mode === 'black' || mode === 'custom' || mode === 'folder') ? mode : 'color';
+        state.bgMode = (mode === 'black' || mode === 'custom' || mode === 'folder' || mode === 'lamp') ? mode : 'color';
         ctx.ui.syncBgColor();
         if (persist) ctx.library.savePrefs();
       },
@@ -1123,6 +1126,56 @@ test('[beta/index.html] background horizontal swipe changes session color, left 
   assert.equal(state.bgMode, 'custom');
   assert.equal(JSON.parse(window.localStorage.getItem('tape_prefs')).bgMode, 'custom');
   assert.equal(window.document.body.classList.contains('has-folder-bg'), true);
+
+  // Overscrolling >= 22px past right edge of strip reveals hidden Warm Lamp mode
+  emitDoc('pointerdown', { pointerId: 50, pointerType: 'touch', button: 0, clientX: 400, clientY: 300, target: window.document.body });
+  emitWin('pointermove', { pointerId: 50, clientX: 420, clientY: 300 });
+  const lampStripLeft = parseFloat(api.el.bgColorPop.style.left);
+  emitWin('pointermove', { pointerId: 50, clientX: lampStripLeft + 204 + 26, clientY: 300 });
+  assert.equal(api.el.bgColorPop.classList.contains('lamping'), true);
+  emitWin('pointerup', { pointerId: 50, clientX: lampStripLeft + 204 + 26, clientY: 300 });
+  assert.equal(api.el.bgColorPop.classList.contains('lamping'), false);
+  assert.equal(state.bgMode, 'lamp');
+  assert.equal(JSON.parse(window.localStorage.getItem('tape_prefs')).bgMode, 'lamp');
+  assert.equal(window.document.body.classList.contains('has-lamp-bg'), true);
+  assert.equal(window.document.body.style.backgroundColor, '#140803');
+  assert.ok(toasts.includes('Background: Warm Lamp'));
+
+  // Meditation temporarily hides Warm Lamp and reverts to pure black, then restores it
+  ctx.clock.setClockBreath(true);
+  assert.equal(window.document.body.classList.contains('has-lamp-bg'), false);
+  assert.equal(window.document.body.style.backgroundColor, '#000000');
+  ctx.clock.setClockBreath(false);
+  assert.equal(window.document.body.classList.contains('has-lamp-bg'), true);
+
+  // Starting from Warm Lamp and dragging left into spectrum changes only accent and keeps Warm Lamp active
+  emitDoc('pointerdown', { pointerId: 51, pointerType: 'touch', button: 0, clientX: 400, clientY: 300, target: window.document.body });
+  emitWin('pointermove', { pointerId: 51, clientX: 380, clientY: 300 });
+  const fromLampLeft = parseFloat(api.el.bgColorPop.style.left);
+  emitWin('pointermove', { pointerId: 51, clientX: fromLampLeft + 204 * 0.5, clientY: 300 });
+  assert.equal(api.el.bgColorPop.classList.contains('lamping'), false);
+  emitWin('pointerup', { pointerId: 51, clientX: fromLampLeft + 204 * 0.5, clientY: 300 });
+  assert.equal(state.bgMode, 'lamp');
+  assert.equal(window.document.body.classList.contains('has-lamp-bg'), true);
+  assert.equal(window.document.body.style.backgroundColor, '#140803');
+  assert.equal(typeof state.bgColorHue, 'number');
+
+  // Dragging from Warm Lamp to the left edge resets both accent and bgMode back to 'color'
+  emitDoc('pointerdown', { pointerId: 52, pointerType: 'touch', button: 0, clientX: 500, clientY: 300, target: window.document.body });
+  emitWin('pointermove', { pointerId: 52, clientX: 100, clientY: 300 });
+  assert.equal(api.el.bgColorPop.classList.contains('resetting'), true);
+  emitWin('pointerup', { pointerId: 52, clientX: 100, clientY: 300 });
+  assert.equal(state.bgMode, 'color');
+  assert.equal(window.document.body.classList.contains('has-lamp-bg'), false);
+  assert.equal(state.bgColorHue, null);
+
+  // loadPrefs restores bgMode 'lamp'
+  const lampPrefs = JSON.parse(window.localStorage.getItem('tape_prefs'));
+  lampPrefs.bgMode = 'lamp';
+  window.localStorage.setItem('tape_prefs', JSON.stringify(lampPrefs));
+  ctx.library.loadPrefs();
+  assert.equal(state.bgMode, 'lamp');
+  ctx.ui.setBgMode('color', true);
 
   state.bgFolderImageUrl = null;
   state.bgCustomImageUrl = null;

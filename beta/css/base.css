@@ -74,6 +74,49 @@ body.has-folder-bg .folder-bg {
 }
 body.color-dragging .folder-bg { transition-duration: 0.22s, 0s; }
 body.color-dragging:not(.has-folder-bg) .folder-bg { transition-delay: 0s, 0.22s; }
+.lamp-bg {
+  position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden;
+  background: radial-gradient(circle at 50% 62%, #241005 0%, #120702 62%, #090402 100%);
+  opacity: 0; visibility: hidden;
+  transition: opacity 0.55s ease, visibility 0s linear 0.55s;
+}
+.lamp-bg::before,
+.lamp-bg::after {
+  content: ''; position: absolute; pointer-events: none; border-radius: 50%;
+  will-change: transform, opacity;
+}
+.lamp-bg::before {
+  left: -25%; top: -20%; width: 150%; height: 150%;
+  background:
+    radial-gradient(ellipse 46% 42% at 38% 58%, rgba(212, 108, 34, 0.42), transparent 72%),
+    radial-gradient(ellipse 38% 36% at 64% 40%, rgba(168, 66, 22, 0.34), transparent 74%);
+  animation: lampDriftA 22s ease-in-out infinite alternate;
+}
+.lamp-bg::after {
+  left: -25%; top: -20%; width: 150%; height: 150%;
+  background:
+    radial-gradient(ellipse 42% 38% at 60% 64%, rgba(235, 142, 52, 0.28), transparent 70%),
+    radial-gradient(ellipse 34% 34% at 34% 36%, rgba(132, 46, 18, 0.26), transparent 74%);
+  animation: lampDriftB 31s ease-in-out infinite alternate;
+}
+@keyframes lampDriftA {
+  0% { transform: translate3d(-4%, 2%, 0) scale(1); opacity: 0.78; }
+  50% { transform: translate3d(5%, -3%, 0) scale(1.06); opacity: 1; }
+  100% { transform: translate3d(-2%, -5%, 0) scale(0.96); opacity: 0.82; }
+}
+@keyframes lampDriftB {
+  0% { transform: translate3d(4%, -4%, 0) scale(1.04); opacity: 0.72; }
+  50% { transform: translate3d(-5%, 4%, 0) scale(0.94); opacity: 0.96; }
+  100% { transform: translate3d(3%, 2%, 0) scale(1.08); opacity: 0.76; }
+}
+body.has-lamp-bg .lamp-bg {
+  opacity: var(--lamp-level, 1); visibility: visible;
+  transition: opacity 1.05s ease, visibility 0s linear 0s;
+}
+body.color-dragging .lamp-bg { transition-duration: 0.22s, 0s; }
+body.color-dragging:not(.has-lamp-bg) .lamp-bg { transition-delay: 0s, 0.22s; }
+body.tab-hidden .lamp-bg::before,
+body.tab-hidden .lamp-bg::after { animation-play-state: paused; }
 body.noise-dragging { cursor: ns-resize; user-select: none; -webkit-user-select: none; touch-action: none; }
 body.color-dragging { cursor: ew-resize; user-select: none; -webkit-user-select: none; touch-action: none; transition: background-image 0.4s ease; }
 body.color-dragging .fullscreen-launcher,
@@ -116,6 +159,17 @@ body.meditation-bg { background-color: #000000 !important; }
 }
 .bg-color-pop.has-bg-image .bg-color-img { display: block; }
 .bg-color-pop.imaging .bg-color-img { border-color: var(--accent-hi); }
+.bg-color-lamp {
+  position: absolute; left: calc(100% + 7px); top: 50%; width: 16px; height: 16px;
+  border-radius: 50%; pointer-events: none;
+  background: radial-gradient(circle at 38% 35%, #f5b971 0%, #c96a28 58%, #4d1c0a 100%);
+  border: 1px solid rgba(245, 185, 113, 0.65);
+  box-shadow: 0 0 10px rgba(212, 108, 34, 0.55);
+  opacity: 0; transform: translate(-8px, -50%) scale(0.55);
+  transition: opacity 0.16s ease, transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.bg-color-pop.lamping .bg-color-lamp { opacity: 1; transform: translate(0, -50%) scale(1); }
+.bg-color-pop.lamping .bg-color-thumb { opacity: 0; }
 .bg-color-gray {
   flex: 0 0 14%; border-radius: 3px;
   background: linear-gradient(90deg, hsl(0, 0%, 14%) 0%, hsl(0, 0%, 2.5%) 100%);
@@ -295,8 +349,15 @@ button, .toast, .ui-tooltip, .qr-popup-title, .qr-zip-btn, .qr-copy-btn, .qr-clo
 @media (prefers-reduced-motion: reduce) {
   body,
   .folder-bg,
+  .lamp-bg,
+  .bg-color-lamp,
   .fullscreen-open-btn {
     transition: none;
+  }
+  .lamp-bg::before,
+  .lamp-bg::after {
+    animation: none;
+    opacity: 0.8;
   }
   .fullscreen-open-btn.loading::after {
     animation-duration: 2.4s;

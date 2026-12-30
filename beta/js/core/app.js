@@ -161,9 +161,9 @@
     sleepWaitReturn: false,
     bgColorHue: /** @type {number | string | null} */ (null),
     bgLastColorHue: /** @type {number | null} */ (null),
-    _bgMode: /** @type {'color' | 'black' | 'custom' | 'folder'} */ ('color'),
+    _bgMode: /** @type {'color' | 'black' | 'custom' | 'folder' | 'lamp'} */ ('color'),
     get bgMode() { return this._bgMode; },
-    set bgMode(v) { this._bgMode = (v === 'black' || v === 'custom' || v === 'folder') ? v : 'color'; },
+    set bgMode(v) { this._bgMode = (v === 'black' || v === 'custom' || v === 'folder' || v === 'lamp') ? v : 'color'; },
     bgCustomImageUrl: /** @type {string | null} */ (null),
     bgFolderImageUrl: /** @type {string | null} */ (null)
   };
@@ -191,6 +191,70 @@
   let appliedThemePalette = null;
   /** @type {number | undefined} */
   let folderBgDetachTimer;
+  /** @type {any} */
+  let lampWakeLock = null;
+  let lampWakeLockSuspended = false;
+  let lampLevel = 1;
+  let lampSleptThroughHide = false;
+
+  function requestLampWakeLock() {
+    try {
+      const wl = navigator?.wakeLock;
+      if (typeof wl?.request !== 'function' || lampWakeLock) return;
+      const p = wl.request('screen');
+      if (p && typeof p.then === 'function') {
+        p.then((/** @type {any} */ sentinel) => {
+          const meditating = Boolean(ctx.clock?.getState?.().breathOn);
+          if (appState.bgMode !== 'lamp' || lampWakeLockSuspended || meditating || document.hidden || el.jamOverlay?.classList?.contains('open')) {
+            try { sentinel?.release?.(); } catch {}
+            return;
+          }
+          lampWakeLock = sentinel;
+          sentinel?.addEventListener?.('release', () => {
+            if (lampWakeLock === sentinel) lampWakeLock = null;
+          });
+        }).catch(() => {});
+      }
+    } catch {}
+  }
+
+  function releaseLampWakeLock() {
+    const sentinel = lampWakeLock;
+    lampWakeLock = null;
+    try {
+      if (sentinel && typeof sentinel.release === 'function') {
+        const p = sentinel.release();
+        if (p && typeof p.catch === 'function') p.catch(() => {});
+      }
+    } catch {}
+  }
+
+  function suspendLampWakeLock() {
+    lampWakeLockSuspended = true;
+    releaseLampWakeLock();
+  }
+
+  /**
+   * @param {number} level
+   * @param {{ suspendWakeLock?: boolean }} [opts]
+   */
+  function setLampLevel(level, { suspendWakeLock = false } = {}) {
+    const rounded = Math.round(clamp(Number.isFinite(level) ? level : 1, 0, 1) * 1000) / 1000;
+    const prevLevel = lampLevel;
+    const prevSuspended = lampWakeLockSuspended;
+    lampLevel = rounded;
+    if (suspendWakeLock) {
+      lampWakeLockSuspended = true;
+    } else if (rounded > 0) {
+      lampWakeLockSuspended = false;
+      lampSleptThroughHide = false;
+    }
+    const lampLayer = document.getElementById?.('lampBg') || null;
+    lampLayer?.style?.setProperty?.('--lamp-level', String(rounded));
+    if (appState.bgMode === 'lamp' && (rounded !== prevLevel || lampWakeLockSuspended !== prevSuspended)) {
+      syncBgColor();
+    }
+  }
 
   function syncThemePalette() {
     const isBlack = appState.bgMode === 'black';
@@ -217,10 +281,19 @@
   function syncBgColor() {
     const hasCustom = parseGrayLevel(appState.bgColorHue) !== null || (typeof appState.bgColorHue === 'number' && Number.isFinite(appState.bgColorHue));
     const isBlack = appState.bgMode === 'black';
+    const isLamp = appState.bgMode === 'lamp';
     const activeImgUrl = appState.bgMode === 'custom' ? appState.bgCustomImageUrl : (appState.bgMode === 'folder' ? appState.bgFolderImageUrl : null);
+    if (document.hidden && lampWakeLockSuspended) {
+      lampSleptThroughHide = true;
+    } else if (!document.hidden && lampSleptThroughHide) {
+      lampSleptThroughHide = false;
+      lampWakeLockSuspended = false;
+      lampLevel = 1;
+    }
     const meditating = Boolean(ctx.clock?.getState?.().breathOn);
     const showImg = Boolean(activeImgUrl && !meditating);
-    const hasActiveBg = hasCustom || isBlack || Boolean(activeImgUrl);
+    const showLamp = Boolean(isLamp && !meditating && lampLevel > 0);
+    const hasActiveBg = hasCustom || isBlack || isLamp || Boolean(activeImgUrl);
     document.body.classList.toggle('has-custom-bg', hasCustom || isBlack);
     document.body.classList.toggle('meditation-bg', hasActiveBg && meditating);
     let layer = document.getElementById?.('folderBg') || null;
@@ -253,10 +326,29 @@
         }, 600);
       }
     }
+    let lampLayer = document.getElementById?.('lampBg') || null;
+    if (showLamp && !lampLayer && document.createElement) {
+      lampLayer = document.createElement('div');
+      lampLayer.id = 'lampBg';
+      lampLayer.className = 'lamp-bg';
+      lampLayer.setAttribute('aria-hidden', 'true');
+      document.body.prepend?.(lampLayer);
+      void lampLayer.offsetWidth;
+    }
+    lampLayer?.style?.setProperty?.('--lamp-level', String(lampLevel));
+    document.body.classList.toggle('has-lamp-bg', showLamp);
+    if (showLamp && !lampWakeLockSuspended && !document.hidden && !el.jamOverlay?.classList?.contains('open')) {
+      requestLampWakeLock();
+    } else {
+      releaseLampWakeLock();
+    }
     const palette = syncThemePalette();
+    const lampColor = showLamp
+      ? (lampLevel >= 0.999 ? '#140803' : `rgb(${Math.round(20 * lampLevel)}, ${Math.round(8 * lampLevel)}, ${Math.round(3 * lampLevel)})`)
+      : '#000000';
     const color = isBlack
       ? '#000000'
-      : (hasActiveBg && meditating ? '#000000' : (hasCustom && palette ? palette['--bg'] : ''));
+      : (hasActiveBg && meditating ? '#000000' : (isLamp ? lampColor : (hasCustom && palette ? palette['--bg'] : '')));
     document.body.style.backgroundColor = color;
     try {
       document.querySelector?.('meta[name="theme-color"]')?.setAttribute('content', color || '#090808');
@@ -312,11 +404,18 @@
   }
 
   /**
-   * @param {'color' | 'black' | 'custom' | 'folder'} mode
+   * @param {'color' | 'black' | 'custom' | 'folder' | 'lamp'} mode
    * @param {boolean} [persist]
    */
   function setBgMode(mode, persist = true) {
-    appState.bgMode = (mode === 'black' || mode === 'custom' || mode === 'folder') ? mode : 'color';
+    const prevMode = appState.bgMode;
+    const nextMode = (mode === 'black' || mode === 'custom' || mode === 'folder' || mode === 'lamp') ? mode : 'color';
+    appState.bgMode = nextMode;
+    if (nextMode !== prevMode || (nextMode === 'lamp' && lampWakeLockSuspended)) {
+      lampLevel = 1;
+      lampWakeLockSuspended = false;
+      lampSleptThroughHide = false;
+    }
     syncBgColor();
     if (persist) ctx.library?.savePrefs?.();
   }
@@ -345,7 +444,7 @@
     ALLOWED_EXTS,
     MODES: { MODE_NORMAL, MODE_RANDOM_PLUS, MODE_RADIO },
     state: appState,
-    ui: { showToast, replayLastToast, hideRecallDot, onToastHostVisible, showSliderToast, showTimerNoteToast, showTtsToast, hideTtsToast, setTip, hideTooltip, bindTooltips, renderQrPopup, closeQrPopup, getCurrentQrLink, syncBgColor, setBgColor, setBgMode, syncBgImageUI, loadBgColor },
+    ui: { showToast, replayLastToast, hideRecallDot, onToastHostVisible, showSliderToast, showTimerNoteToast, showTtsToast, hideTtsToast, setTip, hideTooltip, bindTooltips, renderQrPopup, closeQrPopup, getCurrentQrLink, syncBgColor, setBgColor, setBgMode, syncBgImageUI, loadBgColor, suspendLampWakeLock, setLampLevel },
     setSheets: (/** @type {boolean} */ plOpen, /** @type {boolean} */ abOpen, /** @type {boolean} */ hkOpen, /** @type {boolean} */ infoOpen) => setSheets(plOpen, abOpen, hkOpen, infoOpen),
     toggleAboutHeading: (/** @type {Element | null} */ hEl, /** @type {boolean | undefined} */ forceOpen) => toggleAboutHeading(hEl, forceOpen)
   };

@@ -95,8 +95,8 @@ interface AppState {
   sleepWaitReturn: boolean;
   bgColorHue: number | string | null;
   bgLastColorHue: number | null;
-  _bgMode: 'color' | 'black' | 'custom' | 'folder';
-  bgMode: 'color' | 'black' | 'custom' | 'folder';
+  _bgMode: 'color' | 'black' | 'custom' | 'folder' | 'lamp';
+  bgMode: 'color' | 'black' | 'custom' | 'folder' | 'lamp';
   bgCustomImageUrl: string | null;
   bgFolderImageUrl: string | null;
 }
@@ -120,7 +120,9 @@ interface AppContext {
     hideTtsToast?(): void;
     syncBgImageUI?(): void;
     syncBgColor?(): void;
-    setBgMode?(mode: 'color' | 'black' | 'custom' | 'folder', persist?: boolean): void;
+    setBgMode?(mode: 'color' | 'black' | 'custom' | 'folder' | 'lamp', persist?: boolean): void;
+    suspendLampWakeLock?(): void;
+    setLampLevel?(level: number, opts?: { suspendWakeLock?: boolean }): void;
   };
   sound?: any;
   timers?: any;
