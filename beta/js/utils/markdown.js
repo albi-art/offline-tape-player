@@ -123,11 +123,74 @@
     return root.join('');
   }
 
+  /**
+   * Find the timestamp button whose `data-sec` is the largest value <= `curSec + 0.5`.
+   * @param {ParentNode | null | undefined} container
+   * @param {number} curSec
+   * @returns {HTMLElement | null}
+   */
+  function findActiveTimestampEl(container, curSec) {
+    if (!container || typeof container.querySelectorAll !== 'function' || !Number.isFinite(curSec) || curSec < 0) return null;
+    const limit = curSec + 0.5;
+    let bestEl = /** @type {HTMLElement | null} */ (null);
+    let bestSec = -1;
+    for (const node of container.querySelectorAll('.md-ts-btn')) {
+      const raw = node.getAttribute?.('data-sec');
+      const sec = raw !== null && raw !== undefined && raw !== '' ? Number(raw) : NaN;
+      if (!Number.isFinite(sec) || sec < 0 || sec > limit) continue;
+      if (sec > bestSec) {
+        bestSec = sec;
+        bestEl = /** @type {HTMLElement} */ (node);
+      }
+    }
+    return bestEl;
+  }
+
+  /**
+   * In Clean Mode, replace timestamp button labels with their 1-based index per `.about-sec`.
+   * Preserves original timestamp text in `data-ts` so toggling Clean Mode off restores labels.
+   * @param {ParentNode | null | undefined} root
+   * @param {boolean} isClean
+   */
+  function applyAboutCleanTimestamps(root, isClean) {
+    if (!root || typeof root.querySelectorAll !== 'function') return;
+    /** @type {Map<any, HTMLElement[]>} */
+    const groups = new Map();
+    for (const node of root.querySelectorAll('.md-ts-btn')) {
+      const btn = /** @type {HTMLElement} */ (node);
+      let groupKey = /** @type {any} */ (root);
+      for (let p = btn.parentElement; p && p !== root; p = p.parentElement) {
+        if (p.classList?.contains('about-sec')) { groupKey = p; break; }
+      }
+      if (!groups.has(groupKey)) groups.set(groupKey, []);
+      groups.get(groupKey)?.push(btn);
+    }
+    for (const list of groups.values()) {
+      const pad = list.length >= 10 ? 2 : 1;
+      for (let i = 0; i < list.length; i++) {
+        const btn = list[i];
+        const orig = btn.getAttribute?.('data-ts') || btn.textContent || '';
+        if (!btn.getAttribute?.('data-ts')) btn.setAttribute?.('data-ts', orig);
+        if (isClean) {
+          btn.textContent = String(i + 1).padStart(pad, '0');
+          btn.classList?.add('clean-idx');
+          btn.setAttribute?.('aria-label', orig);
+        } else {
+          btn.textContent = orig;
+          btn.classList?.remove('clean-idx');
+          btn.removeAttribute?.('aria-label');
+        }
+      }
+    }
+  }
+
   ns.markdown = {
     sanitizeHref,
     parseTimestampSec,
     linkifyPlainText,
     formatInlineMarkdown,
-    renderMarkdown
+    renderMarkdown,
+    findActiveTimestampEl,
+    applyAboutCleanTimestamps
   };
 })();

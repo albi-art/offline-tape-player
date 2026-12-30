@@ -7,7 +7,7 @@
     clamp, storage, clampPlaybackPos, formatTime, formatCompactDuration, stripExtension,
     hashTrackName, encodeBase64Url, decodeBase64Url, registerOfflineServiceWorker, buildThemePalette, parseGrayLevel, isMobileDevice
   } = ns.utils;
-  const { sanitizeHref, parseTimestampSec, renderMarkdown } = ns.markdown;
+  const { sanitizeHref, parseTimestampSec, renderMarkdown, findActiveTimestampEl, applyAboutCleanTimestamps } = ns.markdown;
   const { CASSETTE } = ns.cassette;
   const {
     parseBase36BigInt, serializeInitSnapshot, encodeInitSnapshotB64,
@@ -591,27 +591,61 @@
       return;
     }
     el.aboutBody.innerHTML = renderMarkdown(appState.aboutMdText);
+    applyAboutCleanTimestamps(el.aboutBody, Boolean(appState.appClean));
     if (appState.curIdx < 0 || !appState.tracks[appState.curIdx]) return;
 
-    /** @param {string | null} s */
-    const norm = (s) => String(s || '').toLowerCase().replace(/[-_]+/g, ' ').replace(/\s+/g, ' ').trim();
-    const needles = [norm(stripExtension(appState.tracks[appState.curIdx].name)), norm(appState.tracks[appState.curIdx].name)].filter(Boolean);
-    for (const h of el.aboutBody.querySelectorAll('.about-heading')) {
-      const hText = norm(h.getAttribute('data-raw'));
-      if (!hText || !needles.includes(hText)) continue;
-      h.classList.add('matched-track');
-      toggleAboutHeading(h, true);
-      for (let p = h.parentElement; p && p !== el.aboutBody; p = p.parentElement) {
+    /** @param {Element | null} node */
+    const expandAncestors = (node) => {
+      for (let p = node?.parentElement || null; p && p !== el.aboutBody; p = p.parentElement) {
         if (p.classList.contains('about-sec')) {
           p.classList.remove('collapsed');
           toggleAboutHeading(el.aboutBody.querySelector(`.about-heading[data-sec="${p.getAttribute('data-sec')}"]`), true);
         }
       }
+    };
+    /** @param {Element} targetEl @param {number} [topOffset] */
+    const scrollAboutTo = (targetEl, topOffset) => {
       requestAnimationFrame(() => {
-        const offsetTop = h.getBoundingClientRect().top - el.aboutBody.getBoundingClientRect().top;
-        el.aboutBody.scrollTop = Math.max(0, el.aboutBody.scrollTop + offsetTop - 6);
+        const bodyRect = el.aboutBody.getBoundingClientRect();
+        const pad = topOffset ?? Math.max(6, Math.round(bodyRect.height * 0.28));
+        const offsetTop = targetEl.getBoundingClientRect().top - bodyRect.top;
+        el.aboutBody.scrollTop = Math.max(0, el.aboutBody.scrollTop + offsetTop - pad);
       });
+    };
+
+    const curSec = (el.audio.src && Number.isFinite(el.audio.currentTime) && el.audio.currentTime >= 0)
+      ? el.audio.currentTime
+      : (appState.curDisplayedPos || 0);
+
+    /** @param {string | null} s */
+    const norm = (s) => String(s || '').toLowerCase().replace(/[-_]+/g, ' ').replace(/\s+/g, ' ').trim();
+    const needles = [norm(stripExtension(appState.tracks[appState.curIdx].name)), norm(appState.tracks[appState.curIdx].name)].filter(Boolean);
+    const headings = el.aboutBody.querySelectorAll('.about-heading');
+    let matched = false;
+    for (const h of headings) {
+      const hText = norm(h.getAttribute('data-raw'));
+      if (!hText || !needles.includes(hText)) continue;
+      matched = true;
+      h.classList.add('matched-track');
+      toggleAboutHeading(h, true);
+      expandAncestors(h);
+      const matchedSec = el.aboutBody.querySelector(`.about-sec[data-sec="${h.getAttribute('data-sec')}"]`);
+      const activeTs = findActiveTimestampEl(matchedSec, curSec);
+      if (activeTs) {
+        activeTs.classList.add('active-ts');
+        expandAncestors(activeTs);
+        scrollAboutTo(activeTs);
+      } else {
+        scrollAboutTo(h, 6);
+      }
       break;
+    }
+    if (!matched && appState.tracks.length === 1 && headings.length === 0) {
+      const activeTs = findActiveTimestampEl(el.aboutBody, curSec);
+      if (activeTs) {
+        activeTs.classList.add('active-ts');
+        scrollAboutTo(activeTs);
+      }
     }
   }
 

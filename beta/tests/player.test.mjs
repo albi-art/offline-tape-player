@@ -3234,3 +3234,69 @@ test('[beta/index.html] v3 tape_prefs migrates v2.1 flat prefs + legacy keys and
   assert.equal(state.minimalView, false);
   assert.equal(state.minimalPinned, false);
 });
+
+test('[beta/index.html] findActiveTimestampEl selects largest timestamp <= curSec + 0.5 and sheets.css styles active-ts', () => {
+  const { window } = loadPlayerModule('beta/index.html');
+  const { findActiveTimestampEl } = window.TapeBeta.markdown;
+  const makeBtn = (sec, label) => ({
+    label,
+    getAttribute: (k) => (k === 'data-sec' ? String(sec) : null)
+  });
+  const btns = [
+    makeBtn(120, '2:00'),
+    makeBtn(0, '0:00'),
+    makeBtn(60, '1:00-a'),
+    makeBtn(60, '1:00-b'),
+    makeBtn(300, '5:00')
+  ];
+  const container = { querySelectorAll: (sel) => (sel === '.md-ts-btn' ? btns : []) };
+
+  assert.equal(findActiveTimestampEl(container, 0)?.label, '0:00');
+  assert.equal(findActiveTimestampEl(container, 59.6)?.label, '1:00-a', 'respects +0.5s tolerance and keeps first on tie');
+  assert.equal(findActiveTimestampEl(container, 119)?.label, '1:00-a');
+  assert.equal(findActiveTimestampEl(container, 120)?.label, '2:00');
+  assert.equal(findActiveTimestampEl(container, 400)?.label, '5:00');
+  assert.equal(findActiveTimestampEl(container, -1), null);
+  assert.equal(findActiveTimestampEl({ querySelectorAll: () => [makeBtn(30, '0:30')] }, 10), null);
+  assert.equal(findActiveTimestampEl(null, 10), null);
+
+  const sheetsCss = readRepoFile('beta/css/sheets.css');
+  assert.match(sheetsCss, /\.md-ts-btn\.active-ts\s*\{/);
+  assert.match(sheetsCss, /\.md-ts-btn\.clean-idx\s*\{/);
+
+  // applyAboutCleanTimestamps numbers independently per .about-sec and restores on false
+  const { applyAboutCleanTimestamps } = window.TapeBeta.markdown;
+  const makeSec = () => ({ classList: { contains: (k) => k === 'about-sec' }, parentElement: null });
+  const makeTs = (sec, text, parent) => {
+    const attrs = new Map([['data-sec', String(sec)]]);
+    const cls = new Set();
+    return {
+      textContent: text,
+      parentElement: parent,
+      getAttribute: (k) => attrs.get(k) ?? null,
+      setAttribute: (k, v) => attrs.set(k, String(v)),
+      removeAttribute: (k) => attrs.delete(k),
+      classList: { add: (k) => cls.add(k), remove: (k) => cls.delete(k), contains: (k) => cls.has(k) }
+    };
+  };
+  const secA = makeSec();
+  const secB = makeSec();
+  const smallBtns = [makeTs(0, '00:00', secA), makeTs(60, '01:00', secA), makeTs(120, '02:00', secA)];
+  const largeBtns = Array.from({ length: 10 }, (_, i) => makeTs(i * 60, `0${i}:00`, secB));
+  const root = { querySelectorAll: (sel) => (sel === '.md-ts-btn' ? [...smallBtns, ...largeBtns] : []) };
+  secA.parentElement = root;
+  secB.parentElement = root;
+
+  applyAboutCleanTimestamps(root, true);
+  assert.deepEqual(smallBtns.map((b) => b.textContent), ['1', '2', '3']);
+  assert.deepEqual(largeBtns.map((b) => b.textContent), ['01', '02', '03', '04', '05', '06', '07', '08', '09', '10']);
+  assert.equal(smallBtns[1].classList.contains('clean-idx'), true);
+  assert.equal(smallBtns[1].getAttribute('aria-label'), '01:00');
+  assert.equal(smallBtns[1].getAttribute('data-sec'), '60');
+
+  applyAboutCleanTimestamps(root, false);
+  assert.deepEqual(smallBtns.map((b) => b.textContent), ['00:00', '01:00', '02:00']);
+  assert.equal(largeBtns[9].textContent, '09:00');
+  assert.equal(smallBtns[1].classList.contains('clean-idx'), false);
+  assert.equal(smallBtns[1].getAttribute('aria-label'), null);
+});

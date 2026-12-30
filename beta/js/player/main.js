@@ -82,6 +82,9 @@
       el.playerCard?.classList.toggle('app-clean', s.appClean);
       el.playerCard?.classList.toggle('app-clean-just-on', s.appClean);
       if (s.appClean) ui.hideTooltip?.();
+      if (el.aboutSheet?.classList?.contains('open') && el.aboutBody) {
+        ns.markdown?.applyAboutCleanTimestamps?.(el.aboutBody, Boolean(s.appClean));
+      }
       ctx.library.savePrefs();
       if (ctx.tts?.getState?.().active) ctx.tts.refreshToast?.();
       else showToast(s.appClean ? 'Clean mode: ON' : 'Clean mode: OFF', 1400);
