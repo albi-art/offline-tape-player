@@ -72,6 +72,7 @@ interface AppState {
   minimalPinned: boolean;
   initClockPref: boolean;
   initCalPref: boolean;
+  initOneHandPref: boolean;
   fadingToPause: boolean;
   initSnapshot: InitSnapshot | null;
   serverClockOffsetMs: number;

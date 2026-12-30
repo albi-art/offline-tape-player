@@ -83,15 +83,28 @@ body.has-folder-bg .purr-cat::before {
 .clock-timer-dot-vis { fill: var(--accent-hi); }
 .clock-timer-dot.active { pointer-events: auto; cursor: pointer; animation: clockTimerDotPulse 2.4s ease-in-out infinite; }
 .clock-timer-dot.ringing { pointer-events: auto; cursor: pointer; animation: clockTimerRing 0.9s ease-in-out infinite; }
-.clock-crown { opacity: 0; pointer-events: none; cursor: ns-resize; touch-action: none; transition: opacity 0.75s ease; }
-.clock-crown.shown { opacity: 0.55; pointer-events: auto; transition: opacity 0.2s ease; }
-.clock-crown.shown:hover, .clock-crown.dragging { opacity: 0.92; pointer-events: auto; }
+.clock-crown { opacity: 0; pointer-events: auto; cursor: default; touch-action: none; transition: opacity 0.75s ease; }
+.clock-crown.shown { opacity: 0.55; cursor: ns-resize; transition: opacity 0.2s ease; }
+.clock-crown.shown:hover, .clock-crown.dragging { opacity: 0.92; }
 .clock-crown.fine .clock-crown-body { stroke: var(--accent-hi); }
 .clock-crown.fine .clock-crown-knurl { stroke: var(--accent-hi); }
 .clock-crown.ringing { opacity: 0.95; pointer-events: auto; animation: clockTimerRing 1.3s ease-in-out infinite; }
 .clock-crown-hit { fill: transparent; stroke: none; pointer-events: all; }
 .clock-crown-body { fill: var(--surface-2); stroke: var(--accent-mid); stroke-width: 1; }
 .clock-crown-knurl { stroke: var(--accent); stroke-width: 0.8; stroke-linecap: round; pointer-events: none; }
+.clock-pusher { opacity: 0; pointer-events: auto; cursor: default; touch-action: none; transition: opacity 0.75s ease; }
+.clock-pusher.shown { opacity: 0.55; cursor: pointer; transition: opacity 0.2s ease; }
+.clock-pusher.shown:hover, .clock-pusher.holding, .clock-pusher.dragging { opacity: 0.92; }
+.clock-pusher.active .clock-pusher-body,
+.clock-pusher.active .clock-pusher-stem,
+.clock-pusher.dragging .clock-pusher-body,
+.clock-pusher.dragging .clock-pusher-stem { stroke: var(--accent-hi); }
+.clock-pusher-inner { transition: transform 0.12s ease; }
+.clock-pusher.holding .clock-pusher-inner,
+.clock-pusher:active .clock-pusher-inner { transform: translateX(-1.5px); }
+.clock-pusher-hit { fill: transparent; stroke: none; pointer-events: all; }
+.clock-pusher-stem { fill: var(--surface-2); stroke: var(--accent); stroke-width: 0.9; pointer-events: none; }
+.clock-pusher-body { fill: var(--surface-2); stroke: var(--accent-mid); stroke-width: 1; pointer-events: none; }
 .clock-cal-arc {
   opacity: 0; visibility: hidden; pointer-events: none;
   transition: opacity 0.55s ease, visibility 0s linear 0.55s;
@@ -103,6 +116,14 @@ body.has-folder-bg .purr-cat::before {
 .clock-cal-arc:not(.visible) .clock-cal-hit { pointer-events: none; }
 .analog-clock.breathing .clock-cal-arc,
 .analog-clock.breathing .clock-cal-hit,
+.analog-clock.breathing .clock-crown,
+.analog-clock.breathing .clock-crown-hit,
+.analog-clock.breathing .clock-pusher,
+.analog-clock.breathing .clock-pusher-hit,
+.analog-clock.cal-day-visible .clock-crown,
+.analog-clock.cal-day-visible .clock-crown-hit,
+.analog-clock.cal-day-visible .clock-pusher,
+.analog-clock.cal-day-visible .clock-pusher-hit,
 .analog-clock.timer-ringing .clock-cal-arc,
 .analog-clock.timer-ringing .clock-cal-hit { opacity: 0; pointer-events: none; }
 .clock-cal-seg { fill: none; stroke: var(--accent-hi); stroke-width: 1.8; stroke-linecap: round; opacity: 0.14; pointer-events: none; transition: opacity 0.14s ease; }
@@ -125,12 +146,31 @@ body.has-folder-bg .purr-cat::before {
 .clock-hand-offset.winding { transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1); }
 .clock-hand-h {
   stroke: var(--accent-mid); stroke-width: 2.3; stroke-linecap: round;
-  stroke-dasharray: 30 60; stroke-dashoffset: 0; transition: stroke-dashoffset 0.75s ease;
+  stroke-dasharray: 30 60; stroke-dashoffset: 0; transition: stroke-dashoffset 0.75s ease, opacity 0.35s ease, stroke 0.35s ease;
 }
 .clock-hand-m {
   stroke: var(--accent-hi); stroke-width: 1.5; stroke-linecap: round;
-  stroke-dasharray: 42 60; stroke-dashoffset: 0; transition: stroke-dashoffset 0.75s ease;
+  stroke-dasharray: 42 60; stroke-dashoffset: 0; transition: stroke-dashoffset 0.75s ease, opacity 0.35s ease;
 }
+.clock-hand-seg-group { opacity: 0; pointer-events: none; transition: opacity 0.35s ease; }
+.analog-clock:not(.cal-day-visible) .clock-face.elapsed-mode:not(.breathing) { opacity: 0.55; }
+.analog-clock:not(.cal-day-visible):hover .clock-face.elapsed-mode:not(.breathing) { opacity: 0.85; }
+.clock-face.elapsed-mode.elapsed-hours:not(.breathing) .clock-hand-h,
+.clock-face.elapsed-mode:not(.breathing):not(.elapsed-hours) .clock-hand-m { opacity: 0; }
+.clock-face.elapsed-mode:not(.breathing):not(.elapsed-hours) .clock-hand-h,
+.clock-face.elapsed-mode.elapsed-hours:not(.breathing) .clock-hand-m { stroke: var(--accent-hi); opacity: 0.26; }
+.analog-clock:hover .clock-face.elapsed-mode:not(.breathing):not(.elapsed-hours) .clock-hand-h,
+.analog-clock:hover .clock-face.elapsed-mode.elapsed-hours:not(.breathing) .clock-hand-m { opacity: 0.4; }
+.clock-face.elapsed-mode.elapsed-hours:not(.breathing) #clockSegH,
+.clock-face.elapsed-mode:not(.breathing):not(.elapsed-hours) #clockSegM { opacity: 1; }
+.clock-seg { stroke-linecap: round; stroke: var(--accent-hi); opacity: 0.26; transition: opacity 0.45s ease, stroke 0.45s ease; }
+.analog-clock:hover .clock-seg:not(.lit) { opacity: 0.4; }
+.clock-seg-h { stroke-width: 2; }
+.clock-seg-m { stroke-width: 1.5; }
+.clock-seg.lit { stroke: var(--accent-hi); opacity: 1; }
+.clock-face.one-hand:not(.breathing) .clock-hand-h { stroke: var(--accent-hi); }
+.clock-face.one-hand:not(.breathing) .clock-hand-offset:not(.winding) .clock-hand-m,
+.analog-clock:hover .clock-face.one-hand:not(.breathing) .clock-hand-offset:not(.winding) .clock-hand-m { opacity: 0; }
 .clock-face.breathing .clock-hand-h { stroke-dashoffset: -29.9; }
 .clock-face.breathing .clock-hand-m { stroke-dashoffset: -34; }
 
@@ -219,7 +259,11 @@ body.tab-hidden .purr-cat .whiskers {
   .clock-cal-arc,
   .clock-cal-day,
   .clock-cal-weekday,
-  .clock-face {
+  .clock-face,
+  .clock-pusher,
+  .clock-pusher-inner,
+  .clock-hand-seg-group,
+  .clock-seg {
     transition: none;
   }
   .purr-cat-svg,

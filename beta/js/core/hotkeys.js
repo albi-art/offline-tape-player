@@ -188,7 +188,12 @@
           else if (!e.repeat) actions.replayLastToast?.();
           return;
         }
-        if (e.code === 'KeyW' && sh) { e.preventDefault(); actions.toggleStopwatch(); return; }
+        if (e.code === 'KeyW') {
+          e.preventDefault();
+          if (sh) actions.toggleStopwatch();
+          else if (!e.repeat) actions.tapClockElapsed?.();
+          return;
+        }
         if (e.code === 'KeyM') {
           e.preventDefault();
           if (sh) {

@@ -892,6 +892,9 @@
     /** @param {HTMLElement | null} target */
     function resolveTipText(target) {
       if (!target) return '';
+      if ((target.classList?.contains('clock-crown') || target.classList?.contains('clock-pusher')) && !target.classList.contains('shown')) {
+        return '';
+      }
       if (isSuppressed?.()) return target.getAttribute('data-clean-tip') || '';
       return target.getAttribute('data-tip') || '';
     }

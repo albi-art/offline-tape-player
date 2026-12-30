@@ -195,6 +195,7 @@
         minimalPinned: !!s.minimalPinned,
         clock: !!cs.analogClockOn,
         cal: !!cs.calendarOn,
+        ...(cs.oneHandOn ? { oneHand: true } : {}),
         ...(s.radioOffsetMs ? { radioOffset: s.radioOffsetMs } : {}),
         ...(typeof s.bgLastColorHue === 'number' && Number.isFinite(s.bgLastColorHue) ? { bgLastColor: s.bgLastColorHue } : {}),
         ...(s.bgMode === 'black' || s.bgMode === 'custom' || s.bgMode === 'folder' ? { bgMode: s.bgMode } : {})
@@ -238,6 +239,7 @@
       s.minimalPinned = Boolean(p.minimalPinned);
       s.initClockPref = Boolean(p.clock);
       s.initCalPref = Boolean(p.cal);
+      s.initOneHandPref = Boolean(p.oneHand);
       if (Number.isFinite(Number(p.radioOffset))) {
         s.radioOffsetMs = clamp(Math.round(Number(p.radioOffset)), -RADIO_OFFSET_MAX_MS, RADIO_OFFSET_MAX_MS);
       }

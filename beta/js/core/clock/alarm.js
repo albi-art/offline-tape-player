@@ -91,23 +91,40 @@
       } catch {}
     }
 
-    /** @param {number} [ms] */
-    function showClockCrown(ms = 2500) {
-      if (!deps.isAnalogClockOn() || !el.clockCrown) return;
-      timers.clear('crownHide');
-      el.clockCrown.classList.add('shown');
-      if (ms > 0 && !clockTimerRinging) {
-        timers.set('crownHide', () => {
-          if (!clockTimerRinging && !el.clockCrown?.classList.contains('dragging')) {
-            el.clockCrown?.classList.remove('shown');
-          }
-        }, ms);
+    /** @param {number} [ms] @param {'both' | 'crown' | 'pusher'} [which] */
+    function showClockCrown(ms = 2500, which = 'both') {
+      if (!deps.isAnalogClockOn()) return;
+      const showC = which === 'both' || which === 'crown';
+      const showP = (which === 'both' || which === 'pusher') && !clockTimerRinging;
+      if (showC && el.clockCrown) {
+        timers.clear('crownHide');
+        el.clockCrown.classList.add('shown');
+        if (ms > 0 && !clockTimerRinging) {
+          timers.set('crownHide', () => {
+            if (!clockTimerRinging && !el.clockCrown?.classList.contains('dragging')) {
+              el.clockCrown?.classList.remove('shown');
+            }
+          }, ms);
+        }
+      }
+      if (showP && el.clockPusher) {
+        timers.clear('pusherHide');
+        el.clockPusher.classList?.add('shown');
+        if (ms > 0 && !clockTimerRinging) {
+          timers.set('pusherHide', () => {
+            if (!clockTimerRinging && !el.clockPusher?.classList?.contains('holding') && !el.clockPusher?.classList?.contains('dragging')) {
+              el.clockPusher?.classList?.remove('shown');
+            }
+          }, ms);
+        }
       }
     }
 
     function hideClockCrown() {
       timers.clear('crownHide');
+      timers.clear('pusherHide');
       el.clockCrown?.classList.remove('shown');
+      el.clockPusher?.classList?.remove('shown', 'holding', 'dragging');
     }
 
     /** @param {number} mins */
@@ -137,6 +154,7 @@
       if (clockTimerRinging) {
         el.analogClock?.classList.add('timer-ringing');
         crown?.classList.add('shown', 'active', 'ringing');
+        el.clockPusher?.classList?.remove('shown', 'holding');
         dot?.classList.remove('active');
         dot?.classList.add('ringing');
         return;
@@ -154,7 +172,7 @@
       clockTimerNotification = null;
     }
 
-    const syncClockCrownTip = () => el.clockCrown?.setAttribute?.('data-tip', clockTimerNote ? `Timer: ${clockTimerNote}` : 'Drag / Scroll: Timer');
+    const syncClockCrownTip = () => el.clockCrown?.setAttribute?.('data-tip', clockTimerNote ? `Timer: ${clockTimerNote}` : 'Drag / Scroll: Timer · Click: 1-Hand');
 
     function warmUpSpeech() {
       try {
@@ -194,10 +212,48 @@
 
     const formatRemainingTimerLabel = () => `${clockTimerEndMs > 0 ? Math.max(1, Math.ceil((clockTimerEndMs - Date.now()) / 60000)) : clockTimerMins}m`;
 
+    function persistClockTimer() {
+      if (clockTimerEndMs > 0) {
+        deps.saveTimerState?.({
+          end: clockTimerEndMs,
+          mins: clockTimerMins,
+          ...(clockTimerNote ? { note: clockTimerNote } : {})
+        });
+      } else {
+        deps.saveTimerState?.(null);
+      }
+    }
+
+    function restoreSavedTimer() {
+      const saved = deps.loadSavedTimer?.();
+      if (!saved || typeof saved !== 'object') return;
+      const end = Number(saved.end);
+      const now = Date.now();
+      if (!Number.isFinite(end) || end <= now || end > now + (CLOCK_TIMER_MAX_MINS + 1) * 60000) {
+        deps.saveTimerState?.(null);
+        return;
+      }
+      clockTimerEndMs = end;
+      clockTimerMins = clamp(Math.round(Number(saved.mins) || Math.ceil((end - now) / 60000)), 1, CLOCK_TIMER_MAX_MINS);
+      clockTimerPresetIdx = nearestPresetIdx(clockTimerMins);
+      clockTimerNote = normalizeTimerNote(saved.note || '');
+      if (el.clockTimerDot) {
+        const targetDate = new Date(clockTimerEndMs);
+        const deg = (targetDate.getMinutes() + targetDate.getSeconds() / 60) * 6;
+        el.clockTimerDot.style.transform = `rotate(${deg.toFixed(1)}deg)`;
+      }
+      syncClockCrownTip();
+      updateClockTimerVisual();
+      timers.setInterval('tick', () => {
+        if (clockTimerEndMs > 0 && Date.now() >= clockTimerEndMs) triggerClockTimerAlarm();
+      }, 500);
+    }
+
     /** @param {string} raw */
     function setClockTimerNote(raw) {
       clockTimerNote = normalizeTimerNote(raw);
       syncClockCrownTip();
+      if (clockTimerEndMs > 0) persistClockTimer();
     }
 
     /** @returns {string[]} */
@@ -327,6 +383,7 @@
       clockTimerEndMs = 0;
       clockTimerMins = 0;
       clockTimerPresetIdx = 0;
+      persistClockTimer();
       clockTimerRinging = true;
       ctx.tts?.pauseForAlarm?.();
       if (curVolume > 0.15) {
@@ -371,6 +428,7 @@
       clockTimerMins = 0;
       clockTimerPresetIdx = 0;
       clockTimerNote = '';
+      persistClockTimer();
       syncClockCrownTip();
       stopClockTimerAlarm(true);
       updateClockTimerVisual();
@@ -389,6 +447,7 @@
       syncClockCrownTip();
       clockTimerEndMs = Date.now() + clockTimerMins * 60 * 1000;
       clockTimerPresetIdx = nearestPresetIdx(clockTimerMins);
+      persistClockTimer();
       try {
         if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
           Notification.requestPermission().catch(() => {});
@@ -422,6 +481,7 @@
       let crownFineAnchorY = 0;
       let crownFineStartMins = 0;
       let crownCancelArmed = false;
+      let crownWasShownOnDown = false;
 
       const disarmCrownCancel = () => { crownCancelArmed = false; timers.clear('crownCancelArm'); };
       /** @param {number} mins */
@@ -475,7 +535,8 @@
         e.stopPropagation();
         deps.hideCalDay();
         getSharedAudioCtx();
-        timers.clear('crownHide');
+        crownWasShownOnDown = el.clockCrown.classList.contains('shown');
+        showClockCrown(0, 'crown');
         crownPointerId = e.pointerId;
         crownStartY = crownLastY = e.clientY;
         crownCurMins = clockTimerEndMs > 0 ? clockTimerMins : 0;
@@ -521,25 +582,29 @@
         el.clockCrown?.classList.remove('dragging', 'fine');
         try { if (el.clockCrown?.hasPointerCapture?.(e.pointerId)) el.clockCrown.releasePointerCapture(e.pointerId); } catch {}
         restoreClockMinuteHand();
-        if (cancelled) { updateClockTimerVisual(); showClockCrown(2500); return; }
+        if (cancelled) { updateClockTimerVisual(); showClockCrown(2500, 'crown'); return; }
         if (!crownDragged) {
           if (clockTimerRinging) { disarmCrownCancel(); stopClockTimerAlarm(true); }
           else if (clockTimerEndMs > 0) {
-            if (crownCancelArmed) { disarmCrownCancel(); clearClockTimer(true); showClockCrown(2500); }
+            if (crownCancelArmed) { disarmCrownCancel(); clearClockTimer(true); showClockCrown(2500, 'crown'); }
             else {
               crownCancelArmed = true;
-              showClockCrown(2500);
+              showClockCrown(2500, 'crown');
               showToast(clockTimerNote ? `Tap crown again to cancel · ${clockTimerNote}` : 'Tap crown again to cancel timer', clockTimerNote ? 2500 : 1500);
               timers.set('crownCancelArm', disarmCrownCancel, 2500);
             }
-          } else { disarmCrownCancel(); showClockCrown(2500); }
+          } else {
+            disarmCrownCancel();
+            if (crownWasShownOnDown && !wasFine) deps.toggleOneHandClock?.();
+            showClockCrown(2500, 'crown');
+          }
           return;
         }
         disarmCrownCancel();
         if (crownCurMins > 0) startClockTimer(crownCurMins, { promptNote: true });
         else clearClockTimer(true);
         if (wasFine) showSheetPulse(crownCurMins > 0 ? `${crownCurMins}m` : 'Off', { visMs: 2000 });
-        showClockCrown(2500);
+        showClockCrown(2500, 'crown');
       };
       window.addEventListener('pointerup', (e) => finishCrownDrag(e, false));
       window.addEventListener('pointercancel', (e) => finishCrownDrag(e, true));
@@ -549,7 +614,7 @@
         e.stopPropagation();
         deps.hideCalDay();
         getSharedAudioCtx();
-        showClockCrown(2500);
+        showClockCrown(2500, 'crown');
         const dir = e.deltaY > 0 ? 1 : -1;
         let mins = 0;
         if (e.shiftKey) {
@@ -580,9 +645,12 @@
       clearNoiseDuck: () => { clockTimerNoiseDucking = false; },
       showClockCrown,
       hideClockCrown,
+      previewClockMinuteOffset,
+      restoreClockMinuteHand,
       updateClockTimerVisual,
       stopClockTimerAlarm,
       triggerClockTimerAlarm,
+      restoreSavedTimer,
       setClockTimerNote,
       getSavedTimerNotes: loadSavedTimerNotes,
       showTimerNotePrompt,

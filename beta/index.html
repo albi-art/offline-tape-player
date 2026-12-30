@@ -69,21 +69,41 @@
       <g class="clock-face" id="clockFace">
         <g class="clock-hand-offset" id="clockHandHOffset">
           <line class="clock-hand-h" id="clockHandH" x1="60" y1="60" x2="60" y2="30"/>
+          <g class="clock-hand-seg-group" id="clockSegH">
+            <line class="clock-seg clock-seg-h" data-seg="0" x1="60" y1="57.5" x2="60" y2="51.7"/>
+            <line class="clock-seg clock-seg-h" data-seg="1" x1="60" y1="47.9" x2="60" y2="42.1"/>
+            <line class="clock-seg clock-seg-h" data-seg="2" x1="60" y1="38.3" x2="60" y2="32.5"/>
+          </g>
         </g>
         <g class="clock-hand-offset" id="clockHandMOffset">
           <line class="clock-hand-m" id="clockHandM" x1="60" y1="60" x2="60" y2="18"/>
+          <g class="clock-hand-seg-group" id="clockSegM">
+            <line class="clock-seg clock-seg-m" data-seg="0" x1="60" y1="57.5" x2="60" y2="53.9"/>
+            <line class="clock-seg clock-seg-m" data-seg="1" x1="60" y1="50.7" x2="60" y2="47.1"/>
+            <line class="clock-seg clock-seg-m" data-seg="2" x1="60" y1="43.9" x2="60" y2="40.3"/>
+            <line class="clock-seg clock-seg-m" data-seg="3" x1="60" y1="37.1" x2="60" y2="33.5"/>
+            <line class="clock-seg clock-seg-m" data-seg="4" x1="60" y1="30.3" x2="60" y2="26.7"/>
+            <line class="clock-seg clock-seg-m" data-seg="5" x1="60" y1="23.5" x2="60" y2="19.9"/>
+          </g>
         </g>
       </g>
       <g class="clock-timer-dot" id="clockTimerDot">
         <circle class="clock-timer-dot-hit" cx="60" cy="12" r="11"/>
         <circle class="clock-timer-dot-vis" cx="60" cy="12" r="2.7"/>
       </g>
-      <g class="clock-crown" id="clockCrown" data-tip="Drag / Scroll: Timer">
+      <g class="clock-crown" id="clockCrown" data-tip="Drag / Scroll: Timer · Click: 1-Hand">
         <rect class="clock-crown-hit" x="112" y="42" width="22" height="36" rx="6"/>
         <rect class="clock-crown-body" x="119" y="51" width="4.2" height="18" rx="2"/>
         <line class="clock-crown-knurl" x1="119.6" y1="56.5" x2="122.6" y2="56.5"/>
         <line class="clock-crown-knurl" x1="119.6" y1="60" x2="122.6" y2="60"/>
         <line class="clock-crown-knurl" x1="119.6" y1="63.5" x2="122.6" y2="63.5"/>
+      </g>
+      <g class="clock-pusher" id="clockPusher" transform="rotate(-30 60 60)" data-tip="Tap: Start (W) · Drag: -10..60m">
+        <g class="clock-pusher-inner">
+          <rect class="clock-pusher-hit" x="108" y="47" width="24" height="26" rx="6"/>
+          <rect class="clock-pusher-stem" x="115.5" y="58.2" width="4" height="3.6" rx="1"/>
+          <rect class="clock-pusher-body" x="119" y="55" width="3.8" height="10" rx="1.6"/>
+        </g>
       </g>
     </svg>
   </button>

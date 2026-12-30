@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { loadPlayerModule } from '../../tests/harness.mjs';
+import { readRepoFile, loadPlayerModule } from '../../tests/harness.mjs';
 
 test('[beta/index.html] sleep timer stops all active ambient layers', () => {
   const { api, window } = loadPlayerModule('beta/index.html');
@@ -895,4 +895,706 @@ test('[beta/index.html] clock timer voice reminder: prompt toast, 60-char word c
   } finally {
     window.document.elementFromPoint = origElemFromPoint;
   }
+});
+
+test('[beta/index.html] clock 2-o-clock pusher toggles 6-segment elapsed interval hands and W hotkey', () => {
+  const html = readRepoFile('beta/index.html');
+  assert.match(html, /id="clockPusher"[^>]*transform="rotate\(-30 60 60\)"/);
+  assert.match(html, /id="clockSegH"/);
+  assert.match(html, /id="clockSegM"/);
+  assert.equal((html.match(/class="clock-seg clock-seg-h"/g) || []).length, 3);
+  assert.equal((html.match(/class="clock-seg clock-seg-m"/g) || []).length, 6);
+
+  const { window, advanceTime } = loadPlayerModule('beta/index.html');
+  window.Element = class Element {};
+  const makeEl = () => {
+    const cls = new Set();
+    const attrs = new Map();
+    const listeners = new Map();
+    return {
+      style: {},
+      classList: {
+        add: (...ks) => ks.forEach((k) => cls.add(k)),
+        remove: (...ks) => ks.forEach((k) => cls.delete(k)),
+        toggle: (k, f) => (f === undefined ? (cls.has(k) ? (cls.delete(k), false) : (cls.add(k), true)) : (f ? cls.add(k) : cls.delete(k), Boolean(f))),
+        contains: (k) => cls.has(k)
+      },
+      setAttribute: (k, v) => attrs.set(k, String(v)),
+      getAttribute: (k) => attrs.get(k) ?? null,
+      addEventListener: (t, fn) => { if (!listeners.has(t)) listeners.set(t, []); listeners.get(t).push(fn); },
+      emit: (t, ev = {}) => { for (const fn of listeners.get(t) || []) fn({ stopPropagation() {}, preventDefault() {}, button: 0, pointerType: 'mouse', ...ev }); }
+    };
+  };
+
+  const makeSegGroup = (count = 6) => {
+    const segs = Array.from({ length: count }, () => makeEl());
+    return Object.assign(makeEl(), {
+      segs,
+      querySelectorAll: () => segs,
+      litCount: () => segs.filter((s) => s.classList.contains('lit')).length
+    });
+  };
+
+  const clockFace = makeEl();
+  const clockHandH = makeEl();
+  const clockHandM = makeEl();
+  const clockSegH = makeSegGroup(3);
+  const clockSegM = makeSegGroup(6);
+  const clockCrown = makeEl();
+  const clockPusher = makeEl();
+  const analogClock = makeEl();
+  const toasts = [];
+
+  const makeCtx = () => ({
+    el: { analogClock, clockFace, clockHandH, clockHandM, clockSegH, clockSegM, clockCrown, clockPusher, ambientWidgets: makeEl(), eqPad: makeEl() },
+    KEYS: { watch: 'tape_watch', timerNotes: 'tape_timer_notes' },
+    state: { ambient: { purr: { on: false } } },
+    ui: { showToast: (m) => toasts.push(m), showTimerNoteToast() {}, setTip: (n, t) => n?.setAttribute?.('data-tip', t) },
+    player: { getTargetAudioVolume: () => 1 },
+    sound: { getSharedAudioCtx: () => null, rampAudioVolume() {}, syncBgNoiseVolume() {}, showSheetPulse() {}, handleBgTap() {} },
+    timers: { formatStopwatch: (s) => String(s) },
+    library: { savePrefs() {} }
+  });
+
+  const clockCtrl = window.TapeBeta.clock.createClockController(makeCtx());
+  clockCtrl.bindEvents();
+  clockCtrl.setAnalogClock(true, false);
+
+  // Showing crown reveals 2-o'clock pusher too
+  clockCtrl.showClockCrown(2500);
+  assert.equal(clockPusher.classList.contains('shown'), true);
+  assert.equal(clockFace.classList.contains('elapsed-mode'), false);
+
+  // Tap pusher starts elapsed mode & persists timestamp
+  clockPusher.emit('click');
+  const startTs = clockCtrl.getState().elapsedStartMs;
+  assert.ok(startTs > 0);
+  assert.equal(JSON.parse(window.localStorage.getItem('tape_watch'))?.elapsed, startTs);
+  assert.equal(clockFace.classList.contains('elapsed-mode'), true);
+  assert.equal(clockPusher.classList.contains('active'), true);
+  assert.equal(clockSegH.getAttribute('transform'), clockHandH.getAttribute('transform'));
+  assert.equal(clockSegM.getAttribute('transform'), clockHandM.getAttribute('transform'));
+
+  // Exact two-phase segment checks: <1h fills 6×10m minute hand; >=1h turns minute hand solid dim (elapsed-hours) and rounds hours half-up (mod 3)
+  const cases = [
+    [0, false, 0, 0],
+    [10, false, 0, 1],
+    [59, false, 0, 5],
+    [60, true, 1, 0],   // 1h 00m -> 1
+    [89, true, 1, 0],   // 1h 29m -> 1
+    [90, true, 2, 0],   // 1h 30m -> 2
+    [149, true, 2, 0],  // 2h 29m -> 2
+    [150, true, 3, 0],  // 2h 30m -> 3
+    [209, true, 3, 0],  // 3h 29m -> 3
+    [210, true, 1, 0],  // 3h 30m -> ~4h, wraps -> 1
+    [240, true, 1, 0],  // 4h 00m -> 1
+    [330, true, 3, 0],  // 5h 30m -> ~6h -> 3
+    [390, true, 1, 0],  // 6h 30m -> ~7h, wraps -> 1
+    [1410, true, 3, 0], // 23h 30m -> ~24h -> 3
+    [1440, false, 0, 0], // 1d -> resets to minute phase 0m
+    [1460, false, 0, 2], // 1d · 20m -> minute phase, 2 segments
+    [1500, true, 1, 0],  // 1d · 1h -> hour phase, 1 segment
+    [1530, true, 2, 0]   // 1d · 1h 30m -> hour phase, rounds to 2 segments
+  ];
+  for (const [mins, expHoursPhase, expH, expM] of cases) {
+    const seg = clockCtrl.computeElapsedSegments(startTs + mins * 60000);
+    assert.equal(seg.hoursPhase, expHoursPhase, `${mins}m hoursPhase`);
+    assert.equal(seg.hourLit, expH, `${mins}m hourLit`);
+    assert.equal(seg.minLit, expM, `${mins}m minLit`);
+    clockCtrl.updateAnalogClock(new Date(startTs + mins * 60000));
+    assert.equal(clockFace.classList.contains('elapsed-hours'), expHoursPhase, `${mins}m DOM elapsed-hours`);
+    assert.equal(clockSegH.litCount(), expH, `${mins}m DOM hour segments`);
+    assert.equal(clockSegM.litCount(), expM, `${mins}m DOM min segments`);
+  }
+
+  // Multi-day tooltip/toast formatting keeps minutes with '·' separator
+  const tipCases = [
+    [1440, 'Elapsed: 1d · Hold: Reset'],
+    [1460, 'Elapsed: 1d · 20m · Hold: Reset'],
+    [1500, 'Elapsed: 1d · 1h · Hold: Reset'],
+    [31 * 1440 + 13 * 60 + 24, 'Elapsed: 31d · 13h 24m · Hold: Reset']
+  ];
+  for (const [mins, expTip] of tipCases) {
+    clockCtrl.updateAnalogClock(new Date(startTs + mins * 60000));
+    assert.equal(clockPusher.getAttribute('data-tip'), expTip, `${mins}m tip`);
+  }
+
+  // Persistence restore on fresh controller instance
+  const freshCtrl = window.TapeBeta.clock.createClockController(makeCtx());
+  assert.equal(freshCtrl.getState().elapsedStartMs, startTs);
+
+  // After auto-hide, first click only reveals pusher; repeated clicks while shown peek duration and NEVER reset accidentally
+  toasts.length = 0;
+  advanceTime(90 * 60000);
+  clockPusher.emit('click');
+  assert.equal(clockPusher.classList.contains('shown'), true);
+  clockPusher.emit('click');
+  clockPusher.emit('click');
+  assert.equal(clockCtrl.getState().elapsedStartMs, startTs);
+  assert.deepEqual(toasts, ['Interval · 1h 30m', 'Interval · 1h 30m']);
+
+  // Hold (400ms) stops/resets interval and clears localStorage; next tap starts fresh
+  clockPusher.emit('pointerdown', { pointerType: 'touch', button: 0 });
+  advanceTime(420);
+  clockPusher.emit('pointerup', { pointerType: 'touch', button: 0 });
+  assert.equal(clockCtrl.getState().elapsedStartMs, 0);
+  assert.equal(window.localStorage.getItem('tape_watch'), null);
+  assert.equal(clockFace.classList.contains('elapsed-mode'), false);
+  assert.equal(clockPusher.classList.contains('active'), false);
+  advanceTime(1);
+  clockPusher.emit('click');
+  assert.ok(clockCtrl.getState().elapsedStartMs > startTs);
+  clockCtrl.stopElapsedInterval(false);
+
+  // Hotkey W triggers clock interval, Shift+W still triggers stopwatch
+  window.HTMLElement = class HTMLElement {};
+  const keyListeners = [];
+  const origAdd = window.addEventListener;
+  window.addEventListener = (t, fn) => { if (t === 'keydown') keyListeners.push(fn); return origAdd?.(t, fn); };
+  let wCalls = 0;
+  let swCalls = 0;
+  const hidden = { classList: { contains: () => true } };
+  const closed = { classList: { contains: () => false } };
+  window.TapeBeta.hotkeys.bindHotkeys({
+    el: { launcher: hidden, jamOverlay: closed, obsPopup: closed, qrPopup: closed, pastePrompt: closed, plSheet: closed, aboutSheet: closed, hotkeysSheet: closed, infoSheet: closed },
+    getState: () => ({ clock: {} }),
+    actions: {
+      tapClockElapsed: () => { wCalls++; },
+      toggleStopwatch: () => { swCalls++; }
+    }
+  });
+  for (const fn of keyListeners) {
+    fn({ code: 'KeyW', key: 'w', metaKey: false, ctrlKey: false, altKey: false, shiftKey: false, repeat: false, preventDefault() {} });
+    fn({ code: 'KeyW', key: 'W', metaKey: false, ctrlKey: false, altKey: false, shiftKey: true, repeat: false, preventDefault() {} });
+  }
+  assert.equal(wCalls, 1);
+  assert.equal(swCalls, 1);
+});
+
+test('[beta/index.html] tapping idle crown toggles one-hand clock mode, ignores fine-mode hold, and persists in tape_prefs', () => {
+  const html = readRepoFile('beta/index.html');
+  assert.match(html, /id="clockCrown"[^>]*data-tip="Drag \/ Scroll: Timer · Click: 1-Hand"/);
+
+  const { window, advanceTime } = loadPlayerModule('beta/index.html');
+  window.Element = class Element {};
+  const makeNode = () => {
+    const cls = new Set();
+    const attrs = new Map();
+    const listeners = new Map();
+    return {
+      style: { setProperty() {} },
+      classList: {
+        add: (...ks) => ks.forEach((k) => cls.add(k)),
+        remove: (...ks) => ks.forEach((k) => cls.delete(k)),
+        toggle: (k, f) => (f === undefined ? (cls.has(k) ? (cls.delete(k), false) : (cls.add(k), true)) : (f ? cls.add(k) : cls.delete(k), Boolean(f))),
+        contains: (k) => cls.has(k)
+      },
+      setAttribute: (k, v) => attrs.set(k, String(v)),
+      getAttribute: (k) => attrs.get(k) ?? null,
+      querySelector: () => null,
+      querySelectorAll: () => [],
+      setPointerCapture() {},
+      hasPointerCapture: () => false,
+      releasePointerCapture() {},
+      contains: () => false,
+      addEventListener: (t, fn) => { if (!listeners.has(t)) listeners.set(t, []); listeners.get(t).push(fn); },
+      emit: (t, ev = {}) => { for (const fn of listeners.get(t) || []) fn({ type: t, stopPropagation() {}, preventDefault() {}, button: 0, pointerType: 'touch', ...ev }); }
+    };
+  };
+
+  const winListeners = new Map();
+  const origAddWin = window.addEventListener.bind(window);
+  window.addEventListener = (t, fn, opts) => {
+    if (!winListeners.has(t)) winListeners.set(t, []);
+    winListeners.get(t).push(fn);
+    return origAddWin(t, fn, opts);
+  };
+  const emitWin = (t, ev = {}) => {
+    for (const fn of winListeners.get(t) || []) fn({ type: t, stopPropagation() {}, preventDefault() {}, ...ev });
+  };
+
+  const toasts = [];
+  const clockFace = makeNode();
+  const clockCrown = makeNode();
+  const state = {
+    curVolume: 1, mode: 0, shuffleOn: false, loopOn: false, radioOn: false, chimeOn: false,
+    bgNoiseOn: false, bgNoiseVol: 0.35, spatialMode: 0, audioBalance: 0, eqX: 0, eqY: 0,
+    minimalView: false, appClean: false, minimalPinned: false, initClockPref: false, initCalPref: false, initOneHandPref: false,
+    bgMode: 'color', bgLastColorHue: null, radioOffsetMs: 0, ambient: { purr: { on: false, vol: 0.35 }, fire: { on: false, vol: 0.35 } }
+  };
+  const ctx = {
+    el: {
+      analogClock: makeNode(), clockFace, clockHandH: makeNode(), clockHandM: makeNode(),
+      clockHandHOffset: makeNode(), clockHandMOffset: makeNode(), clockCrown, clockPusher: makeNode(),
+      clockTimerDot: makeNode(), ambientWidgets: makeNode(), eqPad: makeNode(), audio: { volume: 1 }
+    },
+    KEYS: { prefs: 'tape_prefs', watch: 'tape_watch', timerNotes: 'tape_timer_notes' },
+    MODES: { MODE_NORMAL: 0, MODE_RANDOM_PLUS: 1, MODE_RADIO: 2 },
+    state,
+    ui: { showToast: (m) => toasts.push(m), showTimerNoteToast() {}, setTip: (n, t) => n?.setAttribute?.('data-tip', t) },
+    player: { getTargetAudioVolume: () => 1 },
+    sound: { getSharedAudioCtx: () => null, rampAudioVolume() {}, syncBgNoiseVolume() {}, showSheetPulse() {}, handleBgTap() {} },
+    timers: { formatStopwatch: (s) => String(s) }
+  };
+  const libStorage = window.TapeBeta.libraryStorage.createLibraryStorage(ctx);
+  ctx.library = libStorage;
+  const clockCtrl = window.TapeBeta.clock.createClockController(ctx);
+  ctx.clock = clockCtrl;
+  clockCtrl.bindEvents();
+  clockCtrl.setAnalogClock(true, false);
+
+  // 1. First tap on hidden crown reveals ONLY crown without toggling One-Hand mode; second tap turns it ON
+  clockCrown.emit('pointerdown', { pointerId: 1, clientY: 100 });
+  emitWin('pointerup', { pointerId: 1, clientY: 100 });
+  assert.equal(clockCrown.classList.contains('shown'), true);
+  assert.equal(ctx.el.clockPusher.classList.contains('shown'), false);
+  assert.equal(clockCtrl.getState().oneHandOn, false);
+  clockCrown.emit('pointerdown', { pointerId: 10, clientY: 100 });
+  emitWin('pointerup', { pointerId: 10, clientY: 100 });
+  assert.equal(clockCtrl.getState().oneHandOn, true);
+  assert.equal(clockFace.classList.contains('one-hand'), true);
+  assert.equal(toasts[toasts.length - 1], 'Clock: One-Hand');
+  assert.equal(JSON.parse(window.localStorage.getItem('tape_prefs')).oneHand, true);
+
+  // 2. Holding crown into fine mode (>=550ms) without dragging does NOT toggle One-Hand mode
+  clockCrown.emit('pointerdown', { pointerId: 2, clientY: 100 });
+  advanceTime(600);
+  emitWin('pointerup', { pointerId: 2, clientY: 100 });
+  assert.equal(clockCtrl.getState().oneHandOn, true);
+  assert.equal(clockFace.classList.contains('one-hand'), true);
+  assert.equal(toasts[toasts.length - 1], 'Timer: Off');
+
+  // 3. Second short tap turns One-Hand mode OFF and omits oneHand from tape_prefs
+  clockCrown.emit('pointerdown', { pointerId: 3, clientY: 100 });
+  emitWin('pointerup', { pointerId: 3, clientY: 100 });
+  assert.equal(clockCtrl.getState().oneHandOn, false);
+  assert.equal(clockFace.classList.contains('one-hand'), false);
+  assert.equal(toasts[toasts.length - 1], 'Clock: Standard');
+  assert.equal('oneHand' in JSON.parse(window.localStorage.getItem('tape_prefs')), false);
+
+  // 4. Active timer: tapping crown arms timer cancel and does NOT toggle One-Hand mode
+  clockCrown.emit('pointerdown', { pointerId: 4, clientY: 100 });
+  emitWin('pointermove', { pointerId: 4, clientY: 116 });
+  emitWin('pointerup', { pointerId: 4, clientY: 116 });
+  assert.ok(clockCtrl.getState().clockTimerEndMs > 0);
+  clockCrown.emit('pointerdown', { pointerId: 5, clientY: 100 });
+  emitWin('pointerup', { pointerId: 5, clientY: 100 });
+  assert.equal(clockCtrl.getState().oneHandOn, false);
+  assert.equal(toasts[toasts.length - 1], 'Tap crown again to cancel timer');
+
+  // 5. Fresh loadPrefs restores oneHand from tape_prefs
+  const fresh = loadPlayerModule('beta/index.html');
+  fresh.window.localStorage.setItem('tape_prefs', JSON.stringify({ clock: true, oneHand: true }));
+  const freshFace = makeNode();
+  const freshState = { ...state, initClockPref: false, initCalPref: false, initOneHandPref: false };
+  const freshCtx = {
+    ...ctx,
+    el: { ...ctx.el, clockFace: freshFace },
+    state: freshState
+  };
+  const freshLib = fresh.window.TapeBeta.libraryStorage.createLibraryStorage(freshCtx);
+  freshCtx.library = freshLib;
+  const freshClock = fresh.window.TapeBeta.clock.createClockController(freshCtx);
+  freshCtx.clock = freshClock;
+  freshLib.loadPrefs();
+  assert.equal(freshState.initOneHandPref, true);
+  freshClock.setOneHandClock(freshState.initOneHandPref, false);
+  assert.equal(freshClock.getState().oneHandOn, true);
+  assert.equal(freshFace.classList.contains('one-hand'), true);
+});
+
+test('[beta/index.html] dragging 2-o-clock pusher up or up-left rewinds interval in 10m steps up to -60m with CCW hand preview', () => {
+  const html = readRepoFile('beta/index.html');
+  assert.match(html, /id="clockPusher"[^>]*data-tip="Tap: Start \(W\) · Drag: -10\.\.60m"/);
+
+  const { window, advanceTime } = loadPlayerModule('beta/index.html');
+  window.Element = class Element {};
+  const makeNode = () => {
+    const cls = new Set();
+    const attrs = new Map();
+    const listeners = new Map();
+    return {
+      style: { transform: '' },
+      classList: {
+        add: (...ks) => ks.forEach((k) => cls.add(k)),
+        remove: (...ks) => ks.forEach((k) => cls.delete(k)),
+        toggle: (k, f) => (f === undefined ? (cls.has(k) ? (cls.delete(k), false) : (cls.add(k), true)) : (f ? cls.add(k) : cls.delete(k), Boolean(f))),
+        contains: (k) => cls.has(k)
+      },
+      setAttribute: (k, v) => attrs.set(k, String(v)),
+      getAttribute: (k) => attrs.get(k) ?? null,
+      querySelectorAll: () => [],
+      setPointerCapture() {},
+      hasPointerCapture: () => false,
+      releasePointerCapture() {},
+      addEventListener: (t, fn) => { if (!listeners.has(t)) listeners.set(t, []); listeners.get(t).push(fn); },
+      emit: (t, ev = {}) => { for (const fn of listeners.get(t) || []) fn({ type: t, stopPropagation() {}, preventDefault() {}, button: 0, pointerType: 'touch', ...ev }); }
+    };
+  };
+
+  const winListeners = new Map();
+  const origAddWin = window.addEventListener.bind(window);
+  window.addEventListener = (t, fn, opts) => {
+    if (!winListeners.has(t)) winListeners.set(t, []);
+    winListeners.get(t).push(fn);
+    return origAddWin(t, fn, opts);
+  };
+  const emitWin = (t, ev = {}) => {
+    for (const fn of winListeners.get(t) || []) fn({ type: t, stopPropagation() {}, preventDefault() {}, ...ev });
+  };
+
+  const makeSegGroup = (count = 6) => {
+    const segs = Array.from({ length: count }, () => makeNode());
+    return Object.assign(makeNode(), {
+      segs,
+      querySelectorAll: () => segs,
+      litCount: () => segs.filter((s) => s.classList.contains('lit')).length
+    });
+  };
+
+  const clockFace = makeNode();
+  const clockSegH = makeSegGroup(3);
+  const clockSegM = makeSegGroup(6);
+  const clockHandMOffset = makeNode();
+  const clockHandHOffset = makeNode();
+  const clockPusher = makeNode();
+  const toasts = [];
+  const pulses = [];
+
+  const clockCtrl = window.TapeBeta.clock.createClockController({
+    el: {
+      analogClock: makeNode(), clockFace, clockHandH: makeNode(), clockHandM: makeNode(),
+      clockSegH, clockSegM,
+      clockHandHOffset, clockHandMOffset, clockCrown: makeNode(), clockPusher,
+      ambientWidgets: makeNode(), eqPad: makeNode()
+    },
+    KEYS: { watch: 'tape_watch', timerNotes: 'tape_timer_notes' },
+    state: { ambient: { purr: { on: false } } },
+    ui: { showToast: (m) => toasts.push(m), showTimerNoteToast() {}, setTip: (n, t) => n?.setAttribute?.('data-tip', t) },
+    player: { getTargetAudioVolume: () => 1 },
+    sound: { getSharedAudioCtx: () => null, rampAudioVolume() {}, syncBgNoiseVolume() {}, showSheetPulse: (l) => pulses.push(l), handleBgTap() {} },
+    timers: { formatStopwatch: (s) => String(s) },
+    library: { savePrefs() {} }
+  });
+  clockCtrl.bindEvents();
+  clockCtrl.setAnalogClock(true, false);
+
+  // 1. Live visual preview from OFF: drag up-left (-27, -47) -> -30m CCW, elapsed-mode & 3 min segs light up BEFORE release
+  clockPusher.emit('pointerdown', { pointerId: 1, clientX: 200, clientY: 200 });
+  emitWin('pointermove', { pointerId: 1, clientX: 173, clientY: 153 });
+  assert.equal(clockPusher.classList.contains('dragging'), true);
+  assert.equal(clockFace.classList.contains('elapsed-mode'), true);
+  assert.equal(clockSegM.litCount(), 3);
+  assert.equal(clockHandMOffset.style.transform, 'rotate(-180deg)');
+  assert.equal(clockHandHOffset.style.transform, 'rotate(-15deg)');
+  assert.equal(pulses[pulses.length - 1], '-30m');
+
+  const elapsedModeToggles = [];
+  const origToggle = clockFace.classList.toggle;
+  clockFace.classList.toggle = (k, f) => {
+    if (k === 'elapsed-mode') elapsedModeToggles.push(Boolean(f));
+    return origToggle(k, f);
+  };
+  emitWin('pointerup', { pointerId: 1, clientX: 173, clientY: 153 });
+  clockFace.classList.toggle = origToggle;
+  assert.equal(elapsedModeToggles.includes(false), false, 'elapsed-mode must stay lit while hands return');
+  assert.equal(clockPusher.classList.contains('dragging'), false);
+  assert.equal(clockHandMOffset.style.transform, 'rotate(0deg)');
+  assert.equal(clockHandHOffset.style.transform, 'rotate(0deg)');
+  const firstStart = clockCtrl.getState().elapsedStartMs;
+  assert.ok(firstStart > 0);
+  assert.equal(clockCtrl.computeElapsedSegments().minLit, 3);
+  assert.equal(JSON.parse(window.localStorage.getItem('tape_watch'))?.elapsed, firstStart);
+  assert.equal(toasts[toasts.length - 1], 'Interval: 30m');
+
+  // 2. While running (30m), dragging up-left or scrolling wheel is ignored so interval cannot be overwritten accidentally
+  advanceTime(1);
+  clockPusher.emit('pointerdown', { pointerId: 2, clientX: 200, clientY: 200 });
+  emitWin('pointermove', { pointerId: 2, clientX: 191, clientY: 184 });
+  assert.equal(clockPusher.classList.contains('dragging'), false);
+  assert.equal(clockHandMOffset.style.transform, 'rotate(0deg)');
+  emitWin('pointerup', { pointerId: 2, clientX: 191, clientY: 184 });
+  assert.equal(clockCtrl.getState().elapsedStartMs, firstStart);
+  clockPusher.emit('wheel', { deltaY: -100 });
+  assert.equal(clockHandMOffset.style.transform, 'rotate(0deg)');
+  assert.equal(clockCtrl.getState().elapsedStartMs, firstStart);
+
+  // 3. After reset, dragging straight up beyond max (dy = -250) clamps to -60m from "now", live-switching to hour phase (1h)
+  clockCtrl.stopElapsedInterval(false);
+  advanceTime(1);
+  clockPusher.emit('pointerdown', { pointerId: 3, clientX: 200, clientY: 200 });
+  emitWin('pointermove', { pointerId: 3, clientX: 200, clientY: -50 });
+  assert.equal(clockHandMOffset.style.transform, 'rotate(-360deg)');
+  assert.equal(clockHandHOffset.style.transform, 'rotate(-30deg)');
+  assert.equal(clockFace.classList.contains('elapsed-hours'), true);
+  assert.equal(clockSegH.litCount(), 1);
+  assert.equal(pulses[pulses.length - 1], '-60m');
+
+  emitWin('pointerup', { pointerId: 3, clientX: 200, clientY: -50 });
+  const shiftedSeg = clockCtrl.computeElapsedSegments();
+  assert.equal(shiftedSeg.hoursPhase, true);
+  assert.equal(shiftedSeg.hourLit, 1);
+  assert.equal(toasts[toasts.length - 1], 'Interval: 1h');
+
+  // 4. Reset, then drag up-left and back to 0m -> turns live preview back OFF and does NOT start interval
+  clockCtrl.stopElapsedInterval(false);
+  advanceTime(1);
+  clockPusher.emit('pointerdown', { pointerId: 4, clientX: 200, clientY: 200 });
+  emitWin('pointermove', { pointerId: 4, clientX: 173, clientY: 153 });
+  assert.equal(clockFace.classList.contains('elapsed-mode'), true);
+  assert.equal(clockHandMOffset.style.transform, 'rotate(-180deg)');
+  emitWin('pointermove', { pointerId: 4, clientX: 200, clientY: 200 });
+  assert.equal(clockFace.classList.contains('elapsed-mode'), false);
+  assert.equal(clockHandMOffset.style.transform, 'rotate(0deg)');
+  emitWin('pointerup', { pointerId: 4, clientX: 200, clientY: 200 });
+  assert.equal(clockCtrl.getState().elapsedStartMs, 0);
+  assert.equal(window.localStorage.getItem('tape_watch'), null);
+
+  // 5. Cancelled drag restores hands AND turns live elapsed-mode preview back OFF
+  advanceTime(1);
+  clockPusher.emit('pointerdown', { pointerId: 5, clientX: 200, clientY: 200 });
+  emitWin('pointermove', { pointerId: 5, clientX: 173, clientY: 153 });
+  assert.equal(clockFace.classList.contains('elapsed-mode'), true);
+  assert.equal(clockHandMOffset.style.transform, 'rotate(-180deg)');
+  emitWin('pointercancel', { pointerId: 5, clientX: 173, clientY: 153 });
+  assert.equal(clockFace.classList.contains('elapsed-mode'), false);
+  assert.equal(clockHandMOffset.style.transform, 'rotate(0deg)');
+  assert.equal(clockHandHOffset.style.transform, 'rotate(0deg)');
+  assert.equal(clockCtrl.getState().elapsedStartMs, 0);
+
+  // 6. Desktop wheel up (-20m) then down (-10m) from OFF commits 10m (minLit === 1); wheel while running is ignored
+  clockPusher.emit('wheel', { deltaY: -100 });
+  clockPusher.emit('wheel', { deltaY: -100 });
+  assert.equal(clockFace.classList.contains('elapsed-mode'), true);
+  assert.equal(clockHandMOffset.style.transform, 'rotate(-120deg)');
+  assert.equal(clockSegM.litCount(), 2);
+  clockPusher.emit('wheel', { deltaY: 100 });
+  assert.equal(clockHandMOffset.style.transform, 'rotate(-60deg)');
+  assert.equal(clockSegM.litCount(), 1);
+  advanceTime(700);
+  assert.equal(clockHandMOffset.style.transform, 'rotate(0deg)');
+  assert.equal(clockCtrl.computeElapsedSegments().minLit, 1);
+  const wheelStart = clockCtrl.getState().elapsedStartMs;
+  clockPusher.emit('wheel', { deltaY: -100 });
+  assert.equal(clockHandMOffset.style.transform, 'rotate(0deg)');
+  assert.equal(clockCtrl.getState().elapsedStartMs, wheelStart);
+});
+
+test('[beta/index.html] tape_watch persists elapsed interval and crown timer with note, migrates legacy tape_elapsed_ts, and discards expired timer on boot', () => {
+  const { window, advanceTime } = loadPlayerModule('beta/index.html');
+  window.Element = class Element {};
+  const makeNode = () => {
+    const cls = new Set();
+    const attrs = new Map();
+    const listeners = new Map();
+    return {
+      style: { transform: '' },
+      classList: {
+        add: (...ks) => ks.forEach((k) => cls.add(k)),
+        remove: (...ks) => ks.forEach((k) => cls.delete(k)),
+        toggle: (k, f) => (f === undefined ? (cls.has(k) ? (cls.delete(k), false) : (cls.add(k), true)) : (f ? cls.add(k) : cls.delete(k), Boolean(f))),
+        contains: (k) => cls.has(k)
+      },
+      setAttribute: (k, v) => attrs.set(k, String(v)),
+      getAttribute: (k) => attrs.get(k) ?? null,
+      querySelectorAll: () => [],
+      setPointerCapture() {},
+      hasPointerCapture: () => false,
+      releasePointerCapture() {},
+      addEventListener: (t, fn) => { if (!listeners.has(t)) listeners.set(t, []); listeners.get(t).push(fn); },
+      emit: (t, ev = {}) => { for (const fn of listeners.get(t) || []) fn({ type: t, stopPropagation() {}, preventDefault() {}, button: 0, pointerType: 'mouse', ...ev }); }
+    };
+  };
+
+  const winListeners = new Map();
+  const origAddWin = window.addEventListener.bind(window);
+  window.addEventListener = (t, fn, opts) => {
+    if (!winListeners.has(t)) winListeners.set(t, []);
+    winListeners.get(t).push(fn);
+    return origAddWin(t, fn, opts);
+  };
+  const emitWin = (t, ev = {}) => {
+    for (const fn of winListeners.get(t) || []) fn({ type: t, stopPropagation() {}, preventDefault() {}, ...ev });
+  };
+
+  const makeCtx = () => {
+    const clockCrown = makeNode();
+    const clockTimerDot = makeNode();
+    const clockHandMOffset = makeNode();
+    const clockHandHOffset = makeNode();
+    return {
+      clockCrown,
+      clockTimerDot,
+      ctx: {
+        el: {
+          analogClock: makeNode(), clockFace: makeNode(), clockHandH: makeNode(), clockHandM: makeNode(),
+          clockHandHOffset, clockHandMOffset, clockCrown, clockPusher: makeNode(),
+          clockTimerDot, ambientWidgets: makeNode(), eqPad: makeNode(), audio: { volume: 1 }
+        },
+        KEYS: { watch: 'tape_watch', timerNotes: 'tape_timer_notes' },
+        state: { curVolume: 0, bgNoiseOn: false, bgNoiseVol: 0, fadingToPause: false, ambient: { purr: { on: false } } },
+        ui: { showToast() {}, showTimerNoteToast() {}, setTip: (n, t) => n?.setAttribute?.('data-tip', t) },
+        player: { getTargetAudioVolume: () => 0 },
+        sound: { getSharedAudioCtx: () => null, rampAudioVolume() {}, syncBgNoiseVolume() {}, showSheetPulse() {}, handleBgTap() {} },
+        timers: { formatStopwatch: (s) => String(s) },
+        library: { savePrefs() {} }
+      }
+    };
+  };
+
+  // 1. Legacy tape_elapsed_ts migrates transparently into tape_watch and is deleted
+  const legacyTs = window.Date.now() - 12 * 60000;
+  window.localStorage.setItem('tape_elapsed_ts', String(legacyTs));
+  const first = makeCtx();
+  const ctrl1 = window.TapeBeta.clock.createClockController(first.ctx);
+  ctrl1.bindEvents();
+  assert.equal(ctrl1.getState().elapsedStartMs, legacyTs);
+  assert.equal(window.localStorage.getItem('tape_elapsed_ts'), null);
+  assert.equal(JSON.parse(window.localStorage.getItem('tape_watch')).elapsed, legacyTs);
+
+  // 2. Crown timer (15m + note) coexists with elapsed inside tape_watch
+  first.clockCrown.emit('pointerdown', { pointerId: 1, clientY: 100 });
+  emitWin('pointermove', { pointerId: 1, clientY: 180 }); // preset step -> 15m (idx 5)
+  emitWin('pointerup', { pointerId: 1, clientY: 180 });
+  ctrl1.setClockTimerNote('tea ready');
+  const savedAfterSet = JSON.parse(window.localStorage.getItem('tape_watch'));
+  assert.equal(savedAfterSet.elapsed, legacyTs);
+  assert.ok(savedAfterSet.timer && savedAfterSet.timer.end > window.Date.now());
+  assert.equal(savedAfterSet.timer.note, 'tea ready');
+  const expectedMins = savedAfterSet.timer.mins;
+  const expectedEnd = savedAfterSet.timer.end;
+
+  // 3. Fresh controller restores both elapsed and active timer (dot transform, note, ringing at expiry)
+  advanceTime(2000);
+  const second = makeCtx();
+  const ctrl2 = window.TapeBeta.clock.createClockController(second.ctx);
+  assert.equal(ctrl2.getState().elapsedStartMs, legacyTs);
+  assert.equal(ctrl2.getState().clockTimerEndMs, expectedEnd);
+  assert.equal(ctrl2.getState().clockTimerMins, expectedMins);
+  assert.equal(ctrl2.getState().clockTimerNote, 'tea ready');
+  assert.equal(second.clockTimerDot.classList.contains('active'), true);
+  assert.match(second.clockTimerDot.style.transform, /^rotate\([\d.]+deg\)$/);
+
+  // Alarm expiry removes timer from tape_watch while preserving elapsed
+  advanceTime(Math.max(0, expectedEnd - window.Date.now()) + 600);
+  assert.equal(ctrl2.getState().clockTimerRinging, true);
+  const savedAfterAlarm = JSON.parse(window.localStorage.getItem('tape_watch'));
+  assert.equal(savedAfterAlarm.elapsed, legacyTs);
+  assert.equal(savedAfterAlarm.timer, undefined);
+
+  // 4. Stopping elapsed deletes tape_watch cleanly
+  ctrl2.stopElapsedInterval(false);
+  assert.equal(window.localStorage.getItem('tape_watch'), null);
+
+  // 5. Cold boot with expired timer discards it cleanly without ringing
+  window.localStorage.setItem('tape_watch', JSON.stringify({
+    timer: { end: window.Date.now() - 5000, mins: 10, note: 'stale' }
+  }));
+  const third = makeCtx();
+  const ctrl3 = window.TapeBeta.clock.createClockController(third.ctx);
+  assert.equal(ctrl3.getState().clockTimerEndMs, 0);
+  assert.equal(ctrl3.getState().clockTimerRinging, false);
+  assert.equal(window.localStorage.getItem('tape_watch'), null);
+});
+
+test('[beta/index.html] hidden crown and pusher zones reveal independently while dial tap reveals both', () => {
+  const { window, advanceTime } = loadPlayerModule('beta/index.html');
+  window.Element = class Element {};
+  const makeNode = () => {
+    const cls = new Set();
+    const attrs = new Map();
+    const listeners = new Map();
+    return {
+      style: { transform: '' },
+      classList: {
+        add: (...ks) => ks.forEach((k) => cls.add(k)),
+        remove: (...ks) => ks.forEach((k) => cls.delete(k)),
+        toggle: (k, f) => (f === undefined ? (cls.has(k) ? (cls.delete(k), false) : (cls.add(k), true)) : (f ? cls.add(k) : cls.delete(k), Boolean(f))),
+        contains: (k) => cls.has(k)
+      },
+      setAttribute: (k, v) => attrs.set(k, String(v)),
+      getAttribute: (k) => attrs.get(k) ?? null,
+      querySelectorAll: () => [],
+      setPointerCapture() {},
+      hasPointerCapture: () => false,
+      releasePointerCapture() {},
+      addEventListener: (t, fn) => { if (!listeners.has(t)) listeners.set(t, []); listeners.get(t).push(fn); },
+      emit: (t, ev = {}) => { for (const fn of listeners.get(t) || []) fn({ type: t, stopPropagation() {}, preventDefault() {}, button: 0, pointerType: 'touch', ...ev }); }
+    };
+  };
+
+  const winListeners = new Map();
+  const origAddWin = window.addEventListener.bind(window);
+  window.addEventListener = (t, fn, opts) => {
+    if (!winListeners.has(t)) winListeners.set(t, []);
+    winListeners.get(t).push(fn);
+    return origAddWin(t, fn, opts);
+  };
+  const emitWin = (t, ev = {}) => {
+    for (const fn of winListeners.get(t) || []) fn({ type: t, stopPropagation() {}, preventDefault() {}, ...ev });
+  };
+
+  const analogClock = makeNode();
+  const clockCrown = makeNode();
+  const clockPusher = makeNode();
+  const clockCtrl = window.TapeBeta.clock.createClockController({
+    el: {
+      analogClock, clockFace: makeNode(), clockHandH: makeNode(), clockHandM: makeNode(),
+      clockHandHOffset: makeNode(), clockHandMOffset: makeNode(), clockCrown, clockPusher,
+      ambientWidgets: makeNode(), eqPad: makeNode()
+    },
+    KEYS: { watch: 'tape_watch', timerNotes: 'tape_timer_notes' },
+    state: { ambient: { purr: { on: false } } },
+    ui: { showToast() {}, showTimerNoteToast() {}, setTip: (n, t) => n?.setAttribute?.('data-tip', t) },
+    player: { getTargetAudioVolume: () => 1 },
+    sound: { getSharedAudioCtx: () => null, rampAudioVolume() {}, syncBgNoiseVolume() {}, showSheetPulse() {}, handleBgTap() {} },
+    timers: { formatStopwatch: (s) => String(s) },
+    library: { savePrefs() {} }
+  });
+  clockCtrl.bindEvents();
+  clockCtrl.setAnalogClock(true, false);
+
+  // 1. Tap hidden crown zone -> reveals ONLY crown, does not toggle One-Hand mode
+  clockCrown.emit('pointerdown', { pointerId: 1, clientY: 100 });
+  emitWin('pointerup', { pointerId: 1, clientY: 100 });
+  assert.equal(clockCrown.classList.contains('shown'), true);
+  assert.equal(clockPusher.classList.contains('shown'), false);
+  assert.equal(clockCtrl.getState().oneHandOn, false);
+
+  // Wait for auto-hide
+  advanceTime(2600);
+  assert.equal(clockCrown.classList.contains('shown'), false);
+
+  // 2. Tap hidden pusher zone -> reveals ONLY pusher, does not start interval; second tap starts it
+  clockPusher.emit('pointerdown', { pointerId: 2, clientX: 200, clientY: 200 });
+  emitWin('pointerup', { pointerId: 2, clientX: 200, clientY: 200 });
+  assert.equal(clockPusher.classList.contains('shown'), true);
+  assert.equal(clockCrown.classList.contains('shown'), false);
+  assert.equal(clockCtrl.getState().elapsedStartMs, 0);
+  advanceTime(1);
+  clockPusher.emit('click');
+  assert.ok(clockCtrl.getState().elapsedStartMs > 0);
+  clockCtrl.stopElapsedInterval(false);
+
+  advanceTime(2600);
+  assert.equal(clockPusher.classList.contains('shown'), false);
+
+  // 3. Tap clock dial -> reveals BOTH crown and pusher
+  analogClock.emit('click', { target: analogClock });
+  assert.equal(clockCrown.classList.contains('shown'), true);
+  assert.equal(clockPusher.classList.contains('shown'), true);
+
+  advanceTime(2600);
+  assert.equal(clockCrown.classList.contains('shown'), false);
+  assert.equal(clockPusher.classList.contains('shown'), false);
+
+  // 4. Direct drag from hidden pusher zone rewinds & starts interval while showing ONLY pusher
+  clockPusher.emit('pointerdown', { pointerId: 3, clientX: 200, clientY: 200 });
+  emitWin('pointermove', { pointerId: 3, clientX: 173, clientY: 153 });
+  assert.equal(clockPusher.classList.contains('shown'), true);
+  assert.equal(clockCrown.classList.contains('shown'), false);
+  emitWin('pointerup', { pointerId: 3, clientX: 173, clientY: 153 });
+  assert.ok(clockCtrl.getState().elapsedStartMs > 0);
+  assert.equal(clockCtrl.computeElapsedSegments().minLit, 3);
+  clockCtrl.stopElapsedInterval(false);
 });

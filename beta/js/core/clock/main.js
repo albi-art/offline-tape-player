@@ -3,13 +3,18 @@
   'use strict';
 
   const ns = /** @type {any} */ (window).TapeBeta = /** @type {any} */ (window).TapeBeta || {};
-  const { closestEl, createTimerBag } = ns.utils;
+  const { closestEl, clamp, storage, createTimerBag } = ns.utils;
   const { bindHoldAction } = ns.ui;
-  const { createMeditationController } = ns.clockMeditation;
+  const { createMeditationController, pulseHaptic } = ns.clockMeditation;
   const { createAlarmController } = ns.clockAlarm;
 
   const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
   const SWIPE_ACTIVATE_PX = 10;
+  const PUSHER_HOLD_MS = 400;
+  const PUSHER_DRAG_PX = 10;
+  const PUSHER_STEP_PX = 18;
+  const PUSHER_STEP_MINS = 10;
+  const PUSHER_MAX_MINS = 60;
 
   /** @param {any} ctx */
   function createClockController(ctx) {
@@ -30,6 +35,7 @@
     let purrCatPreferred = false;
     let purrCatResume = false;
     let calendarOn = false;
+    let oneHandOn = false;
     let renderedCalKey = '';
     let eqSwipeId = -1;
     /** @type {HTMLElement | null} */
@@ -48,12 +54,164 @@
       el.ambientWidgets?.classList.remove('eq-open');
     }
 
+    const WATCH_KEY = ctx.KEYS?.watch || 'tape_watch';
+    const LEGACY_ELAPSED_KEY = 'tape_elapsed_ts';
+    /** @returns {{ elapsed?: number, timer?: { end: number, mins: number, note?: string } }} */
+    function loadWatchState() {
+      const raw = storage?.getJson?.(WATCH_KEY);
+      if (raw && typeof raw === 'object' && !Array.isArray(raw)) return raw;
+      const legacyRaw = storage?.get?.(LEGACY_ELAPSED_KEY);
+      const legacyNum = legacyRaw ? Number(legacyRaw) : 0;
+      if (Number.isFinite(legacyNum) && legacyNum > 0 && legacyNum <= Date.now() + 60000) {
+        const migrated = { elapsed: legacyNum };
+        storage?.setJson?.(WATCH_KEY, migrated);
+        storage?.del?.(LEGACY_ELAPSED_KEY);
+        return migrated;
+      }
+      if (legacyRaw !== null) storage?.del?.(LEGACY_ELAPSED_KEY);
+      return {};
+    }
+    /** @param {{ elapsed?: number, timer?: { end: number, mins: number, note?: string } | null }} patch */
+    function saveWatchState(patch) {
+      const cur = storage?.getJson?.(WATCH_KEY);
+      /** @type {Record<string, any>} */
+      const next = (cur && typeof cur === 'object' && !Array.isArray(cur)) ? { ...cur } : {};
+      if ('elapsed' in patch) {
+        if (patch.elapsed && patch.elapsed > 0) next.elapsed = patch.elapsed;
+        else delete next.elapsed;
+      }
+      if ('timer' in patch) {
+        if (patch.timer && patch.timer.end > 0) next.timer = patch.timer;
+        else delete next.timer;
+      }
+      if (Object.keys(next).length > 0) storage?.setJson?.(WATCH_KEY, next);
+      else storage?.del?.(WATCH_KEY);
+    }
+    const initialWatch = loadWatchState();
+    let elapsedStartMs = (() => {
+      const n = Number(initialWatch.elapsed) || 0;
+      return Number.isFinite(n) && n > 0 && n <= Date.now() + 60000 ? n : 0;
+    })();
+
+    /** @param {number} ms */
+    function formatElapsedDuration(ms) {
+      const totalMins = Math.floor(Math.max(0, ms) / 60000);
+      if (totalMins < 60) return `${totalMins}m`;
+      if (totalMins < 1440) {
+        const h = Math.floor(totalMins / 60);
+        const m = totalMins % 60;
+        return m > 0 ? `${h}h ${m}m` : `${h}h`;
+      }
+      const d = Math.floor(totalMins / 1440);
+      const dayMins = totalMins % 1440;
+      const h = Math.floor(dayMins / 60);
+      const m = dayMins % 60;
+      if (h === 0 && m === 0) return `${d}d`;
+      if (h === 0) return `${d}d · ${m}m`;
+      return m > 0 ? `${d}d · ${h}h ${m}m` : `${d}d · ${h}h`;
+    }
+
+    /** @param {number} [nowMs] @param {number} [startMs] */
+    function computeElapsedSegments(nowMs = Date.now(), startMs = elapsedStartMs) {
+      if (!(startMs > 0)) return { active: false, hoursPhase: false, hourLit: 0, minLit: 0, elapsedMs: 0 };
+      const elapsedMs = Math.max(0, nowMs - startMs);
+      const totalMins = Math.floor(elapsedMs / 60000);
+      const dayMins = totalMins % 1440;
+      const hoursPhase = dayMins >= 60;
+      const minLit = hoursPhase ? 0 : Math.floor(dayMins / 10);
+      const roundedHours = Math.floor((dayMins + 30) / 60);
+      const hourLit = hoursPhase ? ((roundedHours - 1) % 3) + 1 : 0;
+      return { active: true, hoursPhase, hourLit, minLit, elapsedMs };
+    }
+
+    /** @param {number} [nowMs] @param {number} [startMs] */
+    function updateElapsedHandsUI(nowMs = Date.now(), startMs = elapsedStartMs) {
+      const seg = computeElapsedSegments(nowMs, startMs);
+      el.clockFace?.classList?.toggle('elapsed-mode', seg.active);
+      el.clockFace?.classList?.toggle('elapsed-hours', Boolean(seg.active && seg.hoursPhase));
+      el.clockPusher?.classList?.toggle('active', seg.active);
+      const hSegs = el.clockSegH?.querySelectorAll?.('[data-seg]') || [];
+      for (let i = 0; i < hSegs.length; i++) {
+        hSegs[i]?.classList?.toggle('lit', seg.active && i < seg.hourLit);
+      }
+      const mSegs = el.clockSegM?.querySelectorAll?.('[data-seg]') || [];
+      for (let i = 0; i < mSegs.length; i++) {
+        mSegs[i]?.classList?.toggle('lit', seg.active && !seg.hoursPhase && i < seg.minLit);
+      }
+      if (el.clockPusher) {
+        const tip = seg.active
+          ? `Elapsed: ${formatElapsedDuration(seg.elapsedMs)} · Hold: Reset`
+          : 'Tap: Start (W) · Drag: -10..60m';
+        if (ctx.ui?.setTip) ctx.ui.setTip(el.clockPusher, tip);
+        else el.clockPusher.setAttribute?.('data-tip', tip);
+        el.clockPusher.setAttribute?.('aria-label', tip);
+      }
+    }
+
+    /** @param {number} [nowMs] @param {{ announce?: boolean }} [opts] */
+    function startElapsedInterval(nowMs = Date.now(), { announce = true } = {}) {
+      elapsedStartMs = nowMs;
+      saveWatchState({ elapsed: nowMs });
+      updateElapsedHandsUI(nowMs);
+      pulseHaptic(12);
+      if (announce) showToast('Interval: 0m', 1500);
+    }
+
+    /** @param {boolean} [announce] */
+    function stopElapsedInterval(announce = true) {
+      const prevMs = elapsedStartMs > 0 ? Math.max(0, Date.now() - elapsedStartMs) : 0;
+      elapsedStartMs = 0;
+      saveWatchState({ elapsed: 0 });
+      updateElapsedHandsUI();
+      pulseHaptic(14);
+      if (announce) showToast(prevMs >= 60000 ? `Interval: Off · ${formatElapsedDuration(prevMs)}` : 'Interval: Off', 1800);
+    }
+
+    /**
+     * Live-preview elapsed interval rewound by `mins` directly from `nowMs`.
+     * @param {number} mins
+     * @param {number} nowMs
+     */
+    function applyPusherPreview(mins, nowMs) {
+      alarmCtrl.previewClockMinuteOffset(-mins);
+      if (mins > 0) {
+        updateElapsedHandsUI(nowMs, nowMs - mins * 60000);
+        showSheetPulse(`-${mins}m`, { visMs: 2500, counting: mins < 60 });
+      } else {
+        updateElapsedHandsUI(nowMs, elapsedStartMs);
+        showSheetPulse(elapsedStartMs > 0 ? formatElapsedDuration(nowMs - elapsedStartMs) : 'Off', { visMs: 2500, counting: true });
+      }
+    }
+
+    /** @param {number} mins @param {number} [nowMs] */
+    function rewindElapsedInterval(mins, nowMs = Date.now()) {
+      const clamped = clamp(Math.round(Number(mins) || 0), 0, PUSHER_MAX_MINS);
+      if (clamped <= 0 || elapsedStartMs > 0) return;
+      startElapsedInterval(nowMs - clamped * 60000, { announce: false });
+      showToast(`Interval: ${formatElapsedDuration(clamped * 60000)}`, 1800);
+    }
+
+    function tapElapsedPusher() {
+      if (!analogClockOn) setAnalogClock(true, true);
+      alarmCtrl.showClockCrown(2500, 'pusher');
+      if (!(elapsedStartMs > 0)) {
+        startElapsedInterval(Date.now(), { announce: true });
+        return;
+      }
+      showToast(`Interval · ${formatElapsedDuration(Date.now() - elapsedStartMs)}`, 2200);
+    }
+
     function updateAnalogClock(date = new Date()) {
       if (alarmCtrl.isHandPreviewing()) return;
       const m = date.getMinutes() + date.getSeconds() / 60;
       const h = (date.getHours() % 12) + m / 60;
-      el.clockHandH?.setAttribute('transform', `rotate(${(h * 30).toFixed(1)} 60 60)`);
-      el.clockHandM?.setAttribute('transform', `rotate(${(m * 6).toFixed(1)} 60 60)`);
+      const rotH = `rotate(${(h * 30).toFixed(1)} 60 60)`;
+      const rotM = `rotate(${(m * 6).toFixed(1)} 60 60)`;
+      el.clockHandH?.setAttribute('transform', rotH);
+      el.clockHandM?.setAttribute('transform', rotM);
+      el.clockSegH?.setAttribute?.('transform', rotH);
+      el.clockSegM?.setAttribute?.('transform', rotM);
+      updateElapsedHandsUI(date.getTime());
     }
 
     const stopAnalogClockLoop = () => timers.clear('clockTick');
@@ -136,6 +294,9 @@
       getSharedAudioCtx, getTargetAudioVolume, rampAudioVolume, syncBgNoiseVolume,
       showSheetPulse, showToast, showTimerNoteToast,
       isAnalogClockOn: () => analogClockOn,
+      toggleOneHandClock: () => setOneHandClock(!oneHandOn, true, true),
+      loadSavedTimer: () => initialWatch.timer || null,
+      saveTimerState: (/** @type {{ end: number, mins: number, note?: string } | null} */ t) => saveWatchState({ timer: t }),
       updateAnalogClock, hideCalDay, syncAmbientClockShell
     });
 
@@ -216,6 +377,17 @@
         parts.push(`<path class="clock-cal-hit" d="M ${hx1.toFixed(2)} ${hy1.toFixed(2)} A ${R} ${R} 0 ${(hitA2 - hitA1) > 180 ? 1 : 0} 1 ${hx2.toFixed(2)} ${hy2.toFixed(2)}"/>`);
       }
       el.clockCalArc.innerHTML = parts.join('');
+    }
+
+    /** @param {boolean} next @param {boolean} [persist] @param {boolean} [announce] */
+    function setOneHandClock(next, persist = true, announce = false) {
+      oneHandOn = Boolean(next);
+      el.clockFace?.classList?.toggle('one-hand', oneHandOn);
+      if (persist) savePrefs();
+      if (announce) {
+        pulseHaptic(10);
+        showToast(oneHandOn ? 'Clock: One-Hand' : 'Clock: Standard', 1500);
+      }
     }
 
     /** @param {boolean} next @param {boolean} [persist] */
@@ -335,12 +507,12 @@
         e.stopPropagation();
         const ast = alarmCtrl.getState();
         if (ast.clockTimerRinging) { lastClockClickMs = 0; alarmCtrl.stopClockTimerAlarm(true); return; }
-        if (ast.clockTimerEndMs > 0) { lastClockClickMs = 0; alarmCtrl.showClockCrown(2500); alarmCtrl.showTimerNotePrompt(); }
+        if (ast.clockTimerEndMs > 0) { lastClockClickMs = 0; alarmCtrl.showClockCrown(2500, 'crown'); alarmCtrl.showTimerNotePrompt(); }
       });
 
       el.analogClock?.addEventListener('pointerdown', (/** @type {PointerEvent} */ e) => {
         if (e.pointerType === 'mouse' && e.button !== 0) return;
-        if (closestEl(e.target, '.clock-cal-hit, .clock-crown, .clock-timer-dot')) return;
+        if (closestEl(e.target, '.clock-cal-hit, .clock-crown, .clock-pusher, .clock-timer-dot')) return;
         getSharedAudioCtx();
         analogClockDownMs = performance.now();
         analogClockHeld = false;
@@ -358,7 +530,7 @@
       el.analogClock?.addEventListener('pointercancel', (/** @type {PointerEvent} */ e) => { cancelClockHold(); finishEqSwipe(e, true); });
       el.analogClock?.addEventListener('pointerleave', cancelClockHold);
       el.analogClock?.addEventListener('click', (/** @type {MouseEvent} */ e) => {
-        if (closestEl(e.target, '.clock-crown, .clock-timer-dot')) return;
+        if (closestEl(e.target, '.clock-crown, .clock-pusher, .clock-timer-dot')) return;
         if (suppressNextClockClick) { suppressNextClockClick = false; analogClockDownMs = 0; return; }
         const ast = alarmCtrl.getState();
         if (ast.clockTimerRinging) { lastClockClickMs = 0; alarmCtrl.stopClockTimerAlarm(true); analogClockDownMs = 0; return; }
@@ -389,7 +561,169 @@
       });
 
       alarmCtrl.bindCrownEvents();
+
+      if (el.clockPusher) {
+        let pusherPointerId = -1;
+        let pusherStartX = 0;
+        let pusherStartY = 0;
+        let pusherDragged = false;
+        let pusherHeld = false;
+        let pusherWasRunning = false;
+        let pusherWasShownOnDown = false;
+        let pusherNowMs = 0;
+        let pusherMins = 0;
+        let pusherWheelMins = 0;
+        let suppressPusherClick = false;
+        const scheduleClearSuppress = () => {
+          timers.set('pusherSuppress', () => { suppressPusherClick = false; }, 0);
+        };
+        el.clockPusher.addEventListener('pointerdown', (/** @type {PointerEvent} */ e) => {
+          if (e.pointerType === 'mouse' && e.button !== 0) return;
+          e.preventDefault();
+          e.stopPropagation();
+          hideCalDay();
+          getSharedAudioCtx();
+          timers.clear('pusherHold');
+          timers.clear('pusherWheel');
+          if (pusherWheelMins > 0) {
+            pusherWheelMins = 0;
+            alarmCtrl.restoreClockMinuteHand();
+            updateElapsedHandsUI();
+          }
+          const pid = e.pointerId ?? 0;
+          pusherPointerId = pid;
+          pusherStartX = e.clientX || 0;
+          pusherStartY = e.clientY || 0;
+          pusherDragged = false;
+          pusherHeld = false;
+          pusherWasRunning = elapsedStartMs > 0;
+          pusherWasShownOnDown = el.clockPusher.classList.contains('shown');
+          pusherNowMs = Date.now();
+          pusherMins = 0;
+          alarmCtrl.showClockCrown(0, 'pusher');
+          if (pusherWasShownOnDown) {
+            el.clockPusher.classList.add('holding');
+            timers.set('pusherHold', () => {
+              if (pusherPointerId !== pid || pusherDragged) return;
+              pusherHeld = true;
+              suppressPusherClick = true;
+              el.clockPusher?.classList.remove('holding');
+              if (elapsedStartMs > 0) {
+                stopElapsedInterval(true);
+                alarmCtrl.showClockCrown(2500, 'pusher');
+              } else {
+                tapElapsedPusher();
+              }
+            }, PUSHER_HOLD_MS);
+          }
+          try { el.clockPusher.setPointerCapture?.(pid); } catch {}
+        });
+        const handlePusherMove = (/** @type {PointerEvent} */ e) => {
+          if (pusherPointerId === -1 || (e.pointerId ?? 0) !== pusherPointerId || pusherHeld) return;
+          const dx = (e.clientX || 0) - pusherStartX;
+          const dy = (e.clientY || 0) - pusherStartY;
+          const justStarted = !pusherDragged;
+          if (justStarted) {
+            if (Math.hypot(dx, dy) < PUSHER_DRAG_PX) return;
+            timers.clear('pusherHold');
+            el.clockPusher?.classList.remove('holding');
+            if (pusherWasRunning) {
+              suppressPusherClick = true;
+              return;
+            }
+            pusherDragged = true;
+            suppressPusherClick = true;
+            el.clockPusher?.classList.add('dragging');
+          }
+          // Tangent parallel to 2-o'clock pusher: up-left (-0.5, -0.866) winds CCW from "now".
+          const alongPx = -(dx * 0.5 + dy * 0.866);
+          const mins = clamp(Math.round(alongPx / PUSHER_STEP_PX), 0, PUSHER_MAX_MINS / PUSHER_STEP_MINS) * PUSHER_STEP_MINS;
+          if (justStarted || mins !== pusherMins) {
+            pusherMins = mins;
+            applyPusherPreview(mins, pusherNowMs);
+            if (!justStarted || mins > 0) pulseHaptic(8);
+          }
+        };
+        const finishPusherPointer = (/** @type {PointerEvent} */ e, /** @type {boolean} */ cancelled) => {
+          const pid = e.pointerId ?? 0;
+          if (pusherPointerId === -1 || pid !== pusherPointerId) return;
+          timers.clear('pusherHold');
+          const wasDragged = pusherDragged;
+          const wasHeld = pusherHeld;
+          const commitMins = pusherMins;
+          pusherPointerId = -1;
+          pusherDragged = false;
+          pusherHeld = false;
+          pusherMins = 0;
+          el.clockPusher?.classList.remove('holding', 'dragging');
+          try { if (el.clockPusher?.hasPointerCapture?.(pid)) el.clockPusher.releasePointerCapture(pid); } catch {}
+          if (wasDragged) {
+            if (!cancelled && commitMins > 0) {
+              rewindElapsedInterval(commitMins, Date.now());
+              alarmCtrl.restoreClockMinuteHand();
+            } else {
+              alarmCtrl.restoreClockMinuteHand();
+              updateElapsedHandsUI();
+            }
+            scheduleClearSuppress();
+            alarmCtrl.showClockCrown(2500, 'pusher');
+          } else if (wasHeld) {
+            suppressPusherClick = true;
+            scheduleClearSuppress();
+          } else {
+            if (!pusherWasShownOnDown) {
+              suppressPusherClick = true;
+              scheduleClearSuppress();
+            } else if (suppressPusherClick) {
+              scheduleClearSuppress();
+            }
+            alarmCtrl.showClockCrown(2500, 'pusher');
+          }
+        };
+        window.addEventListener('pointermove', handlePusherMove);
+        el.clockPusher.addEventListener('pointerup', (/** @type {PointerEvent} */ e) => finishPusherPointer(e, false));
+        el.clockPusher.addEventListener('pointercancel', (/** @type {PointerEvent} */ e) => finishPusherPointer(e, true));
+        window.addEventListener('pointerup', (/** @type {PointerEvent} */ e) => finishPusherPointer(e, false));
+        window.addEventListener('pointercancel', (/** @type {PointerEvent} */ e) => finishPusherPointer(e, true));
+        window.addEventListener('touchmove', (e) => { if (pusherPointerId !== -1) e.preventDefault(); }, { passive: false });
+        el.clockPusher.addEventListener('click', (/** @type {MouseEvent} */ e) => {
+          e.stopPropagation();
+          if (suppressPusherClick) return;
+          if (!el.clockPusher?.classList.contains('shown')) {
+            alarmCtrl.showClockCrown(2500, 'pusher');
+            return;
+          }
+          tapElapsedPusher();
+        });
+        el.clockPusher.addEventListener('wheel', (/** @type {WheelEvent} */ e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          hideCalDay();
+          getSharedAudioCtx();
+          alarmCtrl.showClockCrown(2500, 'pusher');
+          if (elapsedStartMs > 0 && pusherWheelMins === 0) return;
+          const dir = e.deltaY < 0 ? 1 : -1;
+          const next = clamp(pusherWheelMins + dir * PUSHER_STEP_MINS, 0, PUSHER_MAX_MINS);
+          if (next === pusherWheelMins) return;
+          pusherWheelMins = next;
+          applyPusherPreview(pusherWheelMins, Date.now());
+          timers.set('pusherWheel', () => {
+            const commit = pusherWheelMins;
+            pusherWheelMins = 0;
+            if (commit > 0) {
+              rewindElapsedInterval(commit, Date.now());
+              alarmCtrl.restoreClockMinuteHand();
+            } else {
+              alarmCtrl.restoreClockMinuteHand();
+              updateElapsedHandsUI();
+            }
+          }, 650);
+        }, { passive: false });
+      }
     }
+
+    updateElapsedHandsUI();
+    alarmCtrl.restoreSavedTimer();
 
     return {
       updateAnalogClock,
@@ -400,8 +734,9 @@
       stopAnalogClockLoop,
       renderCalendarScale,
       setCalendarScale,
+      setOneHandClock,
       setClockBreath: (/** @type {boolean} */ next, /** @type {boolean} */ announce) => medCtrl.setClockBreath(next, announce),
-      showClockCrown: (/** @type {number} */ ms) => alarmCtrl.showClockCrown(ms),
+      showClockCrown: (/** @type {number} */ ms, /** @type {'both' | 'crown' | 'pusher' | undefined} */ which) => alarmCtrl.showClockCrown(ms, which),
       syncAmbientClockShell,
       syncCompactClockSlot,
       onPurrChange,
@@ -409,6 +744,11 @@
       setClockTimerNote: (/** @type {string} */ raw) => alarmCtrl.setClockTimerNote(raw),
       getSavedTimerNotes: () => alarmCtrl.getSavedTimerNotes(),
       showTimerNotePrompt: () => alarmCtrl.showTimerNotePrompt(),
+      tapElapsedPusher,
+      startElapsedInterval,
+      stopElapsedInterval,
+      rewindElapsedInterval,
+      computeElapsedSegments,
       onTabVisible: () => {
         if (analogClockOn && !isPurrCatVisible()) startAnalogClockLoop();
         if (calendarOn) renderCalendarScale();
@@ -426,9 +766,11 @@
         purrCatVisible: isPurrCatVisible(),
         purrCatResume: purrCatResume && Boolean(s?.ambient?.purr?.on),
         calendarOn,
+        oneHandOn,
         breathOn: medCtrl.isOn(),
         breathDucking: medCtrl.isDucking(),
         breathNoiseDucking: medCtrl.isNoiseDucking(),
+        elapsedStartMs,
         ...alarmCtrl.getState()
       }),
       bindEvents

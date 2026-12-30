@@ -51,7 +51,8 @@
     sleepTs: PREFIX + 'sleep_ts',
     bgColor: PREFIX + 'bg_color',
     obsidian: PREFIX + 'obsidian',
-    timerNotes: PREFIX + 'timer_notes'
+    timerNotes: PREFIX + 'timer_notes',
+    watch: PREFIX + 'watch'
   };
   const ALLOWED_EXTS = new Set(['opus', 'ogg', 'mp3', 'm4a', 'wav', 'flac', 'aac', 'mp4', 'm4v', 'mov', 'webm']);
   ns.ALLOWED_EXTS = ALLOWED_EXTS;
@@ -74,7 +75,7 @@
 
   const el = {
     launcher: $('launcherOverlay'), openBtn: $('fullscreenOpenBtn'), sub: $('launcherSub'), launcherModeBar: $('launcherModeBar'), launcherJamBtn: $('launcherJamBtn'), launcherMeditationBtn: $('launcherMeditationBtn'),
-    analogClock: $('analogClock'), purrCat: $('purrCat'), ambientWidgets: $('ambientWidgets'), clockFace: $('clockFace'), clockHandH: $('clockHandH'), clockHandM: $('clockHandM'), clockHandHOffset: $('clockHandHOffset'), clockHandMOffset: $('clockHandMOffset'), clockBreathRing: $('clockBreathRing'), clockBreathGuide: $('clockBreathGuide'), clockTimerDot: $('clockTimerDot'), clockCrown: $('clockCrown'), clockCalArc: $('clockCalArc'), clockCalDay: $('clockCalDay'), clockCalWeekday: $('clockCalWeekday'),
+    analogClock: $('analogClock'), purrCat: $('purrCat'), ambientWidgets: $('ambientWidgets'), clockFace: $('clockFace'), clockHandH: $('clockHandH'), clockHandM: $('clockHandM'), clockSegH: $('clockSegH'), clockSegM: $('clockSegM'), clockHandHOffset: $('clockHandHOffset'), clockHandMOffset: $('clockHandMOffset'), clockBreathRing: $('clockBreathRing'), clockBreathGuide: $('clockBreathGuide'), clockTimerDot: $('clockTimerDot'), clockCrown: $('clockCrown'), clockPusher: $('clockPusher'), clockCalArc: $('clockCalArc'), clockCalDay: $('clockCalDay'), clockCalWeekday: $('clockCalWeekday'),
     app: $('appRoot'), playerSheet: $('playerSheet'), playerCard: $('playerCard'), tapeArcSvg: /** @type {SVGSVGElement} */ (/** @type {unknown} */ ($('tapeArcSvg'))),
     aboutBtn: $('aboutToggleBtn'), aboutSheet: $('aboutSheet'), aboutBody: $('aboutBody'),
     plSheet: $('playlistSheet'), plExpandBtn: $('playlistExpandBtn'), hideInactiveBtn: $('hideInactiveBtn'), resetSessionBtn: $('resetSessionBtn'), sheetBtn: $('sheetToggleBtn'), sheetSleepFill: $('sheetSleepFill'), chevron: $('sheetToggleChevron'),
@@ -137,6 +138,7 @@
     minimalPinned: false,
     initClockPref: false,
     initCalPref: false,
+    initOneHandPref: false,
     fadingToPause: false,
     initSnapshot: /** @type {InitSnapshot | null} */ (null),
     serverClockOffsetMs: 0,
@@ -372,7 +374,7 @@
     loadSleepTimer, clearSleepTimer, setSleepTimer, isStopwatchRunning
   } = timersCtrl;
   const {
-    updateAnalogClock, setAnalogClock, renderCalendarScale, setCalendarScale
+    updateAnalogClock, setAnalogClock, renderCalendarScale, setCalendarScale, setOneHandClock
   } = clockCtrl;
   const { updatePlaylistExpandUI } = playlistCtrl;
   const { syncAudioLoopToRadio, setLoop, updateModeAndShuffleUI, setMode } = modesCtrl;
@@ -404,6 +406,7 @@
     setMinimalView(appState.minimalView, false);
     setAnalogClock(appState.initClockPref, false);
     setCalendarScale(appState.initCalPref, false);
+    setOneHandClock(appState.initOneHandPref, false);
     loadBgColor();
     libraryCtrl.loadCustomBackground();
     loadObsidianConfig();
@@ -628,6 +631,7 @@
           { title: 'Actions', keys: [
             ['T', 'Repeat Toast'],
             ['Shift+T', 'Chime'],
+            ['W', 'Clock Interval'],
             ['Shift+W', 'Stopwatch'],
             ['Shift+S', 'Save State'],
             ['Cmd/Ctrl+C', 'Share QR'],
@@ -643,7 +647,7 @@
             ['Vol rail', 'Scroll · Spatial · Bal'],
             ['Left reel', 'Clock · Calendar'],
             ['Right reel', 'Obsidian · 2× Edit · Hold Jam'],
-            ['Crown', 'Timer (Shift: 1m)'],
+            ['Crown / Pusher', 'Timer · Interval'],
             ['Clock / cat', 'Meditation · EQ'],
             ['Hold bg', 'Purr · Noise · Fire'],
             ['RMB / bg ↔', 'Ambient · Color'],

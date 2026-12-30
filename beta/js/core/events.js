@@ -547,6 +547,7 @@
         setCalendarScale: (v, p) => ctx.clock.setCalendarScale(v, p),
         setAnalogClock: (v, p) => ctx.clock.setAnalogClock(v, p),
         toggleChimeMode,
+        tapClockElapsed: () => ctx.clock.tapElapsedPusher(),
         toggleStopwatch: () => ctx.timers.toggleStopwatch(),
         setClockBreath: (v, p) => ctx.clock.setClockBreath(v, p),
         toggleMute,
