@@ -184,9 +184,7 @@
       if (!awaySinceMs) return;
       const sec = Math.round((Date.now() - awaySinceMs) / 1000);
       awaySinceMs = 0;
-      if (s.chimeOn && sec >= 900 && el.launcher.classList.contains('hidden')) {
-        showToast(`Away · ${formatCompactDuration(sec)}`, 10000, { recallable: true });
-      }
+      ctx.clock?.recordAwayDuration?.(sec);
       ctx.ui?.onToastHostVisible?.();
     };
     window.addEventListener('blur', markAway);

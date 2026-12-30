@@ -3,9 +3,9 @@
   'use strict';
 
   const ns = /** @type {any} */ (window).TapeBeta = /** @type {any} */ (window).TapeBeta || {};
-  const { closestEl, clamp, storage, createTimerBag } = ns.utils;
+  const { closestEl, clamp, storage, createTimerBag, formatCompactDuration } = ns.utils;
   const { bindHoldAction } = ns.ui;
-  const { createMeditationController, pulseHaptic } = ns.clockMeditation;
+  const { createMeditationController, pulseHaptic, playWindingTick } = ns.clockMeditation;
   const { createAlarmController } = ns.clockAlarm;
 
   const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -21,6 +21,8 @@
   const PUSHER_STEP_PX = 18;
   const PUSHER_STEP_MINS = 10;
   const PUSHER_MAX_MINS = 60;
+  const AWAY_MIN_SEC = 60;
+  const AWAY_TTL_MS = 15 * 60 * 1000;
 
   /** @param {any} ctx */
   function createClockController(ctx) {
@@ -44,7 +46,30 @@
     let oneHandOn = false;
     let renderedCalKey = '';
     let calPreviewOffset = 0;
+    let lastAwaySec = 0;
+    let lastAwayAtMs = 0;
     let eqSwipeId = -1;
+
+    /** @param {number} sec @param {number} [nowMs] */
+    function recordAwayDuration(sec, nowMs = Date.now()) {
+      if (Number.isFinite(sec) && sec >= AWAY_MIN_SEC) {
+        lastAwaySec = Math.round(sec);
+        lastAwayAtMs = nowMs;
+      }
+    }
+
+    /** @param {number} [nowMs] */
+    function getFreshAwaySec(nowMs = Date.now()) {
+      if (lastAwaySec >= AWAY_MIN_SEC && (nowMs - lastAwayAtMs) <= AWAY_TTL_MS) return lastAwaySec;
+      lastAwaySec = 0;
+      lastAwayAtMs = 0;
+      return 0;
+    }
+
+    function clearAwayDuration() {
+      lastAwaySec = 0;
+      lastAwayAtMs = 0;
+    }
     /** @type {HTMLElement | null} */
     let eqSwipeTarget = null;
     let eqSwiping = false;
@@ -194,6 +219,7 @@
     function rewindElapsedInterval(mins, nowMs = Date.now()) {
       const clamped = clamp(Math.round(Number(mins) || 0), 0, PUSHER_MAX_MINS);
       if (clamped <= 0 || elapsedStartMs > 0) return;
+      clearAwayDuration();
       startElapsedInterval(nowMs - clamped * 60000, { announce: false });
       showToast(`Interval: ${formatElapsedDuration(clamped * 60000)}`, 1800);
     }
@@ -201,11 +227,15 @@
     function tapElapsedPusher() {
       if (!analogClockOn) setAnalogClock(true, true);
       alarmCtrl.showClockCrown(2500, 'pusher');
+      const awaySec = getFreshAwaySec();
+      if (awaySec > 0) clearAwayDuration();
       if (!(elapsedStartMs > 0)) {
-        startElapsedInterval(Date.now(), { announce: true });
+        startElapsedInterval(Date.now(), { announce: false });
+        showToast(awaySec > 0 ? `Interval: 0m · Away ${formatCompactDuration(awaySec)}` : 'Interval: 0m', awaySec > 0 ? 3500 : 1500);
         return;
       }
-      showToast(`Interval · ${formatElapsedDuration(Date.now() - elapsedStartMs)}`, 2200);
+      const durStr = formatElapsedDuration(Date.now() - elapsedStartMs);
+      showToast(awaySec > 0 ? `Interval · ${durStr} · Away ${formatCompactDuration(awaySec)}` : `Interval · ${durStr}`, awaySec > 0 ? 3500 : 2200);
     }
 
     function updateAnalogClock(date = new Date()) {
@@ -818,6 +848,8 @@
             pusherDragged = true;
             suppressPusherClick = true;
             el.clockPusher?.classList.add('dragging');
+            const awaySec = getFreshAwaySec();
+            if (awaySec > 0) showToast(`Away · ${formatCompactDuration(awaySec)}`, 4500);
           }
           // Tangent parallel to 2-o'clock pusher: up-left (-0.5, -0.866) winds CCW from "now".
           const alongPx = -(dx * 0.5 + dy * 0.866);
@@ -825,7 +857,10 @@
           if (justStarted || mins !== pusherMins) {
             pusherMins = mins;
             applyPusherPreview(mins, pusherNowMs);
-            if (!justStarted || mins > 0) pulseHaptic(8);
+            if (!justStarted || mins > 0) {
+              pulseHaptic(8);
+              playWindingTick(getSharedAudioCtx(), 'pusher');
+            }
           }
         };
         const finishPusherPointer = (/** @type {PointerEvent} */ e, /** @type {boolean} */ cancelled) => {
@@ -858,6 +893,8 @@
             if (!pusherWasShownOnDown) {
               suppressPusherClick = true;
               scheduleClearSuppress();
+              const awaySec = getFreshAwaySec();
+              if (awaySec > 0) showToast(`Away · ${formatCompactDuration(awaySec)}`, 4000);
             } else if (suppressPusherClick) {
               scheduleClearSuppress();
             }
@@ -889,7 +926,13 @@
           const dir = e.deltaY < 0 ? 1 : -1;
           const next = clamp(pusherWheelMins + dir * PUSHER_STEP_MINS, 0, PUSHER_MAX_MINS);
           if (next === pusherWheelMins) return;
+          if (pusherWheelMins === 0 && next > 0) {
+            const awaySec = getFreshAwaySec();
+            if (awaySec > 0) showToast(`Away · ${formatCompactDuration(awaySec)}`, 4500);
+          }
           pusherWheelMins = next;
+          pulseHaptic(8);
+          playWindingTick(getSharedAudioCtx(), 'pusher');
           applyPusherPreview(pusherWheelMins, Date.now());
           timers.set('pusherWheel', () => {
             const commit = pusherWheelMins;
@@ -933,6 +976,7 @@
       stopElapsedInterval,
       rewindElapsedInterval,
       computeElapsedSegments,
+      recordAwayDuration,
       onTabVisible: () => {
         if (analogClockOn && !isPurrCatVisible()) startAnalogClockLoop();
         if (calendarOn) renderCalendarScale();

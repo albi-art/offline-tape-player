@@ -4,7 +4,7 @@
 
   const ns = /** @type {any} */ (window).TapeBeta = /** @type {any} */ (window).TapeBeta || {};
   const { clamp, storage, createTimerBag } = ns.utils;
-  const { pulseHaptic } = ns.clockMeditation;
+  const { pulseHaptic, playWindingTick } = ns.clockMeditation;
 
   const CLOCK_TIMER_PRESETS = [0, 1, 2, 5, 10, 15, 20, 30, 40, 60];
   const CLOCK_TIMER_MAX_MINS = 60;
@@ -527,6 +527,7 @@
         disarmCrownCancel();
         crownCurMins = clamp(Math.round(mins), 0, CLOCK_TIMER_MAX_MINS);
         pulseHaptic(fine ? 5 : 8);
+        playWindingTick(getSharedAudioCtx(), fine ? 'fine' : 'crown');
         previewClockMinuteOffset(crownCurMins);
         showSheetPulse(crownCurMins > 0 ? `${crownCurMins}m` : 'Off', {
           visMs: 2500, unit: fine ? '±1' : '', counting: fine || crownCurMins === 0
@@ -545,6 +546,7 @@
             crownFineStartMins = crownCurMins;
             el.clockCrown?.classList.add('fine');
             pulseHaptic([12, 30, 16]);
+            playWindingTick(getSharedAudioCtx(), 'fine');
             previewClockMinuteOffset(crownCurMins);
             showSheetPulse(crownCurMins > 0 ? `${crownCurMins}m` : 'Off', { visMs: 2500, unit: '±1', counting: true });
           } else {
@@ -553,6 +555,7 @@
             resetCrownPresetAnchor(crownCurMins);
             el.clockCrown?.classList.remove('fine');
             pulseHaptic(12);
+            playWindingTick(getSharedAudioCtx(), 'fine');
             previewClockMinuteOffset(crownCurMins);
             showSheetPulse(crownCurMins > 0 ? `${crownCurMins}m` : 'Off', { visMs: 2500, unit: '', counting: crownCurMins === 0 });
           }

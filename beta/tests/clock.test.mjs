@@ -1855,3 +1855,162 @@ test('[beta/index.html] circular swipe and wheel on calendar rim previews day, w
   emitWin('pointerup', { pointerId: 12, ...ptAt(0) });
   advanceTime(2500);
 });
+
+test('[beta/index.html] winding ticks + haptics on crown/pusher and Away toast only on demand (decoupled from chime)', () => {
+  const { window, advanceTime, oscillatorLog } = loadPlayerModule('beta/index.html');
+  window.Element = class Element {};
+  const vibLog = [];
+  window.navigator.vibrate = (ms) => { vibLog.push(ms); return true; };
+  const ac = new window.AudioContext();
+
+  const makeNode = () => {
+    const cls = new Set();
+    const attrs = new Map();
+    const listeners = new Map();
+    const node = {
+      innerHTML: '',
+      textContent: '',
+      style: { transform: '' },
+      classList: {
+        add: (...ks) => ks.forEach((k) => cls.add(k)),
+        remove: (...ks) => ks.forEach((k) => cls.delete(k)),
+        toggle: (k, f) => (f === undefined ? (cls.has(k) ? (cls.delete(k), false) : (cls.add(k), true)) : (f ? cls.add(k) : cls.delete(k), Boolean(f))),
+        contains: (k) => cls.has(k)
+      },
+      setAttribute: (k, v) => attrs.set(k, String(v)),
+      getAttribute: (k) => attrs.get(k) ?? null,
+      querySelectorAll: () => [],
+      setPointerCapture() {},
+      hasPointerCapture: () => false,
+      releasePointerCapture() {},
+      addEventListener: (t, fn) => { if (!listeners.has(t)) listeners.set(t, []); listeners.get(t).push(fn); },
+      emit: (t, ev = {}) => { for (const fn of listeners.get(t) || []) fn({ type: t, stopPropagation() {}, preventDefault() {}, button: 0, pointerType: 'touch', ...ev }); }
+    };
+    Object.setPrototypeOf(node, window.Element.prototype);
+    return node;
+  };
+
+  const winListeners = new Map();
+  const origAddWin = window.addEventListener.bind(window);
+  window.addEventListener = (t, fn, opts) => {
+    if (!winListeners.has(t)) winListeners.set(t, []);
+    winListeners.get(t).push(fn);
+    return origAddWin(t, fn, opts);
+  };
+  const emitWin = (t, ev = {}) => {
+    for (const fn of winListeners.get(t) || []) fn({ type: t, stopPropagation() {}, preventDefault() {}, ...ev });
+  };
+
+  const toasts = [];
+  const clockCrown = makeNode();
+  const clockPusher = makeNode();
+  const launcher = makeNode();
+  launcher.classList.add('hidden');
+  const el = {
+    launcher, analogClock: makeNode(), clockFace: makeNode(), clockHandH: makeNode(), clockHandM: makeNode(),
+    clockHandHOffset: makeNode(), clockHandMOffset: makeNode(), clockCrown, clockPusher,
+    ambientWidgets: makeNode(), eqPad: makeNode(),
+    pasteApplyBtn: makeNode(), pasteCancelBtn: makeNode(), qrActiveOnlyChk: makeNode(),
+    qrCopyBtn: makeNode(), qrShareZipBtn: makeNode(), qrShareSessionBtn: makeNode(),
+    qrSharePrefsBtn: makeNode(), qrCloseBtn: makeNode(), qrPopup: makeNode(),
+    prefsApplyBtn: makeNode(), prefsCancelBtn: makeNode(), prefsCloseBtn: makeNode(), prefsPrompt: makeNode()
+  };
+  const clockCtrl = window.TapeBeta.clock.createClockController({
+    el,
+    KEYS: { watch: 'tape_watch', timerNotes: 'tape_timer_notes' },
+    state: { ambient: { purr: { on: false } } },
+    ui: { showToast: (m) => toasts.push(m), showTimerNoteToast() {}, setTip: (n, t) => n?.setAttribute?.('data-tip', t) },
+    player: { getTargetAudioVolume: () => 1 },
+    sound: { getSharedAudioCtx: () => ac, rampAudioVolume() {}, syncBgNoiseVolume() {}, showSheetPulse() {}, handleBgTap() {} },
+    timers: { formatStopwatch: (s) => String(s) },
+    library: { savePrefs() {} }
+  });
+  clockCtrl.bindEvents();
+  clockCtrl.setAnalogClock(true, false);
+
+  // 1. Crown preset wheel emits mechanical tick (2 oscillators) + haptic
+  const oscBeforeCrown = oscillatorLog.length;
+  const vibBeforeCrown = vibLog.length;
+  clockCrown.emit('wheel', { deltaY: 100 });
+  assert.ok(oscillatorLog.length >= oscBeforeCrown + 2, 'crown preset wheel should play mechanical tick');
+  assert.ok(vibLog.length > vibBeforeCrown, 'crown preset wheel should vibrate');
+
+  // 2. Crown fine mode (Shift+wheel) emits fine tick
+  const oscBeforeFine = oscillatorLog.length;
+  clockCrown.emit('wheel', { deltaY: 100, shiftKey: true });
+  assert.ok(oscillatorLog.length >= oscBeforeFine + 2, 'crown fine wheel should play fine tick');
+
+  // 3. Pusher drag and wheel emit pusher ticks + haptics
+  const oscBeforePusher = oscillatorLog.length;
+  const vibBeforePusher = vibLog.length;
+  clockPusher.emit('pointerdown', { pointerId: 1, clientX: 200, clientY: 200 });
+  emitWin('pointermove', { pointerId: 1, clientX: 185, clientY: 175 });
+  assert.ok(oscillatorLog.length >= oscBeforePusher + 2, 'pusher rewind drag should play mechanical tick');
+  assert.ok(vibLog.length > vibBeforePusher, 'pusher rewind drag should vibrate');
+  emitWin('pointerup', { pointerId: 1, clientX: 185, clientY: 175 });
+  clockCtrl.stopElapsedInterval(false);
+
+  const oscBeforePusherWheel = oscillatorLog.length;
+  clockPusher.emit('wheel', { deltaY: -100 });
+  assert.ok(oscillatorLog.length >= oscBeforePusherWheel + 2, 'pusher wheel should play mechanical tick');
+  advanceTime(700);
+  clockCtrl.stopElapsedInterval(false);
+
+  // 4. Away toast via share-io: NEVER auto-shown even with chimeOn: true
+  window.TapeBeta.shareIo.bindShareAndLifecycleEvents({
+    el,
+    state: { chimeOn: true },
+    ui: { showToast: (m) => toasts.push(m), onToastHostVisible() {} },
+    timers: { updateSleepBarUI() {} },
+    sound: { scheduleHalfHourChime() {} },
+    clock: { onReturnFocus() {}, recordAwayDuration: (sec) => clockCtrl.recordAwayDuration(sec) },
+    library: { persistCurrentProgress() {} }
+  });
+  toasts.length = 0;
+  emitWin('blur');
+  advanceTime(25 * 60 * 1000);
+  emitWin('focus');
+  assert.equal(toasts.some((m) => String(m).includes('Away')), false, 'must never auto-show Away toast on return');
+
+  // Micro-blur (< 60s) must not overwrite recorded 25m away duration
+  emitWin('blur');
+  advanceTime(10 * 1000);
+  emitWin('focus');
+
+  // Tapping hidden pusher reveals Away · 25m without clearing it
+  clockPusher.classList.remove('shown');
+  clockPusher.emit('pointerdown', { pointerId: 2, clientX: 200, clientY: 200 });
+  emitWin('pointerup', { pointerId: 2, clientX: 200, clientY: 200 });
+  assert.equal(toasts[toasts.length - 1], 'Away · 25m');
+
+  // Starting backward drag also surfaces Away · 25m; committing clears it
+  toasts.length = 0;
+  clockPusher.emit('pointerdown', { pointerId: 3, clientX: 200, clientY: 200 });
+  emitWin('pointermove', { pointerId: 3, clientX: 185, clientY: 175 });
+  assert.equal(toasts[0], 'Away · 25m');
+  emitWin('pointerup', { pointerId: 3, clientX: 185, clientY: 175 });
+  clockCtrl.stopElapsedInterval(false);
+
+  // Next pusher tap after consuming shows plain Interval: 0m
+  toasts.length = 0;
+  clockCtrl.tapElapsedPusher();
+  assert.equal(toasts[toasts.length - 1], 'Interval: 0m');
+  clockCtrl.stopElapsedInterval(false);
+
+  // 5. Recording 18m away and tapping visible pusher shows combined Interval + Away and consumes it
+  clockCtrl.recordAwayDuration(18 * 60);
+  toasts.length = 0;
+  clockCtrl.tapElapsedPusher();
+  assert.equal(toasts[toasts.length - 1], 'Interval: 0m · Away 18m');
+  toasts.length = 0;
+  clockCtrl.tapElapsedPusher();
+  assert.equal(toasts[toasts.length - 1], 'Interval · 0m');
+  clockCtrl.stopElapsedInterval(false);
+
+  // 6. Away duration expires after 15 minutes
+  clockCtrl.recordAwayDuration(20 * 60);
+  advanceTime(16 * 60 * 1000);
+  toasts.length = 0;
+  clockCtrl.tapElapsedPusher();
+  assert.equal(toasts[toasts.length - 1], 'Interval: 0m');
+});

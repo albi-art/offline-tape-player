@@ -10,6 +10,50 @@
     try { if (typeof navigator.vibrate === 'function') navigator.vibrate(ms); } catch {}
   }
 
+  /**
+   * Short mechanical detent click for crown/pusher winding.
+   * @param {AudioContext | null | undefined} ac
+   * @param {'crown' | 'fine' | 'pusher'} [kind]
+   */
+  function playWindingTick(ac, kind = 'crown') {
+    if (!ac) return;
+    try {
+      if (ac.state === 'suspended') ac.resume?.().catch?.(() => {});
+      const t0 = ac.currentTime;
+      const spec = kind === 'fine'
+        ? { hi0: 3200, hi1: 1050, lo0: 460, lo1: 180, dur: 0.016, hiGain: 0.075, loGain: 0.095 }
+        : kind === 'pusher'
+          ? { hi0: 1950, hi1: 620, lo0: 300, lo1: 110, dur: 0.022, hiGain: 0.09, loGain: 0.13 }
+          : { hi0: 2500, hi1: 780, lo0: 370, lo1: 135, dur: 0.02, hiGain: 0.085, loGain: 0.115 };
+
+      const hi = ac.createOscillator();
+      const hiGain = ac.createGain();
+      hi.type = 'triangle';
+      hi.frequency.setValueAtTime(spec.hi0, t0);
+      hi.frequency.exponentialRampToValueAtTime?.(spec.hi1, t0 + spec.dur);
+      hiGain.gain.setValueAtTime(0.0001, t0);
+      hiGain.gain.linearRampToValueAtTime(spec.hiGain, t0 + 0.0015);
+      hiGain.gain.exponentialRampToValueAtTime(0.0001, t0 + spec.dur);
+      hi.connect(hiGain);
+      hiGain.connect(ac.destination);
+      hi.start(t0);
+      hi.stop(t0 + spec.dur + 0.005);
+
+      const lo = ac.createOscillator();
+      const loGain = ac.createGain();
+      lo.type = 'sine';
+      lo.frequency.setValueAtTime(spec.lo0, t0);
+      lo.frequency.exponentialRampToValueAtTime?.(spec.lo1, t0 + spec.dur);
+      loGain.gain.setValueAtTime(0.0001, t0);
+      loGain.gain.linearRampToValueAtTime(spec.loGain, t0 + 0.0015);
+      loGain.gain.exponentialRampToValueAtTime(0.0001, t0 + spec.dur);
+      lo.connect(loGain);
+      loGain.connect(ac.destination);
+      lo.start(t0);
+      lo.stop(t0 + spec.dur + 0.005);
+    } catch {}
+  }
+
   /** @param {any} deps */
   function createMeditationController(deps) {
     const { el, getState, getSharedAudioCtx, getTargetAudioVolume, rampAudioVolume, syncBgNoiseVolume, showSheetPulse, formatStopwatch, showToast } = deps;
@@ -118,5 +162,5 @@
     };
   }
 
-  ns.clockMeditation = { createMeditationController, pulseHaptic };
+  ns.clockMeditation = { createMeditationController, pulseHaptic, playWindingTick };
 })();
