@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Offline Tape Player · Cassette</title>
+<link rel="icon" type="image/svg+xml" href="../assets/icons/icon.svg">
+<link rel="icon" type="image/png" sizes="192x192" href="../assets/icons/icon-192.png">
+<link rel="apple-touch-icon" sizes="192x192" href="../assets/icons/icon-192.png">
+<meta name="theme-color" content="#090808">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="../manifest.webmanifest">
+<link rel="stylesheet" href="css/base.css">
+<link rel="stylesheet" href="css/clock.css">
+<link rel="stylesheet" href="css/player.css">
+<link rel="stylesheet" href="css/sheets.css">
+<link rel="stylesheet" href="css/overlays.css">
+</head>
+<body>
+<div class="fullscreen-launcher" id="launcherOverlay">
+  <button type="button" class="fullscreen-open-btn" id="fullscreenOpenBtn" aria-label="Open or Drop Audio Folder">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+    <span class="fullscreen-open-sub" id="launcherSub"></span>
+  </button>
+  <div class="launcher-mode-bar" id="launcherModeBar" role="group" aria-label="Playback Mode">
+    <button type="button" class="launcher-mode-btn" data-mode="0" aria-pressed="true" data-tip="Remembers each track's position">
+      <span>Normal</span>
+    </button>
+    <button type="button" class="launcher-mode-btn" data-mode="2" aria-pressed="false" data-tip="Live-synced loop with time drift">
+      <svg viewBox="0 0 24 24"><path d="M12 12m-2 0a2 2 0 1 0 4 0a2 2 0 1 0 -4 0"/><path d="M16.24 7.76a6 6 0 0 1 0 8.49"/><path d="M7.76 16.24a6 6 0 0 1 0-8.49"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/><path d="M4.93 19.07a10 10 0 0 1 0-14.14"/></svg>
+      <span>Radio</span>
+    </button>
+    <button type="button" class="launcher-mode-btn" data-mode="1" aria-pressed="false" data-tip="Jumps to a random spot in each track">
+      <svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3" ry="3"/><circle cx="8.5" cy="8.5" r="1.2" fill="currentColor" stroke="none"/><circle cx="15.5" cy="8.5" r="1.2" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="8.5" cy="15.5" r="1.2" fill="currentColor" stroke="none"/><circle cx="15.5" cy="15.5" r="1.2" fill="currentColor" stroke="none"/></svg>
+      <span>Random+</span>
+    </button>
+  </div>
+  <a class="launcher-brand" href="https://github.com/albi-art/offline-tape-player" target="_blank" rel="noopener noreferrer" data-tip="Open GitHub Repository">Offline Tape Player</a>
+</div>
+
+<div class="ambient-widgets" id="ambientWidgets">
+  <button type="button" class="analog-clock" id="analogClock" aria-label="Show Clock">
+    <svg viewBox="0 0 120 120" aria-hidden="true">
+      <circle class="clock-breath-ring" id="clockBreathRing" cx="60" cy="60" r="48"/>
+      <g class="clock-breath-guide" id="clockBreathGuide">
+        <circle class="breath-anchor" cx="60" cy="6" r="3.4"/>
+        <path class="breath-anchor" d="M 57.5 110.5 L 57.5 115 Q 57.5 117 59.8 117 L 64 117"/>
+        <circle class="breath-dot" id="clockBreathDot" cx="60" cy="114" r="2.5"/>
+      </g>
+      <g class="clock-cal-arc" id="clockCalArc"></g>
+      <g class="clock-dots">
+        <circle class="clock-dot" cx="60" cy="12" r="1.9"/>
+        <circle class="clock-dot" cx="108" cy="60" r="1.9"/>
+        <circle class="clock-dot" cx="60" cy="108" r="1.9"/>
+        <circle class="clock-dot" cx="12" cy="60" r="1.9"/>
+      </g>
+      <circle class="clock-timer-dot" id="clockTimerDot" cx="60" cy="12" r="2.7"/>
+      <text class="clock-cal-day" id="clockCalDay" x="60" y="68" text-anchor="middle" aria-live="polite"></text>
+      <text class="clock-cal-weekday" id="clockCalWeekday" x="60" y="83" text-anchor="middle" aria-hidden="true"></text>
+      <g class="clock-face" id="clockFace">
+        <g class="clock-hand-offset" id="clockHandHOffset">
+          <line class="clock-hand-h" id="clockHandH" x1="60" y1="60" x2="60" y2="30"/>
+        </g>
+        <g class="clock-hand-offset" id="clockHandMOffset">
+          <line class="clock-hand-m" id="clockHandM" x1="60" y1="60" x2="60" y2="18"/>
+        </g>
+      </g>
+      <g class="clock-crown" id="clockCrown" data-tip="Drag / Scroll: Timer">
+        <rect class="clock-crown-hit" x="112" y="42" width="22" height="36" rx="6"/>
+        <rect class="clock-crown-body" x="119" y="51" width="4.2" height="18" rx="2"/>
+        <line class="clock-crown-knurl" x1="119.6" y1="56.5" x2="122.6" y2="56.5"/>
+        <line class="clock-crown-knurl" x1="119.6" y1="60" x2="122.6" y2="60"/>
+        <line class="clock-crown-knurl" x1="119.6" y1="63.5" x2="122.6" y2="63.5"/>
+      </g>
+    </svg>
+  </button>
+  <button type="button" class="purr-cat" id="purrCat" aria-label="Purring Cat · Click for Clock" data-tip="Click: Clock">
+    <svg class="purr-cat-svg" viewBox="210 230 180 140" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+      <g transform="translate(0,600) scale(0.1,-0.1)" stroke="none">
+        <g class="ear ear-l">
+          <path d="M2379 3563 c-23 -27 -15 -183 9 -183 5 0 6 38 4 85 -4 72 -2 86 12 91 17 6 79 -29 123 -69 13 -11 26 -17 30 -14 17 17 -103 107 -143 107 -12 0 -28 -7 -35 -17z"/>
+        </g>
+        <g class="ear ear-r">
+          <path d="M3492 3536 c-34 -25 -62 -50 -62 -56 0 -16 6 -13 72 35 85 63 93 59 94 -43 1 -45 6 -83 10 -84 15 -5 28 109 18 150 -8 32 -13 37 -40 40 -23 2 -45 -8 -92 -42z"/>
+        </g>
+        <g class="eyes">
+          <path d="M3412 3145 c-14 -31 -15 -48 -3 -41 12 8 32 66 22 66 -4 0 -13 -11 -19 -25z"/>
+          <path d="M2550 3155 c0 -14 32 -66 37 -61 8 7 -17 66 -28 66 -5 0 -9 -2 -9 -5z"/>
+          <path d="M3514 3105 c-20 -30 -10 -47 11 -19 14 18 20 44 10 44 -2 0 -12 -11 -21 -25z"/>
+          <path d="M2455 3090 c17 -17 31 -26 33 -20 5 15 -27 50 -46 50 -11 0 -7 -9 13 -30z"/>
+          <path d="M3612 3054 c-22 -15 -29 -34 -13 -34 5 0 19 8 32 18 28 23 11 37 -19 16z"/>
+          <path d="M2330 3052 c0 -8 53 -42 66 -42 4 0 -3 11 -16 25 -23 24 -50 33 -50 17z"/>
+          <path d="M2539 3017 c-61 -24 -189 -98 -189 -109 0 -4 48 18 108 48 133 69 190 77 325 45 101 -24 104 -24 92 -12 -19 19 -161 51 -220 50 -37 0 -81 -8 -116 -22z"/>
+          <path d="M3275 3030 c-52 -11 -125 -40 -125 -50 0 -4 30 1 67 11 82 23 195 24 253 4 24 -8 72 -34 108 -56 77 -49 92 -46 24 5 -106 77 -224 109 -327 86z"/>
+        </g>
+        <g class="nose">
+          <path d="M2951 2927 c-45 -16 -49 -32 -12 -51 37 -20 62 -20 106 -2 41 18 45 43 9 56 -33 13 -60 12 -103 -3z m74 -27 c-3 -5 -17 -9 -30 -8 -31 3 -21 18 11 18 14 0 22 -4 19 -10z"/>
+        </g>
+        <g class="mouth">
+          <path d="M2939 2720 c-100 -102 -228 -143 -335 -106 -26 9 -50 14 -52 11 -11 -10 21 -33 63 -45 101 -28 232 14 333 108 l53 49 52 -49 c110 -102 269 -142 370 -91 30 15 38 39 10 28 -126 -48 -269 -11 -380 101 -30 30 -55 53 -56 52 -1 -1 -27 -27 -58 -58z"/>
+        </g>
+        <g class="whiskers whiskers-l">
+          <path d="M2285 2766 c-27 -13 -59 -33 -69 -45 -27 -29 -13 -26 34 8 23 16 59 32 80 36 22 4 42 11 46 16 10 17 -41 9 -91 -15z"/>
+          <path d="M2278 2691 c-25 -16 -54 -42 -65 -57 -30 -43 -65 -114 -55 -114 5 0 16 16 25 35 22 47 79 107 121 130 20 11 36 23 36 27 0 14 -15 9 -62 -21z"/>
+          <path d="M2309 2633 c-13 -10 -32 -27 -41 -38 -20 -23 -50 -105 -39 -105 4 0 13 16 20 36 7 20 31 54 53 76 43 43 47 58 7 31z"/>
+        </g>
+        <g class="whiskers whiskers-r">
+          <path d="M3626 2791 c5 -5 27 -14 49 -21 22 -7 55 -21 74 -32 18 -10 36 -17 38 -14 5 5 -71 50 -110 65 -35 13 -65 14 -51 2z"/>
+          <path d="M3650 2722 c0 -5 15 -15 33 -24 52 -25 94 -66 124 -120 29 -54 45 -51 18 4 -24 46 -83 106 -127 129 -41 21 -48 23 -48 11z"/>
+          <path d="M3694 2610 c20 -23 44 -56 53 -75 20 -41 38 -48 21 -7 -22 49 -57 101 -77 112 -35 18 -34 11 3 -30z"/>
+        </g>
+      </g>
+    </svg>
+  </button>
+  <div class="eq-pad eq-flat" id="eqPad" role="group" aria-label="2D Equalizer">
+    <svg class="eq-pad-svg" id="eqPadSvg" viewBox="0 0 120 120" aria-hidden="true"></svg>
+  </div>
+</div>
+
+<div class="app" id="appRoot">
+  <div class="player-sheet" id="playerSheet">
+    <div class="player-card" id="playerCard">
+      <svg class="tape-arc-svg" id="tapeArcSvg" aria-hidden="true"></svg>
+      <div class="player-main">
+        <div class="cassette-window" id="cassetteWindow" data-tip="Click: Hide Hints &amp; Labels">
+          <div class="track-title" id="nowTitle"></div>
+          <svg class="cassette-svg" id="cassetteSvg" viewBox="0 0 440 124" aria-hidden="true">
+            <line id="tapeStrandL" class="tape-strand" x1="59" y1="56" x2="52" y2="108"/>
+            <line id="tapeStrandR" class="tape-strand" x1="358" y1="47" x2="388" y2="108"/>
+
+            <g id="reelL" data-tip="Click: Clock · Hold: Calendar">
+              <circle class="reel-hit-area" cx="96" cy="50" r="38"/>
+              <circle id="reelPackL" class="reel-pack" cx="96" cy="50" r="38"/>
+              <g id="reelHubL" transform="translate(96 50)">
+                <circle class="reel-hub-outer" cx="0" cy="0" r="12.5"/>
+                <circle class="reel-hub-hole" cx="0" cy="0" r="6.5"/>
+                <rect class="reel-hub-tooth" x="-1.3" y="-10.5" width="2.6" height="4.2" rx="1"/>
+                <rect class="reel-hub-tooth" x="-1.3" y="-10.5" width="2.6" height="4.2" rx="1" transform="rotate(120)"/>
+                <rect class="reel-hub-tooth" x="-1.3" y="-10.5" width="2.6" height="4.2" rx="1" transform="rotate(240)"/>
+              </g>
+            </g>
+
+            <g id="reelR" data-tip="Click / Hold: Obsidian Note">
+              <circle class="reel-hit-area" cx="344" cy="50" r="38"/>
+              <circle id="reelPackR" class="reel-pack" cx="344" cy="50" r="14"/>
+              <g id="reelHubR" transform="translate(344 50)">
+                <circle class="reel-hub-outer" cx="0" cy="0" r="12.5"/>
+                <circle class="reel-hub-hole" cx="0" cy="0" r="6.5"/>
+                <rect class="reel-hub-tooth" x="-1.3" y="-10.5" width="2.6" height="4.2" rx="1"/>
+                <rect class="reel-hub-tooth" x="-1.3" y="-10.5" width="2.6" height="4.2" rx="1" transform="rotate(120)"/>
+                <rect class="reel-hub-tooth" x="-1.3" y="-10.5" width="2.6" height="4.2" rx="1" transform="rotate(240)"/>
+              </g>
+            </g>
+
+            <rect x="52" y="106" width="336" height="4" rx="2" class="tape-base"/>
+            <rect id="tapePlayed" x="52" y="106" width="0" height="4" rx="2" class="tape-played"/>
+            <line id="tapeMotionLine" x1="54" y1="108" x2="386" y2="108" class="tape-motion"/>
+            <rect id="tapePlayhead" x="51" y="103" width="2" height="10" rx="1" class="tape-playhead"/>
+
+            <circle class="guide-roller" cx="52" cy="108" r="2.8"/>
+            <circle class="guide-roller" cx="388" cy="108" r="2.8"/>
+          </svg>
+          <div class="seek-wrap" id="seekWrap" data-tip="">
+            <div class="seek-track"><div class="seek-fill" id="seekFill"></div></div>
+            <div class="seek-hover-mark" id="seekHoverMark" aria-hidden="true"></div>
+            <div class="seek-hover-time" id="seekHoverTime" aria-hidden="true"></div>
+            <input type="range" class="seek-input" id="seekBar" min="0" max="1000" value="0" aria-label="Seek">
+          </div>
+        </div>
+        <div class="time-row"><span class="cur-toggle" id="curTime" role="button" tabindex="0" data-tip="Click: Show Time · Hold: Share QR">0%</span><span class="dur-toggle" id="durTime" role="button" tabindex="0" data-tip="Hover or Click for Full Duration">00:00</span></div>
+        <div class="controls-row">
+          <button type="button" class="ctrl-btn" id="prevBtn" data-tip="Hold: Rewind" aria-label="Previous / Rewind"></button>
+          <div class="play-wrap" id="playWrap">
+            <button type="button" class="ctrl-btn play-main" id="playBtn" data-tip="Hold: Speed" aria-label="Play / Pause">
+              <span class="play-icon-glyph" id="playGlyph"></span>
+              <span class="play-speed-tag" id="playSpeedTag" style="display:none;"></span>
+            </button>
+            <div class="speed-menu" id="speedMenu">
+              <button type="button" class="speed-opt" data-speed="1.2">Faster</button>
+              <button type="button" class="speed-opt active" data-speed="1">Normal</button>
+              <button type="button" class="speed-opt" data-speed="0.83">Slower</button>
+            </div>
+          </div>
+          <button type="button" class="ctrl-btn" id="nextBtn" data-tip="Hold: Fast Forward" aria-label="Next / Fast Forward"></button>
+        </div>
+      </div>
+      <div class="volume-rail" id="volumeRail" aria-label="Volume">
+        <div class="volume-strip" id="volumeStrip" role="slider" tabindex="0" data-tip="Drag or Scroll Volume" aria-label="Volume" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
+          <div class="volume-fill" id="volumeFill"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="bottom-bar">
+    <button type="button" class="bottom-pill icon-sq" id="aboutToggleBtn" data-tip="About (_about.md) · Hold: GitHub · Shortcuts: . or /" aria-label="About (_about.md)" aria-expanded="false">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+    </button>
+    <button type="button" class="bottom-pill icon-sq" id="pickFolderBtn" data-tip="Select Folder · Hold: Save _state.b64" aria-label="Select Folder · Hold: Save _state.b64">
+      <svg viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+      <span class="folder-label" id="folderLabel" style="display:none;"></span>
+    </button>
+    <button type="button" class="bottom-pill sheet-toggle-bar" id="sheetToggleBtn" data-tip="Click: Cassette / Minimal · Double-Click: Hide Player · Hold: Chime · Drag ↔: Sleep Timer · Swipe ↕: Clock" aria-label="Toggle Minimal View" aria-pressed="false">
+      <span class="sheet-sleep-fill" id="sheetSleepFill" aria-hidden="true"></span>
+      <span class="sheet-sleep-ticks" aria-hidden="true"></span>
+      <span id="sheetToggleChevron"></span>
+    </button>
+    <div class="bottom-actions" aria-label="Session Controls">
+      <button type="button" class="bottom-pill icon-sq shuffle-btn" id="shuffleBtn" data-tip="Shuffle Flag" aria-label="Shuffle Flag" aria-pressed="false">
+        <svg viewBox="0 0 24 24"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>
+      </button>
+      <button type="button" class="bottom-pill icon-sq" id="modeBtn" data-tip="Click: Radio · Hold: Random+" aria-label="Playback Mode" aria-pressed="false"></button>
+    </div>
+  </div>
+
+  <div class="overlay-sheet" id="aboutSheet" role="region" aria-label="About">
+    <div class="about-body" id="aboutBody"><span class="about-status">_about.md</span></div>
+  </div>
+
+  <div class="overlay-sheet" id="playlistSheet" role="region" aria-label="Playlist">
+    <div class="sheet-header-row">
+      <button type="button" class="pl-btn count-btn" id="playlistCountBtn" data-tip="Toggle All Tracks Active" aria-label="Toggle All Tracks Active">0</button>
+      <button type="button" class="hide-inactive-btn" id="hideInactiveBtn" data-tip="Hide Inactive Tracks" aria-label="Hide Inactive Tracks" aria-pressed="false"></button>
+      <button type="button" class="sheet-expand-bar" id="playlistExpandBtn" data-tip="Click: Expand · Hold: Hide" aria-label="Expand or Hide Playlist"></button>
+      <button type="button" class="hide-inactive-btn" id="resetSessionBtn" data-tip="Reset Session (Cmd/Ctrl+X) · Hold: Hard Reset" aria-label="Reset Session">
+        <svg viewBox="0 0 24 24"><path d="M19 3l-5.2 6.6"/><path d="M11.6 8.3l4.1 3.2"/><path d="M11.6 8.3C9 11.4 6.2 13.3 3.2 14.2c1.6 2.7 4.2 5 7.4 6.6 1.5-2.6 3.1-5.6 5.1-9.3"/><path d="M6.4 17.4l2.8-3.4"/><path d="M9.4 19.6l2.3-3.5"/></svg>
+      </button>
+    </div>
+    <div class="scroll-list" id="playlistEl"></div>
+    <input type="file" id="folderInput" class="hidden-input" webkitdirectory directory multiple>
+  </div>
+
+  <div class="overlay-sheet hotkeys-sheet" id="hotkeysSheet" role="region" aria-label="Keyboard Shortcuts">
+    <div class="hotkeys-body" id="hotkeysBody">
+      <div class="hotkeys-grid" id="hotkeysGrid"></div>
+    </div>
+  </div>
+
+  <div class="overlay-sheet obs-sheet" id="obsPopup" role="dialog" aria-label="Obsidian Note">
+    <form class="obs-form" id="obsForm">
+      <div class="obs-header">
+        <span class="obs-title">Obsidian Note</span>
+        <button type="button" class="qr-close-btn" id="obsCloseBtn" aria-label="Close">×</button>
+      </div>
+      <input type="text" class="obs-input" id="obsNoteInput" placeholder="Note name (e.g. Inbox)" autocomplete="off" spellcheck="false">
+      <input type="text" class="obs-input" id="obsHeadingInput" placeholder="Heading (optional)" autocomplete="off" spellcheck="false">
+      <div class="obs-actions">
+        <button type="button" class="paste-act-btn" id="obsCancelBtn">Cancel</button>
+        <button type="submit" class="paste-act-btn primary" id="obsSaveBtn">Save</button>
+      </div>
+    </form>
+  </div>
+  <div class="paste-prompt" id="pastePrompt" role="dialog" aria-label="Apply Session Hash">
+    <div class="paste-prompt-top">
+      <span class="paste-prompt-title">Apply pasted session?</span>
+      <span class="paste-prompt-meta" id="pastePromptMeta"></span>
+    </div>
+    <div class="paste-prompt-actions">
+      <div class="paste-check-group">
+        <label class="paste-radio-check">
+          <input type="checkbox" id="pasteRadioChk" checked>
+          <svg viewBox="0 0 24 24"><path d="M12 12m-2 0a2 2 0 1 0 4 0a2 2 0 1 0 -4 0"/><path d="M16.24 7.76a6 6 0 0 1 0 8.49"/><path d="M7.76 16.24a6 6 0 0 1 0-8.49"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/><path d="M4.93 19.07a10 10 0 0 1 0-14.14"/></svg>
+          <span>Radio</span>
+        </label>
+        <label class="paste-radio-check" id="pasteTrackWrap" data-tip="Switch to session active track">
+          <input type="checkbox" id="pasteTrackChk" checked>
+          <span>Sync track</span>
+        </label>
+      </div>
+      <div class="paste-btn-group">
+        <button type="button" class="paste-act-btn" id="pasteCancelBtn">Cancel</button>
+        <button type="button" class="paste-act-btn primary" id="pasteApplyBtn">Apply</button>
+      </div>
+    </div>
+  </div>
+  <div class="toast" id="toastEl" role="status" aria-live="polite"></div>
+</div>
+<div class="ui-tooltip" id="uiTooltip" role="tooltip"></div>
+<button type="button" class="sw-update-btn" id="swUpdateBtn" aria-label="Update App">
+  <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+  <span>Update</span>
+</button>
+
+<div class="qr-popup" id="qrPopup" role="dialog" aria-label="Session QR Code">
+  <div class="qr-popup-card">
+    <div class="qr-popup-header">
+      <span class="qr-popup-title">Session QR</span>
+      <button type="button" class="qr-close-btn" id="qrCloseBtn" aria-label="Close QR">×</button>
+    </div>
+    <div class="qr-canvas-wrap"><canvas id="qrCanvas" width="360" height="360"></canvas></div>
+    <div class="qr-link-row">
+      <div class="qr-link-preview" id="qrLinkPreview"></div>
+      <button type="button" class="qr-copy-btn" id="qrCopyBtn">Copy</button>
+    </div>
+    <label class="paste-radio-check" id="qrActiveOnlyWrap" style="display:none;align-self:flex-start;">
+      <input type="checkbox" id="qrActiveOnlyChk">
+      <span id="qrActiveOnlyLabel">Active tracks only</span>
+    </label>
+    <div class="qr-actions-row" id="qrActionsRow">
+      <button type="button" class="qr-zip-btn" id="qrShareZipBtn">Prepare .zip</button>
+    </div>
+  </div>
+</div>
+
+<div class="balance-pop" id="balancePop" aria-hidden="true">
+  <div class="balance-fill" id="balanceThumb"></div>
+  <div class="balance-center"></div>
+  <span class="balance-end">L</span>
+  <span class="balance-end">R</span>
+</div>
+
+<div class="bg-color-pop" id="bgColorPop" aria-hidden="true">
+  <div class="bg-color-reset" aria-hidden="true"></div>
+  <div class="bg-color-last" id="bgColorLast" aria-hidden="true"></div>
+  <div class="bg-color-custom-img" id="bgColorCustomImg" aria-hidden="true"></div>
+  <div class="bg-color-spectrum" aria-hidden="true"></div>
+  <div class="bg-color-gray" aria-hidden="true"></div>
+  <div class="bg-color-black" aria-hidden="true"></div>
+  <div class="bg-color-img" id="bgColorImg" aria-hidden="true"></div>
+  <div class="bg-color-thumb" id="bgColorThumb"></div>
+</div>
+
+<audio id="audio" preload="metadata"></audio>
+<script defer src="../assets/version.js"></script>
+<script defer src="../assets/vendor/qrcode.min.js"></script>
+<script defer src="js/utils.js"></script>
+<script defer src="js/session.js"></script>
+<script defer src="js/markdown.js"></script>
+<script defer src="js/cassette.js"></script>
+<script defer src="js/ui.js"></script>
+<script defer src="js/obsidian.js"></script>
+<script defer src="js/ambient-synth.js"></script>
+<script defer src="js/keepalive.js"></script>
+<script defer src="js/eq.js"></script>
+<script defer src="js/spatial.js"></script>
+<script defer src="js/sound.js"></script>
+<script defer src="js/timers.js"></script>
+<script defer src="js/clock.js"></script>
+<script defer src="js/playlist.js"></script>
+<script defer src="js/modes.js"></script>
+<script defer src="js/player.js"></script>
+<script defer src="js/gestures.js"></script>
+<script defer src="js/library.js"></script>
+<script defer src="js/hotkeys.js"></script>
+<script defer src="js/bg-gestures.js"></script>
+<script defer src="js/media-events.js"></script>
+<script defer src="js/share-io.js"></script>
+<script defer src="js/events.js"></script>
+<script defer src="js/app.js"></script>
+</body>
+</html>

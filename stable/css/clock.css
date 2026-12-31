@@ -1,4 +1,5 @@
 .ambient-widgets {
+  --clock-size: clamp(188px, min(28vh, 62vw), 232px);
   position: fixed; top: calc(16px + env(safe-area-inset-top, 0px)); left: 16px; right: 16px;
   bottom: calc(324px + env(safe-area-inset-bottom, 0px)); z-index: 5;
   display: grid; place-items: center;
@@ -8,7 +9,7 @@
 .analog-clock {
   grid-area: 1 / 1;
   display: block;
-  width: 188px; height: 188px;
+  width: var(--clock-size); height: var(--clock-size);
   padding: 0; background: transparent; border-radius: 50%;
   opacity: 0; visibility: hidden; pointer-events: none;
   transform: scale(0.94);
@@ -23,16 +24,18 @@
 .analog-clock:not(.visible) * { pointer-events: none !important; }
 .analog-clock { position: relative; isolation: isolate; }
 .analog-clock::before,
-.purr-cat::before {
+.purr-cat::before,
+.tapper-widget::before {
   content: ''; position: absolute; inset: 4%; z-index: -1; border-radius: 50%; pointer-events: none;
   background: rgba(0, 0, 0, 0.5);
-  -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
   opacity: 0; visibility: hidden;
   transition: opacity 0.55s ease, visibility 0s linear 0.55s;
 }
 body.has-folder-bg .analog-clock::before,
-body.has-folder-bg .purr-cat::before {
+body.has-folder-bg .purr-cat::before,
+body.has-folder-bg .tapper-widget::before {
   opacity: 1; visibility: visible;
+  -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
   transition: opacity 0.55s ease, visibility 0s linear 0s;
 }
 .analog-clock.visible:active { transform: scale(0.97); transition: transform 0.14s ease; }
@@ -76,20 +79,39 @@ body.has-folder-bg .purr-cat::before {
   50% { opacity: 0.78; }
 }
 .clock-timer-dot {
-  fill: var(--accent-hi); opacity: 0; pointer-events: none;
+  opacity: 0; pointer-events: none;
   transform-origin: 60px 60px; transition: opacity 0.3s ease;
 }
+.clock-timer-dot-hit { fill: transparent; stroke: none; pointer-events: none; }
+.clock-timer-dot-vis { fill: var(--accent-hi); }
+.clock-timer-dot.active,
+.clock-timer-dot.ringing { pointer-events: auto; cursor: pointer; }
+.clock-timer-dot.active .clock-timer-dot-hit,
+.clock-timer-dot.ringing .clock-timer-dot-hit { pointer-events: all; }
 .clock-timer-dot.active { animation: clockTimerDotPulse 2.4s ease-in-out infinite; }
 .clock-timer-dot.ringing { animation: clockTimerRing 0.9s ease-in-out infinite; }
-.clock-crown { opacity: 0; pointer-events: none; cursor: ns-resize; touch-action: none; transition: opacity 0.75s ease; }
-.clock-crown.shown { opacity: 0.55; pointer-events: auto; transition: opacity 0.2s ease; }
-.clock-crown.shown:hover, .clock-crown.dragging { opacity: 0.92; pointer-events: auto; }
+.clock-crown { opacity: 0; pointer-events: auto; cursor: default; touch-action: none; transition: opacity 0.75s ease; }
+.clock-crown.shown { opacity: 0.55; cursor: ns-resize; transition: opacity 0.2s ease; }
+.clock-crown.shown:hover, .clock-crown.dragging { opacity: 0.92; }
 .clock-crown.fine .clock-crown-body { stroke: var(--accent-hi); }
 .clock-crown.fine .clock-crown-knurl { stroke: var(--accent-hi); }
 .clock-crown.ringing { opacity: 0.95; pointer-events: auto; animation: clockTimerRing 1.3s ease-in-out infinite; }
 .clock-crown-hit { fill: transparent; stroke: none; pointer-events: all; }
 .clock-crown-body { fill: var(--surface-2); stroke: var(--accent-mid); stroke-width: 1; }
 .clock-crown-knurl { stroke: var(--accent); stroke-width: 0.8; stroke-linecap: round; pointer-events: none; }
+.clock-pusher { opacity: 0; pointer-events: auto; cursor: default; touch-action: none; transition: opacity 0.75s ease; }
+.clock-pusher.shown { opacity: 0.55; cursor: pointer; transition: opacity 0.2s ease; }
+.clock-pusher.shown:hover, .clock-pusher.holding, .clock-pusher.dragging { opacity: 0.92; }
+.clock-pusher.active .clock-pusher-body,
+.clock-pusher.active .clock-pusher-stem,
+.clock-pusher.dragging .clock-pusher-body,
+.clock-pusher.dragging .clock-pusher-stem { stroke: var(--accent-hi); }
+.clock-pusher-inner { transition: transform 0.12s ease; }
+.clock-pusher.holding .clock-pusher-inner,
+.clock-pusher:active .clock-pusher-inner { transform: translateX(-1.5px); }
+.clock-pusher-hit { fill: transparent; stroke: none; pointer-events: all; }
+.clock-pusher-stem { fill: var(--surface-2); stroke: var(--accent); stroke-width: 0.9; pointer-events: none; }
+.clock-pusher-body { fill: var(--surface-2); stroke: var(--accent-mid); stroke-width: 1; pointer-events: none; }
 .clock-cal-arc {
   opacity: 0; visibility: hidden; pointer-events: none;
   transition: opacity 0.55s ease, visibility 0s linear 0.55s;
@@ -100,10 +122,24 @@ body.has-folder-bg .purr-cat::before {
 }
 .clock-cal-arc:not(.visible) .clock-cal-hit { pointer-events: none; }
 .analog-clock.breathing .clock-cal-arc,
-.analog-clock.breathing .clock-cal-hit { opacity: 0; pointer-events: none; }
+.analog-clock.breathing .clock-cal-hit,
+.analog-clock.breathing .clock-crown,
+.analog-clock.breathing .clock-crown-hit,
+.analog-clock.breathing .clock-pusher,
+.analog-clock.breathing .clock-pusher-hit,
+.analog-clock.cal-day-visible .clock-crown,
+.analog-clock.cal-day-visible .clock-crown-hit,
+.analog-clock.cal-day-visible .clock-pusher,
+.analog-clock.cal-day-visible .clock-pusher-hit,
+.analog-clock.timer-ringing .clock-cal-arc,
+.analog-clock.timer-ringing .clock-cal-hit { opacity: 0; pointer-events: none; }
 .clock-cal-seg { fill: none; stroke: var(--accent-hi); stroke-width: 1.8; stroke-linecap: round; opacity: 0.14; pointer-events: none; transition: opacity 0.14s ease; }
 .clock-cal-seg.today { opacity: 0.55; }
+.clock-cal-seg.trail { opacity: 0.34; }
+.clock-cal-seg.selected { opacity: 0.96; stroke-width: 2.4; }
+.clock-cal-arc.scrubbing .clock-cal-seg { transition: none; }
 .clock-cal-hit { fill: none; stroke: transparent; stroke-width: 16; stroke-linecap: round; pointer-events: stroke; cursor: pointer; }
+.clock-cal-arc.scrubbing .clock-cal-hit { cursor: grabbing; }
 .clock-cal-arc:hover .clock-cal-seg { opacity: 0.34; }
 .clock-cal-arc:hover .clock-cal-seg.today { opacity: 0.85; }
 .clock-cal-day {
@@ -116,24 +152,48 @@ body.has-folder-bg .purr-cat::before {
   opacity: 0; pointer-events: none; transition: opacity 0.42s ease;
 }
 .clock-cal-weekday.show { opacity: 0.72; transition: opacity 0.52s ease 0.14s; }
+.clock-cal-delta {
+  fill: var(--accent-hi); stroke: none; font-family: var(--mono); font-size: 8.5px; font-weight: 500; letter-spacing: 0.04em;
+  opacity: 0; pointer-events: none; transition: opacity 0.4s ease;
+}
+.clock-cal-delta.show { opacity: 0.92; transition: opacity 0.45s ease 0.14s; }
 .analog-clock.cal-day-visible .clock-face { opacity: 0; transition: opacity 0.35s ease; }
 .clock-hand-offset { transform-origin: 60px 60px; transition: transform 1.8s cubic-bezier(0.22, 1, 0.36, 1); }
 .clock-hand-offset.winding { transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1); }
 .clock-hand-h {
   stroke: var(--accent-mid); stroke-width: 2.3; stroke-linecap: round;
-  stroke-dasharray: 30 60; stroke-dashoffset: 0; transition: stroke-dashoffset 0.75s ease;
+  stroke-dasharray: 30 60; stroke-dashoffset: 0; transition: stroke-dashoffset 0.75s ease, opacity 0.35s ease, stroke 0.35s ease;
 }
 .clock-hand-m {
   stroke: var(--accent-hi); stroke-width: 1.5; stroke-linecap: round;
-  stroke-dasharray: 42 60; stroke-dashoffset: 0; transition: stroke-dashoffset 0.75s ease;
+  stroke-dasharray: 42 60; stroke-dashoffset: 0; transition: stroke-dashoffset 0.75s ease, opacity 0.35s ease;
 }
+.clock-hand-seg-group { opacity: 0; pointer-events: none; transition: opacity 0.35s ease; }
+.analog-clock:not(.cal-day-visible) .clock-face.elapsed-mode:not(.breathing) { opacity: 0.55; }
+.analog-clock:not(.cal-day-visible):hover .clock-face.elapsed-mode:not(.breathing) { opacity: 0.85; }
+.clock-face.elapsed-mode.elapsed-hours:not(.breathing) .clock-hand-h,
+.clock-face.elapsed-mode:not(.breathing):not(.elapsed-hours) .clock-hand-m { opacity: 0; }
+.clock-face.elapsed-mode:not(.breathing):not(.elapsed-hours) .clock-hand-h,
+.clock-face.elapsed-mode.elapsed-hours:not(.breathing) .clock-hand-m { stroke: var(--accent-hi); opacity: 0.26; }
+.analog-clock:hover .clock-face.elapsed-mode:not(.breathing):not(.elapsed-hours) .clock-hand-h,
+.analog-clock:hover .clock-face.elapsed-mode.elapsed-hours:not(.breathing) .clock-hand-m { opacity: 0.4; }
+.clock-face.elapsed-mode.elapsed-hours:not(.breathing) #clockSegH,
+.clock-face.elapsed-mode:not(.breathing):not(.elapsed-hours) #clockSegM { opacity: 1; }
+.clock-seg { stroke-linecap: round; stroke: var(--accent-hi); opacity: 0.26; transition: opacity 0.45s ease, stroke 0.45s ease; }
+.analog-clock:hover .clock-seg:not(.lit) { opacity: 0.4; }
+.clock-seg-h { stroke-width: 2; }
+.clock-seg-m { stroke-width: 1.5; }
+.clock-seg.lit { stroke: var(--accent-hi); opacity: 1; }
+.clock-face.one-hand:not(.breathing) .clock-hand-h { stroke: var(--accent-hi); }
+.clock-face.one-hand:not(.breathing) .clock-hand-offset:not(.winding) .clock-hand-m,
+.analog-clock:hover .clock-face.one-hand:not(.breathing) .clock-hand-offset:not(.winding) .clock-hand-m { opacity: 0; }
 .clock-face.breathing .clock-hand-h { stroke-dashoffset: -29.9; }
 .clock-face.breathing .clock-hand-m { stroke-dashoffset: -34; }
 
 .purr-cat {
   grid-area: 1 / 1;
   display: grid; place-items: center;
-  width: 188px; height: 188px;
+  width: var(--clock-size); height: var(--clock-size);
   padding: 0; background: transparent; border-radius: 50%;
   color: var(--accent-mid);
   opacity: 0; visibility: hidden; pointer-events: none;
@@ -149,10 +209,12 @@ body.has-folder-bg .purr-cat::before {
 .purr-cat.visible:active { transform: scale(0.97); transition: transform 0.14s ease; }
 .purr-cat { position: relative; isolation: isolate; }
 .purr-cat-svg {
-  width: 158px; height: auto; display: block;
+  width: 84%; height: auto; display: block;
   fill: currentColor; overflow: visible;
   opacity: 0.28; transition: opacity 0.55s ease 0.12s;
   transform-origin: 50% 60%;
+}
+.purr-cat.visible .purr-cat-svg {
   animation: purrCatBreathe 4s ease-in-out infinite;
 }
 .purr-cat:hover .purr-cat-svg { opacity: 0.72; transition: opacity 0.2s ease; }
@@ -161,12 +223,18 @@ body.has-folder-bg .purr-cat::before {
 .purr-cat .nose,
 .purr-cat .mouth,
 .purr-cat .whiskers { transform-box: fill-box; }
-.purr-cat .ear-l { transform-origin: 85% 90%; animation: purrEarTwitchL 6s ease-in-out infinite; }
-.purr-cat .ear-r { transform-origin: 15% 90%; animation: purrEarTwitchR 7.5s ease-in-out infinite; }
-.purr-cat .eyes { transform-origin: 50% 70%; animation: purrEyeBlink 10s ease-in-out infinite; }
-.purr-cat .whiskers-l { transform-origin: 100% 30%; animation: purrWhiskerL 4s ease-in-out infinite; }
-.purr-cat .whiskers-r { transform-origin: 0% 30%; animation: purrWhiskerR 4s ease-in-out infinite; }
-.purr-cat .mouth { transform-origin: 50% 0%; animation: purrMouthSmile 4s ease-in-out infinite; }
+.purr-cat .ear-l { transform-origin: 85% 90%; }
+.purr-cat .ear-r { transform-origin: 15% 90%; }
+.purr-cat .eyes { transform-origin: 50% 70%; }
+.purr-cat .whiskers-l { transform-origin: 100% 30%; }
+.purr-cat .whiskers-r { transform-origin: 0% 30%; }
+.purr-cat .mouth { transform-origin: 50% 0%; }
+.purr-cat.visible .ear-l { animation: purrEarTwitchL 6s ease-in-out infinite; }
+.purr-cat.visible .ear-r { animation: purrEarTwitchR 7.5s ease-in-out infinite; }
+.purr-cat.visible .eyes { animation: purrEyeBlink 10s ease-in-out infinite; }
+.purr-cat.visible .whiskers-l { animation: purrWhiskerL 4s ease-in-out infinite; }
+.purr-cat.visible .whiskers-r { animation: purrWhiskerR 4s ease-in-out infinite; }
+.purr-cat.visible .mouth { animation: purrMouthSmile 4s ease-in-out infinite; }
 @keyframes purrCatBreathe {
   0%, 100% { transform: translateY(0) scale(1); }
   50% { transform: translateY(-4px) scale(1.015); }
@@ -203,28 +271,122 @@ body.tab-hidden .purr-cat-svg,
 body.tab-hidden .purr-cat .ear,
 body.tab-hidden .purr-cat .eyes,
 body.tab-hidden .purr-cat .mouth,
-body.tab-hidden .purr-cat .whiskers {
+body.tab-hidden .purr-cat .whiskers,
+body.tab-hidden .clock-breath-ring.breathing,
+body.tab-hidden .clock-breath-guide.breathing .breath-dot,
+body.tab-hidden .clock-timer-dot.active,
+body.tab-hidden .clock-timer-dot.ringing,
+body.tab-hidden .clock-crown.ringing {
   animation-play-state: paused;
 }
 @media (prefers-reduced-motion: reduce) {
   .purr-cat,
   .analog-clock,
+  .tapper-widget,
+  .tapper-widget .tapper-abacus,
+  .tapper-widget-stats,
   .analog-clock svg,
   .purr-cat-svg,
   .eq-pad,
   .clock-cal-arc,
   .clock-cal-day,
   .clock-cal-weekday,
-  .clock-face {
+  .clock-cal-delta,
+  .clock-face,
+  .clock-pusher,
+  .clock-pusher-inner,
+  .clock-hand-seg-group,
+  .clock-seg {
     transition: none;
   }
-  .purr-cat-svg,
-  .purr-cat .ear,
-  .purr-cat .eyes,
-  .purr-cat .mouth,
-  .purr-cat .whiskers {
+  .purr-cat.visible .purr-cat-svg,
+  .purr-cat.visible .ear,
+  .purr-cat.visible .eyes,
+  .purr-cat.visible .mouth,
+  .purr-cat.visible .whiskers {
     animation: none;
   }
+  .tapper-widget-ripple.pulse-a,
+  .tapper-widget-ripple.pulse-b {
+    animation: none;
+  }
+}
+
+.tapper-widget {
+  grid-area: 1 / 1;
+  position: relative; isolation: isolate;
+  display: grid; place-items: center;
+  width: var(--clock-size); height: var(--clock-size);
+  padding: 0; background: transparent; border-radius: 50%;
+  opacity: 0; visibility: hidden; pointer-events: none;
+  transform: scale(0.94);
+  cursor: pointer; touch-action: none;
+  user-select: none; -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  overflow: visible;
+  transition: opacity 0.45s ease, transform 0.45s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 0.45s;
+}
+.tapper-widget.visible {
+  opacity: 1; visibility: visible; pointer-events: auto;
+  transform: scale(1);
+  transition: opacity 0.55s ease, transform 0.55s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 0s;
+}
+.tapper-widget:not(.visible) * { pointer-events: none !important; }
+.tapper-widget .tapper-abacus {
+  --unit-size: 5px;
+  --col-gap: 9px;
+  max-width: calc(var(--clock-size) - 36px);
+}
+.tapper-widget .tapper-abacus,
+.tapper-widget-stats {
+  grid-area: 1 / 1;
+  transition: opacity 0.26s ease, transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.tapper-widget .tapper-col { gap: 10px; }
+.tapper-widget .tapper-group { gap: 4px; }
+.tapper-widget-stats {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  opacity: 0;
+  transform: translateY(10px) scale(0.96);
+  pointer-events: none;
+}
+.tapper-widget.stats-mode .tapper-abacus {
+  opacity: 0;
+  transform: translateY(-10px) scale(0.96);
+  pointer-events: none;
+}
+.tapper-widget.stats-mode .tapper-widget-stats {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+.tapper-widget-stats .tapper-rates { gap: 12px; }
+.tapper-widget-stats .tapper-rate-val { font-size: 15px; }
+.tapper-widget-stats .tapper-rate-unit { font-size: 10.5px; }
+.tapper-widget-stats .tapper-interval { font-size: 11px; min-height: 16px; }
+.tapper-widget-stats .tapper-elapsed { font-size: 10.5px; min-height: 14px; }
+.tapper-widget-ripple {
+  position: absolute;
+  width: 64px; height: 64px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(var(--accent-hi-rgb), 0.55);
+  pointer-events: none;
+  opacity: 0;
+  transform: scale(0.75);
+}
+.tapper-widget-ripple.pulse-a { animation: tapperWidgetRippleA 0.52s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.tapper-widget-ripple.pulse-b { animation: tapperWidgetRippleB 0.52s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+@keyframes tapperWidgetRippleA {
+  0% { opacity: 0.6; transform: scale(0.78); }
+  100% { opacity: 0; transform: scale(2.3); }
+}
+@keyframes tapperWidgetRippleB {
+  0% { opacity: 0.6; transform: scale(0.78); }
+  100% { opacity: 0; transform: scale(2.3); }
 }
 
 .ambient-widgets.eq-open .analog-clock svg,
@@ -236,7 +398,7 @@ body.tab-hidden .purr-cat .whiskers {
 
 .eq-pad {
   grid-area: 1 / 1; position: relative; z-index: 2;
-  width: 188px; height: 188px; border-radius: 50%;
+  width: var(--clock-size); height: var(--clock-size); border-radius: 50%;
   pointer-events: none; user-select: none; -webkit-user-select: none;
   opacity: 0; transform: scale(0.94);
   transition: opacity 0.42s ease, transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
@@ -260,4 +422,14 @@ body.tab-hidden .purr-cat .whiskers {
 
 @media (max-height: 290px) {
   .ambient-widgets { display: none; }
+}
+
+body.launcher-meditation .ambient-widgets {
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 108;
+  display: grid;
+  align-content: center;
 }

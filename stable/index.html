@@ -16,6 +16,7 @@
 <link rel="stylesheet" href="css/player.css">
 <link rel="stylesheet" href="css/sheets.css">
 <link rel="stylesheet" href="css/overlays.css">
+<link rel="stylesheet" href="css/jam.css">
 </head>
 <body>
 <div class="fullscreen-launcher" id="launcherOverlay">
@@ -36,6 +37,20 @@
       <span>Random+</span>
     </button>
   </div>
+  <div class="launcher-quick-bar" id="launcherQuickBar">
+    <button type="button" class="launcher-jam-btn" id="launcherJamBtn" aria-label="Jam Mode (Shift+J)" data-tip="Jam Mode (Shift+J)">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.6"/><path d="M12 5.4a6.6 6.6 0 0 1 2.2.4"/><path d="M12 18.6a6.6 6.6 0 0 1-2.2-.4"/><path d="M5.4 12a6.6 6.6 0 0 1 .4-2.2"/><path d="M18.6 12a6.6 6.6 0 0 1-.4 2.2"/></svg>
+    </button>
+    <button type="button" class="launcher-jam-btn" id="launcherMeditationBtn" aria-label="Meditation (Shift+M)" data-tip="Meditation (Shift+M)" aria-pressed="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke-dasharray="2.5 2.5"/><circle cx="12" cy="12" r="4.2"/></svg>
+    </button>
+    <button type="button" class="launcher-jam-btn" id="launcherTapperBtn" aria-label="Presence (Shift+P)" data-tip="Presence (Shift+P)" aria-pressed="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.2" fill="currentColor" stroke="none"/><path d="M12 6.5a5.5 5.5 0 0 1 5.5 5.5"/><path d="M12 17.5A5.5 5.5 0 0 1 6.5 12"/></svg>
+    </button>
+  </div>
+  <button type="button" class="launcher-med-exit-btn" id="launcherMeditationExitBtn" aria-label="Exit Meditation (Esc)" data-tip="Exit Meditation (Esc)">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 5h4.5a1 1 0 0 1 1 1v14"/><line x1="3.5" y1="20" x2="6" y2="20"/><line x1="13" y1="20" x2="20.5" y2="20"/><path d="M13 4.4V20.6a.9.9 0 0 1-1.1.88L6 20V5.4a1.2 1.2 0 0 1 .92-1.17l4.9-1.1A1 1 0 0 1 13 4.4z"/><circle cx="10.4" cy="12.5" r="0.85" fill="currentColor" stroke="none"/></svg>
+  </button>
   <a class="launcher-brand" href="https://github.com/albi-art/offline-tape-player" target="_blank" rel="noopener noreferrer" data-tip="Open GitHub Repository">Offline Tape Player</a>
 </div>
 
@@ -55,23 +70,47 @@
         <circle class="clock-dot" cx="60" cy="108" r="1.9"/>
         <circle class="clock-dot" cx="12" cy="60" r="1.9"/>
       </g>
-      <circle class="clock-timer-dot" id="clockTimerDot" cx="60" cy="12" r="2.7"/>
       <text class="clock-cal-day" id="clockCalDay" x="60" y="68" text-anchor="middle" aria-live="polite"></text>
-      <text class="clock-cal-weekday" id="clockCalWeekday" x="60" y="83" text-anchor="middle" aria-hidden="true"></text>
+      <text class="clock-cal-weekday" id="clockCalWeekday" x="60" y="82" text-anchor="middle" aria-hidden="true"></text>
+      <text class="clock-cal-delta" id="clockCalDelta" x="60" y="94" text-anchor="middle" aria-hidden="true"></text>
       <g class="clock-face" id="clockFace">
         <g class="clock-hand-offset" id="clockHandHOffset">
           <line class="clock-hand-h" id="clockHandH" x1="60" y1="60" x2="60" y2="30"/>
+          <g class="clock-hand-seg-group" id="clockSegH">
+            <line class="clock-seg clock-seg-h" data-seg="0" x1="60" y1="57.5" x2="60" y2="51.7"/>
+            <line class="clock-seg clock-seg-h" data-seg="1" x1="60" y1="47.9" x2="60" y2="42.1"/>
+            <line class="clock-seg clock-seg-h" data-seg="2" x1="60" y1="38.3" x2="60" y2="32.5"/>
+          </g>
         </g>
         <g class="clock-hand-offset" id="clockHandMOffset">
           <line class="clock-hand-m" id="clockHandM" x1="60" y1="60" x2="60" y2="18"/>
+          <g class="clock-hand-seg-group" id="clockSegM">
+            <line class="clock-seg clock-seg-m" data-seg="0" x1="60" y1="57.5" x2="60" y2="53.9"/>
+            <line class="clock-seg clock-seg-m" data-seg="1" x1="60" y1="50.7" x2="60" y2="47.1"/>
+            <line class="clock-seg clock-seg-m" data-seg="2" x1="60" y1="43.9" x2="60" y2="40.3"/>
+            <line class="clock-seg clock-seg-m" data-seg="3" x1="60" y1="37.1" x2="60" y2="33.5"/>
+            <line class="clock-seg clock-seg-m" data-seg="4" x1="60" y1="30.3" x2="60" y2="26.7"/>
+            <line class="clock-seg clock-seg-m" data-seg="5" x1="60" y1="23.5" x2="60" y2="19.9"/>
+          </g>
         </g>
       </g>
-      <g class="clock-crown" id="clockCrown" data-tip="Drag / Scroll: Timer">
+      <g class="clock-timer-dot" id="clockTimerDot">
+        <circle class="clock-timer-dot-hit" cx="60" cy="12" r="11"/>
+        <circle class="clock-timer-dot-vis" cx="60" cy="12" r="2.7"/>
+      </g>
+      <g class="clock-crown" id="clockCrown" data-tip="Drag / Scroll: Timer · Click: 1-Hand">
         <rect class="clock-crown-hit" x="112" y="42" width="22" height="36" rx="6"/>
         <rect class="clock-crown-body" x="119" y="51" width="4.2" height="18" rx="2"/>
         <line class="clock-crown-knurl" x1="119.6" y1="56.5" x2="122.6" y2="56.5"/>
         <line class="clock-crown-knurl" x1="119.6" y1="60" x2="122.6" y2="60"/>
         <line class="clock-crown-knurl" x1="119.6" y1="63.5" x2="122.6" y2="63.5"/>
+      </g>
+      <g class="clock-pusher" id="clockPusher" transform="rotate(-30 60 60)" data-tip="Tap: Start (W) · Drag: -10..60m · Hold: Presence">
+        <g class="clock-pusher-inner">
+          <rect class="clock-pusher-hit" x="108" y="47" width="24" height="26" rx="6"/>
+          <rect class="clock-pusher-stem" x="115.5" y="58.2" width="4" height="3.6" rx="1"/>
+          <rect class="clock-pusher-body" x="119" y="55" width="3.8" height="10" rx="1.6"/>
+        </g>
       </g>
     </svg>
   </button>
@@ -113,6 +152,7 @@
       </g>
     </svg>
   </button>
+  <div class="tapper-widget" id="tapperWidget" role="region" aria-label="Presence" aria-hidden="true"></div>
   <div class="eq-pad eq-flat" id="eqPad" role="group" aria-label="2D Equalizer">
     <svg class="eq-pad-svg" id="eqPadSvg" viewBox="0 0 120 120" aria-hidden="true"></svg>
   </div>
@@ -124,43 +164,47 @@
       <svg class="tape-arc-svg" id="tapeArcSvg" aria-hidden="true"></svg>
       <div class="player-main">
         <div class="cassette-window" id="cassetteWindow" data-tip="Click: Hide Hints &amp; Labels">
-          <div class="track-title" id="nowTitle"></div>
-          <svg class="cassette-svg" id="cassetteSvg" viewBox="0 0 440 124" aria-hidden="true">
-            <line id="tapeStrandL" class="tape-strand" x1="59" y1="56" x2="52" y2="108"/>
-            <line id="tapeStrandR" class="tape-strand" x1="358" y1="47" x2="388" y2="108"/>
+          <div class="cassette-deck">
+            <div class="cassette-deck-inner">
+              <div class="track-title" id="nowTitle"></div>
+              <svg class="cassette-svg" id="cassetteSvg" viewBox="0 0 440 124" aria-hidden="true">
+                <line id="tapeStrandL" class="tape-strand" x1="59" y1="56" x2="52" y2="108"/>
+                <line id="tapeStrandR" class="tape-strand" x1="358" y1="47" x2="388" y2="108"/>
 
-            <g id="reelL" data-tip="Click: Clock · Hold: Calendar">
-              <circle class="reel-hit-area" cx="96" cy="50" r="38"/>
-              <circle id="reelPackL" class="reel-pack" cx="96" cy="50" r="38"/>
-              <g id="reelHubL" transform="translate(96 50)">
-                <circle class="reel-hub-outer" cx="0" cy="0" r="12.5"/>
-                <circle class="reel-hub-hole" cx="0" cy="0" r="6.5"/>
-                <rect class="reel-hub-tooth" x="-1.3" y="-10.5" width="2.6" height="4.2" rx="1"/>
-                <rect class="reel-hub-tooth" x="-1.3" y="-10.5" width="2.6" height="4.2" rx="1" transform="rotate(120)"/>
-                <rect class="reel-hub-tooth" x="-1.3" y="-10.5" width="2.6" height="4.2" rx="1" transform="rotate(240)"/>
-              </g>
-            </g>
+                <g id="reelL" data-tip="Click: Clock · Hold: Calendar · Swipe ↑: Meditation">
+                  <circle class="reel-hit-area" cx="96" cy="50" r="38"/>
+                  <circle id="reelPackL" class="reel-pack" cx="96" cy="50" r="38"/>
+                  <g id="reelHubL" transform="translate(96 50)">
+                    <circle class="reel-hub-outer" cx="0" cy="0" r="12.5"/>
+                    <circle class="reel-hub-hole" cx="0" cy="0" r="6.5"/>
+                    <rect class="reel-hub-tooth" x="-1.3" y="-10.5" width="2.6" height="4.2" rx="1"/>
+                    <rect class="reel-hub-tooth" x="-1.3" y="-10.5" width="2.6" height="4.2" rx="1" transform="rotate(120)"/>
+                    <rect class="reel-hub-tooth" x="-1.3" y="-10.5" width="2.6" height="4.2" rx="1" transform="rotate(240)"/>
+                  </g>
+                </g>
 
-            <g id="reelR" data-tip="Click / Hold: Obsidian Note">
-              <circle class="reel-hit-area" cx="344" cy="50" r="38"/>
-              <circle id="reelPackR" class="reel-pack" cx="344" cy="50" r="14"/>
-              <g id="reelHubR" transform="translate(344 50)">
-                <circle class="reel-hub-outer" cx="0" cy="0" r="12.5"/>
-                <circle class="reel-hub-hole" cx="0" cy="0" r="6.5"/>
-                <rect class="reel-hub-tooth" x="-1.3" y="-10.5" width="2.6" height="4.2" rx="1"/>
-                <rect class="reel-hub-tooth" x="-1.3" y="-10.5" width="2.6" height="4.2" rx="1" transform="rotate(120)"/>
-                <rect class="reel-hub-tooth" x="-1.3" y="-10.5" width="2.6" height="4.2" rx="1" transform="rotate(240)"/>
-              </g>
-            </g>
+                <g id="reelR" data-tip="Click: Obsidian · 2×: Edit · Hold: Jam · Swipe ↑: Presence">
+                  <circle class="reel-hit-area" cx="344" cy="50" r="38"/>
+                  <circle id="reelPackR" class="reel-pack" cx="344" cy="50" r="14"/>
+                  <g id="reelHubR" transform="translate(344 50)">
+                    <circle class="reel-hub-outer" cx="0" cy="0" r="12.5"/>
+                    <circle class="reel-hub-hole" cx="0" cy="0" r="6.5"/>
+                    <rect class="reel-hub-tooth" x="-1.3" y="-10.5" width="2.6" height="4.2" rx="1"/>
+                    <rect class="reel-hub-tooth" x="-1.3" y="-10.5" width="2.6" height="4.2" rx="1" transform="rotate(120)"/>
+                    <rect class="reel-hub-tooth" x="-1.3" y="-10.5" width="2.6" height="4.2" rx="1" transform="rotate(240)"/>
+                  </g>
+                </g>
 
-            <rect x="52" y="106" width="336" height="4" rx="2" class="tape-base"/>
-            <rect id="tapePlayed" x="52" y="106" width="0" height="4" rx="2" class="tape-played"/>
-            <line id="tapeMotionLine" x1="54" y1="108" x2="386" y2="108" class="tape-motion"/>
-            <rect id="tapePlayhead" x="51" y="103" width="2" height="10" rx="1" class="tape-playhead"/>
+                <rect x="52" y="106" width="336" height="4" rx="2" class="tape-base"/>
+                <rect id="tapePlayed" x="52" y="106" width="0" height="4" rx="2" class="tape-played"/>
+                <line id="tapeMotionLine" x1="54" y1="108" x2="386" y2="108" class="tape-motion"/>
+                <rect id="tapePlayhead" x="51" y="103" width="2" height="10" rx="1" class="tape-playhead"/>
 
-            <circle class="guide-roller" cx="52" cy="108" r="2.8"/>
-            <circle class="guide-roller" cx="388" cy="108" r="2.8"/>
-          </svg>
+                <circle class="guide-roller" cx="52" cy="108" r="2.8"/>
+                <circle class="guide-roller" cx="388" cy="108" r="2.8"/>
+              </svg>
+            </div>
+          </div>
           <div class="seek-wrap" id="seekWrap" data-tip="">
             <div class="seek-track"><div class="seek-fill" id="seekFill"></div></div>
             <div class="seek-hover-mark" id="seekHoverMark" aria-hidden="true"></div>
@@ -194,7 +238,7 @@
   </div>
 
   <div class="bottom-bar">
-    <button type="button" class="bottom-pill icon-sq" id="aboutToggleBtn" data-tip="About (_about.md) · Hold: GitHub · Shortcuts: . or /" aria-label="About (_about.md)" aria-expanded="false">
+    <button type="button" class="bottom-pill icon-sq" id="aboutToggleBtn" data-tip="About (_about.md) · Hold: Player Info · Shortcuts: . or /" aria-label="About (_about.md)" aria-expanded="false">
       <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
     </button>
     <button type="button" class="bottom-pill icon-sq" id="pickFolderBtn" data-tip="Select Folder · Hold: Save _state.b64" aria-label="Select Folder · Hold: Save _state.b64">
@@ -232,8 +276,50 @@
   </div>
 
   <div class="overlay-sheet hotkeys-sheet" id="hotkeysSheet" role="region" aria-label="Keyboard Shortcuts">
+    <div class="sheet-modal-header">
+      <span class="sheet-modal-title" id="hotkeysTitle">Hotkeys</span>
+      <button type="button" class="qr-close-btn" id="hotkeysCloseBtn" aria-label="Close">×</button>
+    </div>
     <div class="hotkeys-body" id="hotkeysBody">
       <div class="hotkeys-grid" id="hotkeysGrid"></div>
+    </div>
+  </div>
+
+  <div class="overlay-sheet info-sheet" id="infoSheet" role="dialog" aria-label="Player Info">
+    <div class="sheet-modal-header">
+      <div class="info-head-text">
+        <span class="sheet-modal-title">Offline Tape Player</span>
+        <span class="info-tagline">Tactile offline audio</span>
+      </div>
+      <button type="button" class="qr-close-btn" id="infoCloseBtn" aria-label="Close">×</button>
+    </div>
+    <div class="info-body">
+      <div class="info-actions">
+        <button type="button" class="info-act-btn" id="infoGuideBtn" aria-label="Hotkeys" data-tip="Hotkeys">
+          <span class="info-ico" id="infoGuideKeysIco"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2.5"/><path d="M6 9.5h.01M10 9.5h.01M14 9.5h.01M18 9.5h.01M6 12.5h.01M10 12.5h.01M14 12.5h.01M18 12.5h.01M8 15.5h8"/></svg></span>
+          <span class="info-ico" id="infoGuideTouchIco" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.1 8.8a3 3 0 0 1 5.83 1c0 2-2.93 2.7-2.93 4.4"/><circle cx="12" cy="18" r="0.95" fill="currentColor" stroke="none"/></svg></span>
+        </button>
+        <button type="button" class="info-act-btn" id="infoShareBtn" aria-label="Share QR" data-tip="Share QR">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14v3M14 20h3M20 20h.01"/></svg>
+        </button>
+      </div>
+      <div class="info-footer">
+        <div class="info-footer-left">
+          <button type="button" class="info-act-btn info-foot-btn" id="infoJamBtn" aria-label="Jam Mode" data-tip="Jam Mode">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.6"/><path d="M12 5.4a6.6 6.6 0 0 1 2.2.4"/><path d="M12 18.6a6.6 6.6 0 0 1-2.2-.4"/><path d="M5.4 12a6.6 6.6 0 0 1 .4-2.2"/><path d="M18.6 12a6.6 6.6 0 0 1-.4 2.2"/></svg>
+          </button>
+          <button type="button" class="info-act-btn info-foot-btn" id="infoMeditationBtn" aria-label="Meditation" data-tip="Meditation" aria-pressed="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke-dasharray="2.5 2.5"/><circle cx="12" cy="12" r="4.2"/></svg>
+          </button>
+          <button type="button" class="info-act-btn info-foot-btn" id="infoTapperBtn" aria-label="Presence (Shift+P)" data-tip="Presence (Shift+P)" aria-pressed="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.2" fill="currentColor" stroke="none"/><path d="M12 6.5a5.5 5.5 0 0 1 5.5 5.5"/><path d="M12 17.5A5.5 5.5 0 0 1 6.5 12"/></svg>
+          </button>
+        </div>
+        <div class="info-footer-right">
+          <button type="button" class="info-ver-btn" id="infoVersionBtn" hidden></button>
+          <a class="info-gh-link" href="https://github.com/albi-art/offline-tape-player" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -274,8 +360,9 @@
       </div>
     </div>
   </div>
-  <div class="toast" id="toastEl" role="status" aria-live="polite"></div>
 </div>
+<div class="toast" id="toastEl" role="status" aria-live="polite"></div>
+<button type="button" class="toast-recall-dot" id="toastRecallDot" aria-label="Repeat last notice" aria-hidden="true"></button>
 <div class="ui-tooltip" id="uiTooltip" role="tooltip"></div>
 <button type="button" class="sw-update-btn" id="swUpdateBtn" aria-label="Update App">
   <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
@@ -285,7 +372,7 @@
 <div class="qr-popup" id="qrPopup" role="dialog" aria-label="Session QR Code">
   <div class="qr-popup-card">
     <div class="qr-popup-header">
-      <span class="qr-popup-title">Session QR</span>
+      <span class="qr-popup-title" id="qrPopupTitle">Session QR</span>
       <button type="button" class="qr-close-btn" id="qrCloseBtn" aria-label="Close QR">×</button>
     </div>
     <div class="qr-canvas-wrap"><canvas id="qrCanvas" width="360" height="360"></canvas></div>
@@ -299,6 +386,29 @@
     </label>
     <div class="qr-actions-row" id="qrActionsRow">
       <button type="button" class="qr-zip-btn" id="qrShareZipBtn">Prepare .zip</button>
+      <button type="button" class="qr-zip-btn" id="qrShareSessionBtn" style="display:none;">Share session</button>
+      <button type="button" class="qr-zip-btn" id="qrSharePrefsBtn" style="display:none;">Share prefs</button>
+    </div>
+  </div>
+</div>
+
+<div class="qr-popup" id="prefsPrompt" role="dialog" aria-modal="true" aria-label="Import Prefs">
+  <div class="qr-popup-card">
+    <div class="qr-popup-header">
+      <span class="qr-popup-title">Import prefs?</span>
+      <button type="button" class="qr-close-btn" id="prefsCloseBtn" aria-label="Close">×</button>
+    </div>
+    <div class="prefs-check-grid" id="prefsCheckGrid">
+      <label class="paste-radio-check" data-pref-sec="view"><input type="checkbox" value="view" checked><span>View</span></label>
+      <label class="paste-radio-check" data-pref-sec="clock"><input type="checkbox" value="clock" checked><span>Clock</span></label>
+      <label class="paste-radio-check" data-pref-sec="ambient"><input type="checkbox" value="ambient" checked><span>Ambient</span></label>
+      <label class="paste-radio-check" data-pref-sec="obsidian"><input type="checkbox" value="obsidian" checked><span>Obsidian</span></label>
+      <label class="paste-radio-check" data-pref-sec="audio"><input type="checkbox" value="audio" checked><span>Audio</span></label>
+      <label class="paste-radio-check" data-pref-sec="playback"><input type="checkbox" value="playback" checked><span>Playback</span></label>
+    </div>
+    <div class="prefs-prompt-actions">
+      <button type="button" class="paste-act-btn" id="prefsCancelBtn">Cancel</button>
+      <button type="button" class="paste-act-btn primary" id="prefsApplyBtn">Apply</button>
     </div>
   </div>
 </div>
@@ -310,6 +420,13 @@
   <span class="balance-end">R</span>
 </div>
 
+<div class="balance-pop" id="radioOffsetPop" aria-hidden="true">
+  <div class="balance-fill" id="radioOffsetThumb"></div>
+  <div class="balance-center"></div>
+  <span class="balance-end">−</span>
+  <span class="balance-end">+</span>
+</div>
+
 <div class="bg-color-pop" id="bgColorPop" aria-hidden="true">
   <div class="bg-color-reset" aria-hidden="true"></div>
   <div class="bg-color-last" id="bgColorLast" aria-hidden="true"></div>
@@ -318,35 +435,55 @@
   <div class="bg-color-gray" aria-hidden="true"></div>
   <div class="bg-color-black" aria-hidden="true"></div>
   <div class="bg-color-img" id="bgColorImg" aria-hidden="true"></div>
+  <div class="bg-color-lamp" id="bgColorLamp" aria-hidden="true"></div>
   <div class="bg-color-thumb" id="bgColorThumb"></div>
 </div>
 
+<div class="jam-overlay" id="jamOverlay" role="dialog" aria-modal="true" aria-label="Jam Mode" aria-hidden="true"></div>
+<div class="tapper-overlay" id="tapperOverlay" role="dialog" aria-modal="true" aria-label="Presence" aria-hidden="true"></div>
 <audio id="audio" preload="metadata"></audio>
 <script defer src="../assets/version.js"></script>
 <script defer src="../assets/vendor/qrcode.min.js"></script>
-<script defer src="js/utils.js"></script>
-<script defer src="js/session.js"></script>
-<script defer src="js/markdown.js"></script>
-<script defer src="js/cassette.js"></script>
-<script defer src="js/ui.js"></script>
-<script defer src="js/obsidian.js"></script>
-<script defer src="js/ambient-synth.js"></script>
-<script defer src="js/keepalive.js"></script>
-<script defer src="js/eq.js"></script>
-<script defer src="js/spatial.js"></script>
-<script defer src="js/sound.js"></script>
-<script defer src="js/timers.js"></script>
-<script defer src="js/clock.js"></script>
-<script defer src="js/playlist.js"></script>
-<script defer src="js/modes.js"></script>
-<script defer src="js/player.js"></script>
-<script defer src="js/gestures.js"></script>
-<script defer src="js/library.js"></script>
-<script defer src="js/hotkeys.js"></script>
-<script defer src="js/bg-gestures.js"></script>
-<script defer src="js/media-events.js"></script>
-<script defer src="js/share-io.js"></script>
-<script defer src="js/events.js"></script>
-<script defer src="js/app.js"></script>
+<script defer src="js/utils/common.js"></script>
+<script defer src="js/utils/session.js"></script>
+<script defer src="js/utils/prefs.js"></script>
+<script defer src="js/utils/markdown.js"></script>
+<script defer src="js/player/cassette.js"></script>
+<script defer src="js/core/ui.js"></script>
+<script defer src="js/player/obsidian.js"></script>
+<script defer src="js/core/audio/ambient-synth.js"></script>
+<script defer src="js/core/audio/keepalive.js"></script>
+<script defer src="js/core/audio/eq.js"></script>
+<script defer src="js/core/audio/spatial.js"></script>
+<script defer src="js/core/audio/sound.js"></script>
+<script defer src="js/core/timers.js"></script>
+<script defer src="js/core/clock/meditation.js"></script>
+<script defer src="js/core/clock/alarm.js"></script>
+<script defer src="js/core/clock/main.js"></script>
+<script defer src="js/player/tts.js"></script>
+<script defer src="js/jam/audio/theory.js"></script>
+<script defer src="js/jam/audio/patterns.js"></script>
+<script defer src="js/jam/audio/synth.js"></script>
+<script defer src="js/jam/audio/engine.js"></script>
+<script defer src="js/jam/view.js"></script>
+<script defer src="js/jam/pad.js"></script>
+<script defer src="js/jam/session.js"></script>
+<script defer src="js/jam/zen.js"></script>
+<script defer src="js/jam/events.js"></script>
+<script defer src="js/jam/main.js"></script>
+<script defer src="js/player/playlist.js"></script>
+<script defer src="js/player/modes.js"></script>
+<script defer src="js/player/main.js"></script>
+<script defer src="js/player/gestures.js"></script>
+<script defer src="js/player/library/storage.js"></script>
+<script defer src="js/player/library/session-sync.js"></script>
+<script defer src="js/player/library/main.js"></script>
+<script defer src="js/core/hotkeys.js"></script>
+<script defer src="js/player/bg-gestures.js"></script>
+<script defer src="js/core/media-events.js"></script>
+<script defer src="js/core/share-io.js"></script>
+<script defer src="js/core/events.js"></script>
+<script defer src="js/player/tapper.js"></script>
+<script defer src="js/core/app.js"></script>
 </body>
 </html>
