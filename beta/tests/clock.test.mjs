@@ -1797,12 +1797,28 @@ test('[beta/index.html] circular swipe and wheel on calendar rim previews day, w
   clockCtrl.setAnalogClock(true, false);
   clockCtrl.setCalendarScale(true, false);
 
-  // 1. Plain click shows today without delta
+  // 1. Plain click shows today without delta, and inactive timer dot hit area does not intercept 12 o'clock taps
+  const clockCss = readRepoFile('beta/css/clock.css');
+  assert.match(clockCss, /\.clock-timer-dot-hit\s*\{[^}]*pointer-events:\s*none;/);
+  assert.match(clockCss, /\.clock-timer-dot\.active \.clock-timer-dot-hit,[\s\S]*?pointer-events:\s*all;/);
+
   clockCalArc.emit('click', { target: calHit });
   assert.equal(clockCalDay.textContent, '30');
   assert.equal(clockCalWeekday.textContent, 'Wednesday');
   assert.equal(clockCalDelta.textContent, '');
   assert.equal(clockCalDelta.classList.contains('show'), false);
+
+  // 1b. Real pointerdown -> pointerup tap (setPointerCapture may retarget click to clockCalArc)
+  advanceTime(2500);
+  assert.equal(clockCalDay.classList.contains('show'), false);
+  clockCalArc.emit('pointerdown', { pointerId: 9, target: calHit, clientX: 94, clientY: 19 });
+  clockCalArc.emit('pointerup', { pointerId: 9, target: clockCalArc, clientX: 94, clientY: 19 });
+  assert.equal(clockCalDay.textContent, '30');
+  assert.equal(clockCalWeekday.textContent, 'Wednesday');
+  assert.equal(clockCalDay.classList.contains('show'), true);
+  let retargetStopped = false;
+  clockCalArc.emit('click', { target: clockCalArc, stopPropagation() { retargetStopped = true; } });
+  assert.equal(retargetStopped, true);
 
   // 2. Clockwise rim drag (+3 days across month boundary: Dec 30 -> Jan 2)
   const cx = 94, cy = 94, r = 75;

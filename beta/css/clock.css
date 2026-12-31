@@ -82,10 +82,14 @@ body.has-folder-bg .tapper-widget::before {
   opacity: 0; pointer-events: none;
   transform-origin: 60px 60px; transition: opacity 0.3s ease;
 }
-.clock-timer-dot-hit { fill: transparent; stroke: none; pointer-events: all; }
+.clock-timer-dot-hit { fill: transparent; stroke: none; pointer-events: none; }
 .clock-timer-dot-vis { fill: var(--accent-hi); }
-.clock-timer-dot.active { pointer-events: auto; cursor: pointer; animation: clockTimerDotPulse 2.4s ease-in-out infinite; }
-.clock-timer-dot.ringing { pointer-events: auto; cursor: pointer; animation: clockTimerRing 0.9s ease-in-out infinite; }
+.clock-timer-dot.active,
+.clock-timer-dot.ringing { pointer-events: auto; cursor: pointer; }
+.clock-timer-dot.active .clock-timer-dot-hit,
+.clock-timer-dot.ringing .clock-timer-dot-hit { pointer-events: all; }
+.clock-timer-dot.active { animation: clockTimerDotPulse 2.4s ease-in-out infinite; }
+.clock-timer-dot.ringing { animation: clockTimerRing 0.9s ease-in-out infinite; }
 .clock-crown { opacity: 0; pointer-events: auto; cursor: default; touch-action: none; transition: opacity 0.75s ease; }
 .clock-crown.shown { opacity: 0.55; cursor: ns-resize; transition: opacity 0.2s ease; }
 .clock-crown.shown:hover, .clock-crown.dragging { opacity: 0.92; }

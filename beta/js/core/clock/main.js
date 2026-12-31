@@ -713,6 +713,13 @@
         let suppressCalClick = false;
         const getClockAngleDeg = (/** @type {number} */ x, /** @type {number} */ y, /** @type {number} */ cx, /** @type {number} */ cy) =>
           (Math.atan2(y - cy, x - cx) * 180 / Math.PI + 90 + 360) % 360;
+        const showTodayCal = () => {
+          if (medCtrl.isOn() || alarmCtrl.getState().clockTimerRinging) return;
+          const now = new Date();
+          calPreviewOffset = 0;
+          renderCalendarScale(now, 0);
+          showCalDay(now.getDate(), 2500, WEEKDAYS[now.getDay()]);
+        };
 
         el.clockCalArc.addEventListener('pointerdown', (/** @type {PointerEvent} */ e) => {
           if (e.pointerType === 'mouse' && e.button !== 0) return;
@@ -774,7 +781,11 @@
             } else {
               applyCalScrubPreview(commitBase, commitOffset, CAL_PREVIEW_MS);
             }
-            timers.set('calSuppress', () => { suppressCalClick = false; }, 0);
+            timers.set('calSuppress', () => { suppressCalClick = false; }, 350);
+          } else if (!cancelled) {
+            suppressCalClick = true;
+            timers.set('calSuppress', () => { suppressCalClick = false; }, 350);
+            showTodayCal();
           }
         };
         window.addEventListener('pointermove', handleCalMove);
@@ -784,12 +795,16 @@
         window.addEventListener('pointercancel', (/** @type {PointerEvent} */ e) => finishCalPointer(e, true));
         window.addEventListener('touchmove', (e) => { if (calPointerId !== -1) e.preventDefault(); }, { passive: false });
         el.clockCalArc.addEventListener('click', (/** @type {MouseEvent} */ e) => {
+          if (suppressCalClick) {
+            suppressCalClick = false;
+            timers.clear('calSuppress');
+            e.stopPropagation();
+            return;
+          }
           const hit = closestEl(e.target, '.clock-cal-hit');
           if (!hit || medCtrl.isOn() || alarmCtrl.getState().clockTimerRinging) return;
-          if (suppressCalClick) { suppressCalClick = false; e.stopPropagation(); return; }
           e.stopPropagation();
-          const now = new Date();
-          showCalDay(now.getDate(), 2500, WEEKDAYS[now.getDay()]);
+          showTodayCal();
         });
         el.clockCalArc.addEventListener('wheel', (/** @type {WheelEvent} */ e) => {
           if (!closestEl(e.target, '.clock-cal-hit') || medCtrl.isOn() || alarmCtrl.getState().clockTimerRinging) return;
