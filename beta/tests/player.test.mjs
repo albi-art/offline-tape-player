@@ -270,8 +270,19 @@ test('[beta/index.html] cassette spool animation handles wrap, forward seek, pau
   assert.ok(Math.abs(Number(tapePlayed.getAttribute('width')) - 0.10 * span) < 0.5);
 });
 
-test('[beta/index.html] minimal view toggles cassette visibility and persists in tape_prefs', () => {
-  const { api, window } = loadPlayerModule('beta/index.html');
+test('[beta/index.html] minimal view toggles cassette visibility smoothly and persists in tape_prefs', () => {
+  const html = readRepoFile('beta/index.html');
+  assert.match(html, /<div class="cassette-deck">\s*<div class="cassette-deck-inner">/);
+  const playerCss = readRepoFile('beta/css/player.css');
+  assert.match(playerCss, /\.cassette-deck\s*\{[^}]*grid-template-rows:\s*1fr;/);
+  assert.match(playerCss, /\.cassette-window\.minimal\s+\.cassette-deck\s*\{[^}]*grid-template-rows:\s*0fr;/);
+  assert.match(playerCss, /\.player-card\.app-clean\s+\.track-title\s*\{\s*opacity:\s*0;/);
+  assert.match(playerCss, /\.cassette-window\.minimal\s+\.track-title\s*\{\s*opacity:\s*0;/);
+  assert.doesNotMatch(playerCss, /\.cassette-window\.minimal\s+\.cassette-svg/);
+  const baseCss = readRepoFile('beta/css/base.css');
+  assert.match(baseCss, /\.app\.ui-hidden\s+\.player-sheet\s*\{[^}]*scale\(0\.985\)/);
+
+  const { api, window, advanceTime } = loadPlayerModule('beta/index.html');
 
   assert.equal(api.getMinimalView(), false);
   assert.equal(api.el.cassetteWindow.classList.contains('minimal'), false);
@@ -279,12 +290,18 @@ test('[beta/index.html] minimal view toggles cassette visibility and persists in
   api.setMinimalView(true, true);
   assert.equal(api.getMinimalView(), true);
   assert.equal(api.el.cassetteWindow.classList.contains('minimal'), true);
+  assert.equal(api.el.playerCard.classList.contains('minimal-morphing'), true);
   assert.equal(JSON.parse(window.localStorage.getItem('tape_prefs')).view.mode, 1);
+  advanceTime(440);
+  assert.equal(api.el.playerCard.classList.contains('minimal-morphing'), false);
 
   api.setMinimalView(false, true);
   assert.equal(api.getMinimalView(), false);
   assert.equal(api.el.cassetteWindow.classList.contains('minimal'), false);
+  assert.equal(api.el.playerCard.classList.contains('minimal-morphing'), true);
   assert.equal(JSON.parse(window.localStorage.getItem('tape_prefs') || '{}').view?.mode, undefined);
+  advanceTime(440);
+  assert.equal(api.el.playerCard.classList.contains('minimal-morphing'), false);
 });
 
 test('[beta/index.html] track loop toggles audio.loop, shows indicator, persists in tape_prefs, and yields to End-of-track sleep', () => {

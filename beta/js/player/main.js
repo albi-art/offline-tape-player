@@ -27,6 +27,10 @@
     /** @type {number | undefined} */
     let minimalTimeFlashTimer;
     /** @type {number | undefined} */
+    let minimalMorphTimer;
+    /** @type {(() => void) | null} */
+    let cleanupMorphListener = null;
+    /** @type {number | undefined} */
     let deckInfoFlashTimer;
     let prevShuffleIdx = -1;
     let nextShuffleIdx = -1;
@@ -340,7 +344,9 @@
      * @param {boolean} [persist]
      */
     function setMinimalView(next, persist = true) {
-      s.minimalView = Boolean(next);
+      const nextBool = Boolean(next);
+      const changed = nextBool !== Boolean(s.minimalView);
+      s.minimalView = nextBool;
       el.ambientWidgets?.classList.toggle('minimal-drop', s.minimalView);
       el.cassetteWindow?.classList.toggle('minimal', s.minimalView);
       el.playerCard?.classList.toggle('minimal', s.minimalView);
@@ -364,7 +370,33 @@
         renderCassetteTape(val / 1000);
         if (!el.audio.paused) startReelLoop();
       }
-      syncLayout();
+      clearTimeout(minimalMorphTimer);
+      minimalMorphTimer = undefined;
+      cleanupMorphListener?.();
+      cleanupMorphListener = null;
+      if (changed && el.playerCard) {
+        el.playerCard.classList.add('minimal-morphing');
+        const deckEl = el.cassetteWindow?.querySelector?.('.cassette-deck') || null;
+        const finishMorph = () => {
+          clearTimeout(minimalMorphTimer);
+          minimalMorphTimer = undefined;
+          cleanupMorphListener?.();
+          cleanupMorphListener = null;
+          el.playerCard?.classList.remove('minimal-morphing');
+          syncLayout();
+        };
+        if (deckEl && typeof deckEl.addEventListener === 'function') {
+          const onEnd = (/** @type {TransitionEvent} */ e) => {
+            if (e.propertyName === 'grid-template-rows') finishMorph();
+          };
+          deckEl.addEventListener('transitionend', onEnd);
+          cleanupMorphListener = () => deckEl.removeEventListener?.('transitionend', onEnd);
+        }
+        minimalMorphTimer = window.setTimeout(finishMorph, 440);
+      } else {
+        el.playerCard?.classList.remove('minimal-morphing');
+        syncLayout();
+      }
       if (persist) {
         ctx.library.savePrefs();
         showToast(s.minimalView ? 'Minimal view' : 'Cassette view');
