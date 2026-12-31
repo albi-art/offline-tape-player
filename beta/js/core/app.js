@@ -74,7 +74,7 @@
   };
 
   const el = {
-    launcher: $('launcherOverlay'), openBtn: $('fullscreenOpenBtn'), sub: $('launcherSub'), launcherModeBar: $('launcherModeBar'), launcherJamBtn: $('launcherJamBtn'), launcherMeditationBtn: $('launcherMeditationBtn'),
+    launcher: $('launcherOverlay'), openBtn: $('fullscreenOpenBtn'), sub: $('launcherSub'), launcherModeBar: $('launcherModeBar'), launcherJamBtn: $('launcherJamBtn'), launcherMeditationBtn: $('launcherMeditationBtn'), launcherMeditationExitBtn: $('launcherMeditationExitBtn'),
     analogClock: $('analogClock'), purrCat: $('purrCat'), ambientWidgets: $('ambientWidgets'), clockFace: $('clockFace'), clockHandH: $('clockHandH'), clockHandM: $('clockHandM'), clockSegH: $('clockSegH'), clockSegM: $('clockSegM'), clockHandHOffset: $('clockHandHOffset'), clockHandMOffset: $('clockHandMOffset'), clockBreathRing: $('clockBreathRing'), clockBreathGuide: $('clockBreathGuide'), clockTimerDot: $('clockTimerDot'), clockCrown: $('clockCrown'), clockPusher: $('clockPusher'), clockCalArc: $('clockCalArc'), clockCalDay: $('clockCalDay'), clockCalWeekday: $('clockCalWeekday'), clockCalDelta: $('clockCalDelta'),
     app: $('appRoot'), playerSheet: $('playerSheet'), playerCard: $('playerCard'), tapeArcSvg: /** @type {SVGSVGElement} */ (/** @type {unknown} */ ($('tapeArcSvg'))),
     aboutBtn: $('aboutToggleBtn'), aboutSheet: $('aboutSheet'), aboutBody: $('aboutBody'),

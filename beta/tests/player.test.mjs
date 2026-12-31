@@ -2479,7 +2479,9 @@ test('[beta/index.html] Launcher quick bar places Meditation right of Jam and su
   const baseCss = readRepoFile('beta/css/base.css');
   assert.match(baseCss, /\.launcher-quick-bar\s*\{/);
   assert.match(baseCss, /body\.launcher-meditation\s+\.fullscreen-open-btn/);
+  assert.match(baseCss, /body\.launcher-meditation\s+\.launcher-quick-bar/);
   assert.match(baseCss, /body\.meditation-bg\s+\.fullscreen-launcher\s*\{\s*background-color:\s*#000000;/);
+  assert.match(html, /id="launcherMeditationExitBtn"/);
 
   const clockCss = readRepoFile('beta/css/clock.css');
   const idxMaxH = clockCss.indexOf('@media (max-height: 290px)');

@@ -194,6 +194,10 @@
       if (!cs.analogClockOn) ctx.clock.setAnalogClock(true, true);
       ctx.clock.setClockBreath(!cs.breathOn, true);
     });
+    el.launcherMeditationExitBtn?.addEventListener('click', (/** @type {MouseEvent} */ e) => {
+      e.stopPropagation();
+      ctx.clock.setClockBreath(false, true);
+    });
     el.folderIn.onchange = () => {
       s.pickingFolder = false;
       if (el.folderIn.files?.length) ctx.library.applyFiles(el.folderIn.files, { dirHandle: null });

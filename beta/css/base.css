@@ -300,6 +300,7 @@ body.drop-active .player-card, body.drop-active .overlay-sheet { box-shadow: 0 0
 .launcher-quick-bar {
   position: absolute; left: 36px; bottom: calc(38px + env(safe-area-inset-bottom, 0px)); z-index: 102;
   display: inline-flex; align-items: center; gap: 8px;
+  transition: opacity 0.35s ease;
 }
 .launcher-jam-btn {
   width: 34px; height: 34px; padding: 0; border-radius: 999px;
@@ -316,8 +317,51 @@ body.drop-active .player-card, body.drop-active .overlay-sheet { box-shadow: 0 0
   opacity: 0.86; background-color: var(--surface-2-hover); border-color: var(--border-hi); color: var(--accent-hi);
 }
 .launcher-jam-btn:active { transform: scale(0.94); }
+.launcher-med-exit-btn {
+  position: fixed;
+  left: 36px;
+  bottom: calc(38px + env(safe-area-inset-bottom, 0px));
+  z-index: 103;
+  width: 42px;
+  height: 42px;
+  padding: 0;
+  border-radius: 999px;
+  background-color: rgba(var(--surface-rgb), 0.56);
+  border: none;
+  color: var(--muted-hi);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.35s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.14s ease, color 0.14s ease, visibility 0s linear 0.35s;
+}
+.launcher-med-exit-btn svg {
+  width: 19px;
+  height: 19px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.launcher-med-exit-btn:hover,
+.launcher-med-exit-btn:focus-visible {
+  opacity: 0.96;
+  background-color: var(--surface-2);
+  color: var(--accent-hi);
+}
+body.launcher-meditation .launcher-med-exit-btn {
+  opacity: 0.52;
+  visibility: visible;
+  pointer-events: auto;
+  transition: opacity 0.35s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.14s ease, color 0.14s ease, visibility 0s linear 0s;
+}
 body.launcher-meditation .fullscreen-open-btn,
 body.launcher-meditation .launcher-mode-bar,
+body.launcher-meditation .launcher-quick-bar,
 body.launcher-meditation .launcher-ver-bar,
 body.launcher-meditation .launcher-brand {
   opacity: 0;
@@ -337,7 +381,11 @@ body.meditation-bg .fullscreen-launcher { background-color: #000000; }
   .fullscreen-open-btn { border-radius: 0; }
   .launcher-mode-bar { bottom: calc(52px + env(safe-area-inset-bottom, 0px)); }
   .launcher-quick-bar { left: 24px; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); }
+  .launcher-med-exit-btn { left: 24px; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); }
   .launcher-brand { right: 28px; bottom: calc(26px + env(safe-area-inset-bottom, 0px)); }
+}
+@media (max-height: 520px) {
+  .launcher-med-exit-btn { bottom: calc(10px + env(safe-area-inset-bottom, 0px)); }
 }
 
 /* Force lowercase for buttons, tooltips, and toasts */
