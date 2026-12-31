@@ -20,6 +20,7 @@
       && !el.obsPopup?.classList.contains('open')
       && !el.pastePrompt?.classList.contains('open')
       && !el.jamOverlay?.classList.contains('open')
+      && !el.tapperOverlay?.classList.contains('open')
       && (e.target === document.body || e.target === document.documentElement);
     const isLauncherBgTarget = (/** @type {Event} */ e) =>
       !el.launcher.classList.contains('hidden')
@@ -29,6 +30,7 @@
       && !el.obsPopup?.classList.contains('open')
       && !el.pastePrompt?.classList.contains('open')
       && !el.jamOverlay?.classList.contains('open')
+      && !el.tapperOverlay?.classList.contains('open')
       && !document.body.classList.contains('launcher-meditation')
       && (e.target === el.launcher || e.target === el.openBtn || Boolean(closestEl(e.target, '#fullscreenOpenBtn')));
 
@@ -209,6 +211,9 @@
       } else if (el.plSheet.classList.contains('open') || el.infoSheet?.classList.contains('open') || el.hotkeysSheet?.classList.contains('open')) {
         ctx.sound.resetPulseTaps();
         ctx.setSheets(false, false, false, false);
+      } else if (ctx.tapper?.isWidgetOpen?.()) {
+        ctx.sound.resetPulseTaps();
+        ctx.tapper.tap();
       } else {
         ctx.sound.handleBgTap(downMs || performance.now());
       }

@@ -160,6 +160,10 @@
       if (!cs.analogClockOn) ctx.clock.setAnalogClock(true, true);
       ctx.clock.setClockBreath(!cs.breathOn, true);
     });
+    el.infoTapperBtn?.addEventListener('click', () => {
+      ctx.setSheets(false, false, false, false);
+      ctx.tapper?.toggle?.();
+    });
     el.infoGuideBtn?.addEventListener('click', () => ctx.setSheets(false, false, true, false));
     let suppressLauncherClickUntil = 0;
     el.openBtn.onclick = () => {
@@ -197,6 +201,10 @@
     el.launcherMeditationExitBtn?.addEventListener('click', (/** @type {MouseEvent} */ e) => {
       e.stopPropagation();
       ctx.clock.setClockBreath(false, true);
+    });
+    el.launcherTapperBtn?.addEventListener('click', (/** @type {MouseEvent} */ e) => {
+      e.stopPropagation();
+      ctx.tapper?.toggle?.();
     });
     el.folderIn.onchange = () => {
       s.pickingFolder = false;
@@ -270,7 +278,7 @@
       suppressNextCardClick = false;
       if (e.pointerType === 'mouse' && e.button !== 0) return;
       // Ignore swipe over interactive elements
-      if (closestEl(e.target, '#volumeRail, #volumeStrip, #seekWrap, #playBtn, #curTime, #durTime')) return;
+      if (closestEl(e.target, '#volumeRail, #volumeStrip, #seekWrap, #playBtn, #curTime, #durTime, #reelL, #reelR')) return;
       cardSwipeId = e.pointerId;
       cardSwipeStartY = e.clientY;
       cardSwipeCaptured = false;
@@ -610,6 +618,11 @@
         toggleJamHotkeys: () => ctx.jam?.toggleHotkeys?.(),
         closeJamHotkeys: () => ctx.jam?.closeHotkeys?.(),
         toggleJamMode: () => ctx.jam?.toggle?.(),
+        toggleTapper: () => ctx.tapper?.toggle?.(),
+        closeTapper: () => ctx.tapper?.close?.(),
+        tapTapper: () => ctx.tapper?.tap?.(),
+        resetTapper: () => ctx.tapper?.requestReset?.(),
+        toggleTapperStats: () => ctx.tapper?.toggleStats?.(),
         toggleJamGroove: () => ctx.jam?.toggleGroove?.(),
         nudgeJamXy: (dx, dy) => ctx.jam?.nudgeXy?.(dx, dy),
         cycleJamKey: () => ctx.jam?.cycleKey?.(),

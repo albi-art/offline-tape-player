@@ -7,14 +7,19 @@
 
   /**
    * @param {EventTarget | null} node
-   * @param {{ onClick?: (e: MouseEvent) => void, onHold: () => void, holdClass?: boolean, canHold?: () => boolean, match?: (e: Event) => boolean, delayMs?: number }} opts
+   * @param {{ onClick?: (e: MouseEvent) => void, onHold: () => void, onSwipeUp?: () => void, swipePx?: number, holdClass?: boolean, canHold?: () => boolean, match?: (e: Event) => boolean, delayMs?: number }} opts
    */
-  function bindHoldAction(node, { onClick, onHold, holdClass = true, canHold, match, delayMs = 280 }) {
+  function bindHoldAction(node, { onClick, onHold, onSwipeUp, swipePx = 28, holdClass = true, canHold, match, delayMs = 280 }) {
     if (!node) return;
     const htmlNode = node instanceof Element ? node : null;
     /** @type {number | undefined} */
     let timer;
+    /** @type {number | undefined} */
+    let suppressTimer;
     let suppressClick = false;
+    /** @type {{ id: number, x: number, y: number } | null} */
+    let swipe = null;
+    let swiped = false;
     const cancel = () => {
       clearTimeout(timer);
       timer = undefined;
@@ -22,8 +27,15 @@
     };
     node.addEventListener('pointerdown', (ev) => {
       const e = /** @type {PointerEvent} */ (ev);
-      if (e.button || (canHold && !canHold()) || (match && !match(e))) return;
+      if (e.button || (match && !match(e))) return;
+      clearTimeout(suppressTimer);
+      suppressTimer = undefined;
       suppressClick = false;
+      swiped = false;
+      if (onSwipeUp) {
+        swipe = { id: e.pointerId ?? 0, x: e.clientX ?? 0, y: e.clientY ?? 0 };
+      }
+      if (canHold && !canHold()) return;
       clearTimeout(timer);
       timer = window.setTimeout(() => {
         timer = undefined;
@@ -33,11 +45,37 @@
       }, delayMs);
       if (holdClass && htmlNode) htmlNode.classList.add('holding');
     });
+    if (onSwipeUp) {
+      window.addEventListener('pointermove', (ev) => {
+        const e = /** @type {PointerEvent} */ (ev);
+        if (!swipe || (e.pointerId ?? 0) !== swipe.id) return;
+        const dx = (e.clientX ?? swipe.x) - swipe.x;
+        const dy = (e.clientY ?? swipe.y) - swipe.y;
+        if (dy <= -swipePx && Math.abs(dy) > Math.abs(dx) * 1.25) {
+          cancel();
+          swiped = true;
+          suppressClick = true;
+          swipe = null;
+          clearTimeout(suppressTimer);
+          suppressTimer = window.setTimeout(() => { suppressTimer = undefined; suppressClick = false; }, 350);
+          onSwipeUp();
+        }
+      });
+      const clearSwipe = (/** @type {Event} */ ev) => {
+        const e = /** @type {PointerEvent} */ (ev);
+        if (swipe && (e.pointerId ?? 0) === swipe.id) swipe = null;
+      };
+      window.addEventListener('pointerup', clearSwipe);
+      window.addEventListener('pointercancel', clearSwipe);
+    }
     node.addEventListener('pointerup', () => {
       cancel();
-      if (suppressClick) setTimeout(() => { suppressClick = false; }, 0);
+      if (suppressClick && !swiped) setTimeout(() => { suppressClick = false; }, 0);
     });
-    const abort = () => { cancel(); suppressClick = false; };
+    const abort = () => {
+      cancel();
+      if (!swiped) suppressClick = false;
+    };
     node.addEventListener('pointerleave', abort);
     node.addEventListener('pointercancel', abort);
     node.addEventListener('contextmenu', (e) => { if (!match || match(e)) e.preventDefault(); });

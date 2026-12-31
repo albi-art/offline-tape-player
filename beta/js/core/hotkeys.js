@@ -27,6 +27,11 @@
           else actions.closeJamMode?.();
           return;
         }
+        if (el.tapperOverlay?.classList.contains('open')) {
+          e.preventDefault();
+          actions.closeTapper?.();
+          return;
+        }
         if (el.obsPopup?.classList.contains('open')) { e.preventDefault(); actions.closeObsidianModal(); return; }
         if (el.qrPopup?.classList.contains('open')) { e.preventDefault(); actions.closeQrPopup(); return; }
         if (el.prefsPrompt?.classList.contains('open')) { e.preventDefault(); actions.closePrefsPrompt?.(); return; }
@@ -65,6 +70,26 @@
       if (!e.metaKey && !e.ctrlKey && !e.altKey && e.shiftKey && e.code === 'KeyJ' && !isEditableEl(document.activeElement) && !el.obsPopup?.classList.contains('open')) {
         e.preventDefault();
         actions.toggleJamMode?.();
+        return;
+      }
+      if (!e.metaKey && !e.ctrlKey && !e.altKey && e.shiftKey && e.code === 'KeyP' && !isEditableEl(document.activeElement) && !el.obsPopup?.classList.contains('open')) {
+        e.preventDefault();
+        actions.toggleTapper?.();
+        return;
+      }
+      if (el.tapperOverlay?.classList.contains('open')) {
+        if (!e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) {
+          if (e.code === 'Space' || e.key === ' ') {
+            e.preventDefault();
+            if (!e.repeat) actions.tapTapper?.();
+          } else if (e.code === 'Enter') {
+            e.preventDefault();
+            if (!e.repeat) actions.resetTapper?.();
+          } else if (e.code === 'KeyS') {
+            e.preventDefault();
+            if (!e.repeat) actions.toggleTapperStats?.();
+          }
+        }
         return;
       }
       if (el.jamOverlay?.classList.contains('open')) {

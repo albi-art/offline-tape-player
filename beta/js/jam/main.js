@@ -1016,6 +1016,7 @@
       const hadMeditation = Boolean(ctx.clock?.getState?.().breathOn);
       wasMainPlaying = Boolean(el.audio && el.audio.src && !el.audio.paused);
       const startVol = typeof el.audio?.volume === 'number' ? el.audio.volume : 1;
+      if (el.tapperOverlay?.classList?.contains('open')) ctx.tapper?.close?.();
       if (hadMeditation) ctx.clock?.setClockBreath?.(false, false);
       if (wasMainPlaying) {
         if (typeof ctx.sound?.rampAudioVolume === 'function') {
@@ -1043,6 +1044,7 @@
       renderJamHotkeys();
       drawXyCanvas();
       syncSequencerConfig();
+      ctx.syncRoomHash?.();
     }
 
     /** @param {number} [fadeMs] */
@@ -1127,6 +1129,7 @@
       sessionCtrl.scheduleExitCleanup(Boolean(opts?.smooth));
       el.jamOverlay?.setAttribute('aria-hidden', 'true');
       document.body.classList?.remove('jam-open');
+      ctx.syncRoomHash?.();
       const resumeMain = wasMainPlaying;
       wasMainPlaying = false;
       if (resumeMain && el.audio?.src) {

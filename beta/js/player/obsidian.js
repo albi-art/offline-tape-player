@@ -50,9 +50,9 @@
       if (!el.reelR) return;
       if (obsidianNote) {
         const target = obsidianHeading ? `${obsidianNote} #${obsidianHeading}` : obsidianNote;
-        setTip(el.reelR, `Click: "${target}" · 2×: Edit · Hold: Jam`);
+        setTip(el.reelR, `Click: "${target}" · 2×: Edit · Hold: Jam · Swipe ↑: Presence`);
       } else {
-        setTip(el.reelR, 'Click: Obsidian · 2×: Set Note · Hold: Jam');
+        setTip(el.reelR, 'Click: Obsidian · 2×: Set Note · Hold: Jam · Swipe ↑: Presence');
       }
     }
 
@@ -165,6 +165,11 @@
           clearSingleClickTimer();
           disarmObsidianOpen();
           ctx.jam?.open?.();
+        },
+        onSwipeUp: () => {
+          clearSingleClickTimer();
+          disarmObsidianOpen();
+          ctx.tapper?.toggleWidget?.();
         }
       });
       el.obsCloseBtn?.addEventListener('click', closeObsidianModal);

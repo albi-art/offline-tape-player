@@ -88,7 +88,7 @@ body.tab-hidden .tape-arc-seg.session-active { animation-play-state: paused; }
 .tape-motion { stroke: rgba(var(--accent-hi-rgb), 0.16); stroke-width: 1; stroke-dasharray: 3 9; fill: none; transition: opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1); }
 .tape-playhead { fill: var(--accent-hi); opacity: 0.82; transition: fill 0.14s ease, opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1); }
 .cassette-window:hover .tape-playhead, .cassette-window.dragging .tape-playhead { fill: var(--accent-hi); opacity: 1; }
-#reelL, #reelR { cursor: pointer; touch-action: manipulation; }
+#reelL, #reelR { cursor: pointer; touch-action: none; }
 .reel-hit-area { fill: transparent; pointer-events: all; }
 .reel-pack { fill: var(--surface-2); stroke: var(--border); stroke-width: 1; transform-box: fill-box; transform-origin: center; transition: stroke 0.14s ease, opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1), transform 0.45s cubic-bezier(0.22, 1, 0.36, 1); }
 .reel-hub-outer { fill: var(--bg-deep); stroke: var(--accent-soft); stroke-width: 1.5; transition: stroke 0.14s ease, opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1); }

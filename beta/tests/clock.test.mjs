@@ -1017,10 +1017,10 @@ test('[beta/index.html] clock 2-o-clock pusher toggles 6-segment elapsed interva
 
   // Multi-day tooltip/toast formatting keeps minutes with '·' separator
   const tipCases = [
-    [1440, 'Elapsed: 1d · 2× Tap: Reset'],
-    [1460, 'Elapsed: 1d · 20m · 2× Tap: Reset'],
-    [1500, 'Elapsed: 1d · 1h · 2× Tap: Reset'],
-    [31 * 1440 + 13 * 60 + 24, 'Elapsed: 31d · 13h 24m · 2× Tap: Reset']
+    [1440, 'Elapsed: 1d · 2× Tap: Reset · Hold: Presence'],
+    [1460, 'Elapsed: 1d · 20m · 2× Tap: Reset · Hold: Presence'],
+    [1500, 'Elapsed: 1d · 1h · 2× Tap: Reset · Hold: Presence'],
+    [31 * 1440 + 13 * 60 + 24, 'Elapsed: 31d · 13h 24m · 2× Tap: Reset · Hold: Presence']
   ];
   for (const [mins, expTip] of tipCases) {
     clockCtrl.updateAnalogClock(new Date(startTs + mins * 60000));
@@ -1329,7 +1329,7 @@ test('[beta/index.html] sleep timer smoothly dims Warm Lamp to 0 and suspends Wa
 
 test('[beta/index.html] dragging 2-o-clock pusher up or up-left rewinds interval in 10m steps up to -60m with CCW hand preview', () => {
   const html = readRepoFile('beta/index.html');
-  assert.match(html, /id="clockPusher"[^>]*data-tip="Tap: Start \(W\) · Drag: -10\.\.60m"/);
+  assert.match(html, /id="clockPusher"[^>]*data-tip="Tap: Start \(W\) · Drag: -10\.\.60m · Hold: Presence"/);
 
   const { window, advanceTime } = loadPlayerModule('beta/index.html');
   window.Element = class Element {};
@@ -2027,4 +2027,116 @@ test('[beta/index.html] winding ticks + haptics on crown/pusher and Away toast o
   toasts.length = 0;
   clockCtrl.tapElapsedPusher();
   assert.equal(toasts[toasts.length - 1], 'Interval: 0m');
+});
+
+test('[beta/index.html] holding 2-o-clock pusher for 450ms opens Presence without disturbing elapsed interval', () => {
+  const { window, advanceTime } = loadPlayerModule('beta/index.html');
+  window.Element = class Element {};
+  const makeNode = () => {
+    const cls = new Set();
+    const attrs = new Map();
+    const listeners = new Map();
+    return {
+      style: { transform: '' },
+      classList: {
+        add: (...ks) => ks.forEach((k) => cls.add(k)),
+        remove: (...ks) => ks.forEach((k) => cls.delete(k)),
+        toggle: (k, f) => (f === undefined ? (cls.has(k) ? (cls.delete(k), false) : (cls.add(k), true)) : (f ? cls.add(k) : cls.delete(k), Boolean(f))),
+        contains: (k) => cls.has(k)
+      },
+      setAttribute: (k, v) => attrs.set(k, String(v)),
+      getAttribute: (k) => attrs.get(k) ?? null,
+      querySelectorAll: () => [],
+      addEventListener: (t, fn) => {
+        if (!listeners.has(t)) listeners.set(t, []);
+        listeners.get(t).push(fn);
+      },
+      emit: (t, ev = {}) => {
+        for (const fn of listeners.get(t) || []) fn({ preventDefault() {}, stopPropagation() {}, ...ev });
+      },
+      hasPointerCapture: () => false,
+      setPointerCapture() {},
+      releasePointerCapture() {}
+    };
+  };
+
+  const winListeners = new Map();
+  const prevAdd = window.addEventListener;
+  window.addEventListener = (t, fn) => {
+    if (!winListeners.has(t)) winListeners.set(t, []);
+    winListeners.get(t).push(fn);
+  };
+  const emitWin = (t, ev = {}) => {
+    for (const fn of winListeners.get(t) || []) fn({ preventDefault() {}, stopPropagation() {}, ...ev });
+  };
+
+  const clockPusher = makeNode();
+  const toasts = [];
+  const haptics = [];
+  let tapperOpens = 0;
+  window.navigator.vibrate = (ms) => { haptics.push(ms); return true; };
+
+  const clockCtrl = window.TapeBeta.clock.createClockController({
+    el: {
+      analogClock: makeNode(), clockFace: makeNode(), clockHandH: makeNode(), clockHandM: makeNode(),
+      clockSegH: makeNode(), clockSegM: makeNode(), clockHandHOffset: makeNode(), clockHandMOffset: makeNode(),
+      clockCrown: makeNode(), clockPusher, ambientWidgets: makeNode(), eqPad: makeNode()
+    },
+    ICONS: {},
+    state: { curVolume: 1, bgNoiseOn: false, bgNoiseVol: 0.35, ambient: { purr: { on: false, vol: 0.35 }, fire: { on: false, vol: 0.35 } } },
+    ui: { showToast: (msg) => toasts.push(msg) },
+    library: { savePrefs() {} },
+    timers: { formatStopwatch: (sec) => `${sec}s` },
+    sound: { getSharedAudioCtx: () => null, rampAudioVolume() {}, showSheetPulse() {} },
+    player: { getTargetAudioVolume: () => 1, setMinimalView() {}, setUiHidden() {} },
+    tapper: { open: () => { tapperOpens++; } }
+  });
+  clockCtrl.bindEvents();
+  window.addEventListener = prevAdd;
+
+  // 1. Releasing before 450ms does not open Tapper
+  clockPusher.emit('pointerdown', { pointerId: 1, pointerType: 'touch', button: 0, clientX: 200, clientY: 200 });
+  advanceTime(400);
+  emitWin('pointerup', { pointerId: 1, pointerType: 'touch', button: 0, clientX: 200, clientY: 200 });
+  clockPusher.emit('click');
+  assert.equal(tapperOpens, 0);
+  assert.equal(clockCtrl.getState().elapsedStartMs, 0);
+
+  // 2. Holding hidden pusher for 450ms opens Tapper, pulses haptic(12), emits no Away toast, suppresses click
+  clockPusher.classList.remove('shown');
+  clockCtrl.recordAwayDuration(20 * 60);
+  toasts.length = 0;
+  haptics.length = 0;
+  clockPusher.emit('pointerdown', { pointerId: 2, pointerType: 'touch', button: 0, clientX: 200, clientY: 200 });
+  advanceTime(450);
+  assert.equal(tapperOpens, 1);
+  assert.deepEqual(haptics, [12]);
+  emitWin('pointerup', { pointerId: 2, pointerType: 'touch', button: 0, clientX: 200, clientY: 200 });
+  clockPusher.emit('click');
+  assert.equal(toasts.length, 0, 'hold must not emit Away toast');
+  assert.equal(clockCtrl.getState().elapsedStartMs, 0, 'hold must not start interval');
+  advanceTime(1);
+
+  // 3. Holding while elapsed interval is running opens Tapper without modifying elapsedStartMs or arming reset
+  clockCtrl.startElapsedInterval(window.Date.now(), { announce: false });
+  const runningStart = clockCtrl.getState().elapsedStartMs;
+  toasts.length = 0;
+  clockPusher.emit('pointerdown', { pointerId: 3, pointerType: 'touch', button: 0, clientX: 200, clientY: 200 });
+  advanceTime(450);
+  emitWin('pointerup', { pointerId: 3, pointerType: 'touch', button: 0, clientX: 200, clientY: 200 });
+  clockPusher.emit('click');
+  assert.equal(tapperOpens, 2);
+  assert.equal(clockCtrl.getState().elapsedStartMs, runningStart);
+  assert.equal(toasts.length, 0, 'post-hold click must not arm/reset running interval');
+  clockCtrl.stopElapsedInterval(false);
+  advanceTime(1);
+
+  // 4. Dragging >= 10px before 450ms cancels hold and rewinds interval without opening Tapper
+  clockPusher.emit('pointerdown', { pointerId: 4, pointerType: 'touch', button: 0, clientX: 200, clientY: 200 });
+  advanceTime(200);
+  emitWin('pointermove', { pointerId: 4, pointerType: 'touch', clientX: 185, clientY: 175 });
+  advanceTime(300);
+  emitWin('pointerup', { pointerId: 4, pointerType: 'touch', clientX: 185, clientY: 175 });
+  assert.equal(tapperOpens, 2, 'drag must cancel pusher hold');
+  assert.ok(clockCtrl.getState().elapsedStartMs > 0, 'drag must rewind/start interval');
 });

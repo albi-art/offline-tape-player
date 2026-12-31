@@ -17,6 +17,7 @@
   const CAL_PREVIEW_MS = 2400;
   const SWIPE_ACTIVATE_PX = 10;
   const PUSHER_CANCEL_ARM_MS = 2500;
+  const PUSHER_HOLD_MS = 450;
   const PUSHER_DRAG_PX = 10;
   const PUSHER_STEP_PX = 18;
   const PUSHER_STEP_MINS = 10;
@@ -174,8 +175,8 @@
       }
       if (el.clockPusher) {
         const tip = seg.active
-          ? `Elapsed: ${formatElapsedDuration(seg.elapsedMs)} · 2× Tap: Reset`
-          : 'Tap: Start (W) · Drag: -10..60m';
+          ? `Elapsed: ${formatElapsedDuration(seg.elapsedMs)} · 2× Tap: Reset · Hold: Presence`
+          : 'Tap: Start (W) · Drag: -10..60m · Hold: Presence';
         if (ctx.ui?.setTip) ctx.ui.setTip(el.clockPusher, tip);
         else el.clockPusher.setAttribute?.('data-tip', tip);
         el.clockPusher.setAttribute?.('aria-label', tip);
@@ -337,11 +338,16 @@
     const isPurrCatVisible = () => Boolean(s?.ambient?.purr?.on) && purrCatPreferred && !medCtrl.isOn() && !alarmCtrl.isBusy();
 
     function syncAmbientClockShell() {
-      const showCat = isPurrCatVisible();
-      const showClock = analogClockOn && !showCat;
+      const launcherVisible = Boolean(el.launcher && !el.launcher.classList.contains('hidden'));
+      const showTapper = Boolean(ctx.tapper?.isWidgetOpen?.()) && !launcherVisible && !medCtrl.isOn() && !alarmCtrl.isBusy();
+      if (!showTapper && ctx.tapper?.isWidgetOpen?.()) ctx.tapper?.closeWidget?.(true);
+      const showCat = !showTapper && isPurrCatVisible();
+      const showClock = !showTapper && analogClockOn && !showCat;
       el.purrCat?.classList.toggle('visible', showCat);
       el.analogClock?.classList.toggle('visible', showClock);
-      el.ambientWidgets?.classList.toggle('has-widget', showClock || showCat);
+      el.tapperWidget?.classList.toggle('visible', showTapper);
+      el.tapperWidget?.setAttribute?.('aria-hidden', showTapper ? 'false' : 'true');
+      el.ambientWidgets?.classList.toggle('has-widget', showClock || showCat || showTapper);
       if (!showClock && !showCat) closeClockEqPad();
       if (!showClock) {
         alarmCtrl.hideClockCrown();
@@ -351,7 +357,6 @@
         startAnalogClockLoop();
       }
       if (!showClock && medCtrl.isOn()) medCtrl.setClockBreath(false);
-      const launcherVisible = Boolean(el.launcher && !el.launcher.classList.contains('hidden'));
       document.body?.classList?.toggle('launcher-meditation', medCtrl.isOn() && launcherVisible);
       if (el.launcherMeditationBtn) {
         const medLabel = medCtrl.isOn() ? 'Stop Meditation (Shift+M)' : 'Meditation (Shift+M)';
@@ -361,6 +366,7 @@
         el.launcherMeditationBtn.setAttribute('data-tip', medLabel);
       }
       syncCompactClockSlot();
+      ctx.syncRoomHash?.();
     }
 
     const medCtrl = createMeditationController({
@@ -386,6 +392,7 @@
 
     /** @param {boolean} isOn */
     function onPurrChange(isOn) {
+      if (isOn) ctx.tapper?.closeWidget?.(true);
       purrCatResume = false;
       purrCatPreferred = isOn ? (!medCtrl.isOn() && !alarmCtrl.isBusy()) : false;
       syncAmbientClockShell();
@@ -393,6 +400,7 @@
 
     /** @param {boolean} next @param {boolean} [persist] */
     function setAnalogClock(next, persist = true) {
+      ctx.tapper?.closeWidget?.(true);
       analogClockOn = Boolean(next);
       purrCatPreferred = false;
       purrCatResume = false;
@@ -413,6 +421,7 @@
 
     function showPurrCat() {
       if (!Boolean(s?.ambient?.purr?.on) || medCtrl.isOn() || alarmCtrl.isBusy()) return;
+      ctx.tapper?.closeWidget?.(true);
       purrCatResume = false;
       purrCatPreferred = true;
       syncAmbientClockShell();
@@ -544,10 +553,14 @@
       bindHoldAction(el.reelL, {
         delayMs: 400,
         holdClass: false,
-        onClick: () => (isPurrCatVisible() ? setAnalogClock(true, true) : setAnalogClock(!analogClockOn, true)),
+        onClick: () => (isPurrCatVisible() || ctx.tapper?.isWidgetOpen?.() ? setAnalogClock(true, true) : setAnalogClock(!analogClockOn, true)),
         onHold: () => {
           if (!analogClockOn) { showToast('Turn on Clock first'); return; }
           setCalendarScale(!calendarOn, true);
+        },
+        onSwipeUp: () => {
+          if (!analogClockOn) setAnalogClock(true, true);
+          medCtrl.setClockBreath(!medCtrl.isOn(), true);
         }
       });
 
@@ -795,12 +808,16 @@
         let pusherStartX = 0;
         let pusherStartY = 0;
         let pusherDragged = false;
+        let pusherHoldFired = false;
         let pusherWasRunning = false;
         let pusherWasShownOnDown = false;
         let pusherNowMs = 0;
         let pusherMins = 0;
         let pusherWheelMins = 0;
         let suppressPusherClick = false;
+        const clearPusherHold = () => {
+          timers.clear('pusherHold');
+        };
         const scheduleClearSuppress = () => {
           timers.set('pusherSuppress', () => { suppressPusherClick = false; }, 0);
         };
@@ -821,20 +838,33 @@
           pusherStartX = e.clientX || 0;
           pusherStartY = e.clientY || 0;
           pusherDragged = false;
+          pusherHoldFired = false;
+          suppressPusherClick = false;
+          clearPusherHold();
           pusherWasRunning = elapsedStartMs > 0;
           pusherWasShownOnDown = el.clockPusher.classList.contains('shown');
           pusherNowMs = Date.now();
           pusherMins = 0;
           alarmCtrl.showClockCrown(0, 'pusher');
+          timers.set('pusherHold', () => {
+            if (pusherPointerId !== pid || pusherDragged) return;
+            pusherHoldFired = true;
+            suppressPusherClick = true;
+            pulseHaptic(12);
+            alarmCtrl.showClockCrown(2500, 'pusher');
+            ctx.tapper?.open?.();
+          }, PUSHER_HOLD_MS);
           try { el.clockPusher.setPointerCapture?.(pid); } catch {}
         });
         const handlePusherMove = (/** @type {PointerEvent} */ e) => {
           if (pusherPointerId === -1 || (e.pointerId ?? 0) !== pusherPointerId) return;
+          if (pusherHoldFired) return;
           const dx = (e.clientX || 0) - pusherStartX;
           const dy = (e.clientY || 0) - pusherStartY;
           const justStarted = !pusherDragged;
           if (justStarted) {
             if (Math.hypot(dx, dy) < PUSHER_DRAG_PX) return;
+            clearPusherHold();
             if (pusherWasRunning) {
               suppressPusherClick = true;
               return;
@@ -860,13 +890,20 @@
         const finishPusherPointer = (/** @type {PointerEvent} */ e, /** @type {boolean} */ cancelled) => {
           const pid = e.pointerId ?? 0;
           if (pusherPointerId === -1 || pid !== pusherPointerId) return;
+          clearPusherHold();
+          const wasHold = pusherHoldFired;
           const wasDragged = pusherDragged;
           const commitMins = pusherMins;
           pusherPointerId = -1;
+          pusherHoldFired = false;
           pusherDragged = false;
           pusherMins = 0;
           el.clockPusher?.classList.remove('dragging');
           try { if (el.clockPusher?.hasPointerCapture?.(pid)) el.clockPusher.releasePointerCapture(pid); } catch {}
+          if (wasHold) {
+            scheduleClearSuppress();
+            return;
+          }
           if (wasDragged) {
             if (!cancelled && commitMins > 0) {
               rewindElapsedInterval(commitMins, Date.now());

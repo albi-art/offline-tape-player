@@ -1666,6 +1666,20 @@ test('[beta/index.html] swipe up anywhere on player card opens playlist includin
   dispatchCard('pointermove', { target: api.el.playerCard, pointerId: 4, pointerType: 'mouse', buttons: 1, clientX: 140, clientY: 400 });
   assert.equal(playlistOpens, 3);
 
+  // 3b. Swiping up on #reelL or #reelR must not open playlist
+  const reelLTarget = Object.assign(new window.Element(), {
+    closest: (sel) => (sel.includes('#reelL') ? reelLTarget : null)
+  });
+  dispatchCard('pointerdown', { target: reelLTarget, pointerId: 6, pointerType: 'touch', button: 0, clientX: 160, clientY: 460 });
+  dispatchCard('pointermove', { target: api.el.playerCard, pointerId: 6, pointerType: 'touch', button: 0, clientX: 160, clientY: 400 });
+  assert.equal(playlistOpens, 3);
+  const reelRTarget = Object.assign(new window.Element(), {
+    closest: (sel) => (sel.includes('#reelR') ? reelRTarget : null)
+  });
+  dispatchCard('pointerdown', { target: reelRTarget, pointerId: 7, pointerType: 'touch', button: 0, clientX: 380, clientY: 460 });
+  dispatchCard('pointermove', { target: api.el.playerCard, pointerId: 7, pointerType: 'touch', button: 0, clientX: 380, clientY: 400 });
+  assert.equal(playlistOpens, 3);
+
   // 4. Lost pointerup on an overlay must not trigger swipe on subsequent mouse hover (buttons: 0)
   dispatchCard('pointerdown', { pointerId: 5, pointerType: 'mouse', button: 0, clientX: 220, clientY: 460 });
   dispatchCard('pointermove', { pointerId: 5, pointerType: 'mouse', buttons: 0, clientX: 220, clientY: 400 });
@@ -2477,7 +2491,7 @@ test('[beta/index.html] Launcher quick bar places Meditation right of Jam and su
   assert.match(quickHtml, /stroke-dasharray="2\.5 2\.5"/);
 
   const baseCss = readRepoFile('beta/css/base.css');
-  assert.match(baseCss, /\.launcher-quick-bar\s*\{/);
+  assert.match(baseCss, /\.launcher-quick-bar\s*\{[^}]*flex-direction:\s*column;/);
   assert.match(baseCss, /body\.launcher-meditation\s+\.fullscreen-open-btn/);
   assert.match(baseCss, /body\.launcher-meditation\s+\.launcher-quick-bar/);
   assert.match(baseCss, /body\.meditation-bg\s+\.fullscreen-launcher\s*\{\s*background-color:\s*#000000;/);
@@ -3318,4 +3332,719 @@ test('[beta/index.html] findActiveTimestampEl selects largest timestamp <= curSe
   assert.equal(largeBtns[9].textContent, '09:00');
   assert.equal(smallBtns[1].classList.contains('clean-idx'), false);
   assert.equal(smallBtns[1].getAttribute('aria-label'), null);
+});
+
+test('[beta/index.html] tapper overlay uses mod-10 pentatonic, vertical decimal abacus columns, /m /h /d rates, approx avg, tape_tapper persistence, two-tap reset, and mobile hint', () => {
+  const html = readRepoFile('beta/index.html');
+  const quickMatch = html.match(/id="launcherQuickBar"[\s\S]*?<\/div>/);
+  assert.ok(quickMatch);
+  const qh = quickMatch[0];
+  assert.ok(qh.indexOf('id="launcherMeditationBtn"') < qh.indexOf('id="launcherTapperBtn"'), 'Expected #launcherTapperBtn after #launcherMeditationBtn');
+  const infoMatch = html.match(/class="info-footer-left"[\s\S]*?<\/div>/);
+  assert.ok(infoMatch);
+  const ih = infoMatch[0];
+  assert.ok(ih.indexOf('id="infoMeditationBtn"') < ih.indexOf('id="infoTapperBtn"'), 'Expected #infoTapperBtn after #infoMeditationBtn');
+  assert.match(html, /id="tapperOverlay"/);
+
+  const tapperSource = readRepoFile('beta/js/player/tapper.js');
+  assert.doesNotMatch(tapperSource, /\bsetInterval\s*\(/, 'tapper.js must not use setInterval');
+  assert.doesNotMatch(tapperSource, /\brequestAnimationFrame\s*\(/, 'tapper.js must not use requestAnimationFrame');
+
+  const overlaysCss = readRepoFile('beta/css/overlays.css');
+  assert.match(overlaysCss, /\.tapper-overlay\s*\{/);
+  assert.match(overlaysCss, /\.tapper-exit-btn\s*\{\s*left:\s*36px;\s*\}/);
+  assert.doesNotMatch(overlaysCss, /\.tapper-stats-btn\b/);
+  assert.match(overlaysCss, /\.tapper-reset-btn\s*\{\s*right:\s*36px;\s*\}/);
+  assert.match(overlaysCss, /\.tapper-reset-btn\.armed\s*\{/);
+  assert.match(overlaysCss, /\.tapper-stats\s*\{/);
+  assert.doesNotMatch(overlaysCss, /\.tapper-count\b/);
+  assert.match(overlaysCss, /\.tapper-abacus\s*\{[^}]*flex-direction:\s*row-reverse;/);
+  assert.match(overlaysCss, /\.tapper-col\s*\{[^}]*flex-direction:\s*column-reverse;/);
+  assert.match(overlaysCss, /\.tapper-col-ones\s+\.tapper-unit\s*\{[^}]*border-radius:\s*999px;/);
+  assert.match(overlaysCss, /\.tapper-unit\s*\{[^}]*var\(--place/);
+  assert.match(overlaysCss, /body\.tapper-open\s+\.toast/);
+  assert.ok(overlaysCss.includes('body.tapper-open .toast.show'));
+  assert.ok(overlaysCss.includes(':not(.tapper-open):not(.launcher-meditation):has(.fullscreen-launcher:not(.hidden)) .toast'));
+  assert.ok(overlaysCss.includes('body.tapper-open .toast-recall-dot'));
+  assert.match(overlaysCss, /\.tapper-interval\s*\{/);
+  assert.match(overlaysCss, /prefers-reduced-motion:\s*reduce/);
+
+  const { window, advanceTime } = loadPlayerModule('beta/index.html');
+  window.Element = class Element {};
+  window.HTMLElement = class HTMLElement {};
+  let coarse = false;
+  window.matchMedia = (q) => ({ matches: q.includes('pointer: coarse') ? coarse : false });
+
+  const {
+    TAPPER_CYCLE,
+    noteFreqForStep,
+    computeAvgIntervalMs,
+    formatTapperInterval,
+    formatTapperElapsed,
+    isTapperExpired,
+    getVisibleTapperUnits,
+    computeLiveRatePerSec,
+    formatTapperRate,
+    createTapperController
+  } = window.TapeBeta.tapper;
+  assert.equal(TAPPER_CYCLE, 10);
+
+  // 1. 2-octave pentatonic scale ascends monotonically over 10 notes (C4 -> A5) and wraps mod 10
+  const freqs = Array.from({ length: 10 }, (_, i) => noteFreqForStep(i));
+  for (let i = 1; i < freqs.length; i++) {
+    assert.ok(freqs[i] > freqs[i - 1], `note ${i} must be higher than note ${i - 1}`);
+  }
+  assert.ok(Math.abs(freqs[0] - 261.6256) < 0.05, 'step 0 is C4');
+  assert.ok(Math.abs(freqs[5] - freqs[0] * 2) < 0.05, 'step 5 is C5 (half-ten octave jump)');
+  assert.ok(Math.abs(noteFreqForStep(10) - freqs[0]) < 0.001, 'step 10 wraps to step 0');
+
+  // 2. Tap rate: <2 taps => 0, computed strictly across taps with zero idle decay
+  assert.equal(computeLiveRatePerSec(0, 0, 0), 0);
+  assert.equal(computeLiveRatePerSec(1, 1000, 1000), 0);
+  assert.ok(Math.abs(computeLiveRatePerSec(4, 0, 1500) - 2) < 0.001);
+  assert.ok(Math.abs(computeLiveRatePerSec(3, 1000, 5000) - 0.5) < 0.001);
+
+  // 3. Floored /m /h /d formatting: exact up to 100, then >100..>900, >1k..>900k, >1m..>900m
+  assert.deepEqual({ ...formatTapperRate(0) }, { perMin: '0', perHour: '0', perDay: '0', activeUnit: 'd' });
+  assert.deepEqual({ ...formatTapperRate(2) }, { perMin: '>100', perHour: '>7k', perDay: '>100k', activeUnit: 'm' });
+  assert.deepEqual({ ...formatTapperRate(0.01) }, { perMin: '0', perHour: '36', perDay: '>800', activeUnit: 'h' });
+  assert.deepEqual({ ...formatTapperRate(1 / 7200) }, { perMin: '0', perHour: '0', perDay: '12', activeUnit: 'd' });
+  assert.equal(formatTapperRate(100 / 60).perMin, '100');
+  assert.equal(formatTapperRate(101 / 60).perMin, '>100');
+  assert.equal(formatTapperRate(250 / 60).perMin, '>200');
+  assert.equal(formatTapperRate(999 / 60).perMin, '>900');
+  assert.equal(formatTapperRate(1000 / 60).perMin, '>1k');
+  assert.equal(formatTapperRate(10000 / 60).perMin, '>10k');
+  assert.equal(formatTapperRate(25000 / 60).perMin, '>20k');
+  assert.equal(formatTapperRate(150000 / 60).perMin, '>100k');
+  assert.equal(formatTapperRate(250000 / 60).perMin, '>200k');
+  assert.equal(formatTapperRate(950000 / 60).perMin, '>900k');
+  assert.equal(formatTapperRate(1500000 / 60).perMin, '>1m');
+  assert.equal(formatTapperRate(25000000 / 60).perMin, '>20m');
+  assert.equal(formatTapperRate(250000000 / 60).perMin, '>200m');
+  assert.equal(formatTapperRate(950000000 / 60).perMin, '>900m');
+  const M = 60000;
+  const H = 3600000;
+  const D = 86400000;
+  assert.equal(formatTapperElapsed(0), '—');
+  assert.equal(formatTapperElapsed(5000), '<1m');
+  assert.equal(formatTapperElapsed(M), '1m');
+  assert.equal(formatTapperElapsed(9 * M + 59000), '9m');
+  assert.equal(formatTapperElapsed(14 * M), '10m');
+  assert.equal(formatTapperElapsed(25 * M), '20m');
+  assert.equal(formatTapperElapsed(59 * M), '50m');
+  assert.equal(formatTapperElapsed(60 * M), '1h');
+  assert.equal(formatTapperElapsed(89 * M), '1h');
+  assert.equal(formatTapperElapsed(90 * M), '1.5h');
+  assert.equal(formatTapperElapsed(23 * H + 45 * M), '23.5h');
+  assert.equal(isTapperExpired(0, D), false);
+  assert.equal(isTapperExpired(1000, 1000 + D - 1), false);
+  assert.equal(isTapperExpired(1000, 1000 + D), true);
+  assert.equal(isTapperExpired(1000, 1000 + D + 5000), true);
+  assert.deepEqual([...getVisibleTapperUnits(0)], ['m']);
+  assert.deepEqual([...getVisibleTapperUnits(59 * M)], ['m']);
+  assert.deepEqual([...getVisibleTapperUnits(H)], ['h', 'm']);
+  assert.deepEqual([...getVisibleTapperUnits(H + 59 * M)], ['h', 'm']);
+  assert.deepEqual([...getVisibleTapperUnits(2 * H)], ['h']);
+  assert.deepEqual([...getVisibleTapperUnits(5 * H + 59 * M)], ['h']);
+  assert.deepEqual([...getVisibleTapperUnits(6 * H)], ['d', 'h']);
+  assert.deepEqual([...getVisibleTapperUnits(23 * H + 59 * M)], ['d', 'h']);
+
+  // 4. Average interval human rounding & '~' approximation
+  assert.equal(computeAvgIntervalMs(0, 0, 0), 0);
+  assert.equal(computeAvgIntervalMs(1, 1000, 1000), 0);
+  assert.equal(computeAvgIntervalMs(4, 0, 1500), 500);
+  assert.equal(computeAvgIntervalMs(3, 0, 1000), 500);
+  assert.equal(formatTapperInterval(0), '—');
+  assert.equal(formatTapperInterval(420), '<1s');
+  assert.equal(formatTapperInterval(42000), '42s');
+  assert.equal(formatTapperInterval(60000), '1m');
+  assert.equal(formatTapperInterval(75000), '~1m');
+  assert.equal(formatTapperInterval(75 * 60000), '~1h');
+  assert.equal(formatTapperInterval(90 * 60000), '1.5h');
+  assert.equal(formatTapperInterval(95 * 60000), '~1.5h');
+
+  // 5. Controller DOM, progressive abacus, mod-10 haptics, persistence, two-tap reset, mobile hint
+  const makeNode = (tag = 'div') => {
+    const cls = new Set();
+    const attrs = new Map();
+    const styleProps = new Map();
+    const listeners = new Map();
+    const node = {
+      tagName: tag.toUpperCase(),
+      className: '',
+      id: '',
+      textContent: '',
+      innerHTML: '',
+      children: [],
+      style: {
+        setProperty: (k, v) => styleProps.set(k, String(v)),
+        getPropertyValue: (k) => styleProps.get(k) ?? ''
+      },
+      classList: {
+        add: (...ks) => ks.forEach((k) => k.split(/\s+/).filter(Boolean).forEach((x) => cls.add(x))),
+        remove: (...ks) => ks.forEach((k) => k.split(/\s+/).filter(Boolean).forEach((x) => cls.delete(x))),
+        toggle: (k, f) => (f === undefined ? (cls.has(k) ? (cls.delete(k), false) : (cls.add(k), true)) : (f ? cls.add(k) : cls.delete(k), Boolean(f))),
+        contains: (k) => cls.has(k)
+      },
+      setAttribute: (k, v) => attrs.set(k, String(v)),
+      getAttribute: (k) => attrs.get(k) ?? null,
+      append: (...els) => { node.children.push(...els); },
+      replaceChildren: (...els) => { node.children = [...els]; },
+      addEventListener: (t, fn) => { if (!listeners.has(t)) listeners.set(t, []); listeners.get(t).push(fn); },
+      emit: (t, ev = {}) => { for (const fn of listeners.get(t) || []) fn({ preventDefault() {}, stopPropagation() {}, ...ev }); }
+    };
+    return node;
+  };
+  const prevCreateEl = window.document.createElement;
+  window.document.createElement = (tag) => makeNode(tag);
+
+  const oscFreqs = [];
+  const haptics = [];
+  const toasts = [];
+  window.navigator.vibrate = (p) => { haptics.push(p); return true; };
+  const fakeAc = {
+    state: 'running',
+    currentTime: 0,
+    destination: {},
+    createOscillator: () => ({
+      type: 'sine',
+      frequency: { setValueAtTime: (f) => { oscFreqs.push(f); } },
+      connect() {},
+      start() {},
+      stop() {}
+    }),
+    createGain: () => ({
+      gain: {
+        setValueAtTime() {},
+        linearRampToValueAtTime() {},
+        exponentialRampToValueAtTime() {}
+      },
+      connect() {}
+    })
+  };
+
+  window.localStorage.removeItem('tape_tapper');
+  const tapperOverlay = makeNode('div');
+  const launcherTapperBtn = makeNode('button');
+  const infoTapperBtn = makeNode('button');
+  const makeCtrl = () => createTapperController({
+    el: { tapperOverlay, launcherTapperBtn, infoTapperBtn, jamOverlay: makeNode('div') },
+    KEYS: { tapper: 'tape_tapper' },
+    sound: { getSharedAudioCtx: () => fakeAc },
+    ui: { hideTooltip() {}, showToast: (m) => toasts.push(m) },
+    setSheets() {}
+  });
+  const ctrl = makeCtrl();
+  ctrl.init();
+  assert.equal(ctrl.tap(), null, 'ignores taps while closed');
+
+  ctrl.open();
+  assert.equal(tapperOverlay.classList.contains('open'), true);
+  assert.equal(window.document.body.classList.contains('tapper-open'), true);
+  const stage = tapperOverlay.children[0];
+  assert.equal(tapperOverlay.children.length, 3, 'overlay has stage, exit, and reset only (no stats button)');
+  const hero = stage.children[0];
+  const abacus = hero.children[1];
+  const statsEl = stage.children[1];
+  const statsInner = statsEl.children[0];
+  const ratesEl = statsInner.children[0];
+  const rateUnitsVisible = (rEl) => rEl.children.filter((c) => !c.classList.contains('hidden')).map((c) => c.getAttribute('data-unit'));
+  assert.deepEqual(ratesEl.children.map((c) => c.getAttribute('data-unit')), ['d', 'h', 'm']);
+  assert.deepEqual(rateUnitsVisible(ratesEl), ['m'], 'only /m visible before 1h');
+
+  const elapsedNode = statsInner.children[2];
+  const hintNode = stage.children[2];
+  assert.equal(statsEl.className, 'tapper-stats');
+  assert.equal(statsEl.classList.contains('open'), false, 'stats start hidden');
+  assert.equal(ctrl.getState().statsOpen, false);
+  assert.equal(statsEl.getAttribute('aria-hidden'), 'true');
+  assert.equal(abacus.className, 'tapper-abacus');
+  assert.equal(abacus.getAttribute('aria-label'), '0');
+  const visibleCols = (elA) => elA.children.filter((c) => c.classList.contains('visible')).length;
+  assert.equal(visibleCols(abacus), 1, 'starts with ones column visible');
+  assert.equal(abacus.children.length, 2, 'keeps one hidden lookahead column for smooth reveal');
+  assert.equal(abacus.children[1].getAttribute('aria-hidden'), 'true');
+  const onesCol = abacus.children[0];
+  assert.equal(onesCol.getAttribute('data-place'), '0');
+  assert.equal(onesCol.style.getPropertyValue('--place'), '0');
+  assert.equal(onesCol.classList.contains('visible'), true);
+  assert.equal(elapsedNode.children[0].textContent, '—');
+  assert.equal(hintNode.textContent, 'tap anywhere · space · s stats · enter reset · esc');
+
+  // Swipe up opens stats without tapping; swipe down closes stats without tapping
+  tapperOverlay.emit('pointerdown', { pointerId: 1, pointerType: 'touch', clientX: 100, clientY: 300, target: stage });
+  tapperOverlay.emit('pointermove', { pointerId: 1, pointerType: 'touch', clientX: 100, clientY: 250 });
+  tapperOverlay.emit('pointerup', { pointerId: 1, pointerType: 'touch', clientX: 100, clientY: 250 });
+  assert.equal(ctrl.getState().statsOpen, true, 'swipe up opens stats');
+  assert.equal(statsEl.classList.contains('open'), true);
+  assert.equal(statsEl.getAttribute('aria-hidden'), 'false');
+  assert.equal(ctrl.getState().count, 0, 'swipe up must not increment count');
+
+  tapperOverlay.emit('pointerdown', { pointerId: 2, pointerType: 'touch', clientX: 100, clientY: 250, target: stage });
+  tapperOverlay.emit('pointermove', { pointerId: 2, pointerType: 'touch', clientX: 100, clientY: 300 });
+  tapperOverlay.emit('pointerup', { pointerId: 2, pointerType: 'touch', clientX: 100, clientY: 300 });
+  assert.equal(ctrl.getState().statsOpen, false, 'swipe down closes stats');
+  assert.equal(statsEl.classList.contains('open'), false);
+  assert.equal(statsEl.getAttribute('aria-hidden'), 'true');
+  assert.equal(ctrl.getState().count, 0, 'swipe down must not increment count');
+
+  // Normal pointer tap increments count
+  tapperOverlay.emit('pointerdown', { pointerId: 3, pointerType: 'touch', clientX: 100, clientY: 300, target: stage });
+  tapperOverlay.emit('pointerup', { pointerId: 3, pointerType: 'touch', clientX: 100, clientY: 300 });
+  assert.equal(ctrl.getState().count, 1, 'normal pointer tap increments count');
+  advanceTime(500);
+
+  // Taps 2..11: 11th wraps back to step 0 (C4) with accent haptic & adds tens column to the left
+  for (let i = 1; i < 11; i++) {
+    const res = ctrl.tap();
+    assert.equal(res.count, i + 1);
+    assert.equal(res.stepIdx, i % 10);
+    if (i < 10) advanceTime(500);
+  }
+  const fundFreqs = oscFreqs.filter((_, idx) => idx % 2 === 0);
+  assert.equal(fundFreqs.length, 11);
+  assert.ok(Math.abs(fundFreqs[10] - fundFreqs[0]) < 0.001, 'tap 11 wraps to C4');
+  assert.equal(haptics.filter((v) => v === 6).length, 10, 'normal taps pulse 6ms');
+  assert.equal(haptics[haptics.length - 1], 12, 'new ten gets accent haptic');
+  assert.equal(visibleCols(abacus), 2, 'tens column appears at 10+');
+  assert.equal(abacus.children[2].getAttribute('aria-hidden'), 'true');
+  assert.equal(abacus.getAttribute('aria-label'), '11');
+  const tensCol = abacus.children[1];
+  assert.equal(tensCol.getAttribute('data-place'), '1');
+  assert.equal(tensCol.style.getPropertyValue('--place'), '1');
+  assert.equal(tensCol.classList.contains('visible'), true);
+  assert.equal(tensCol.children[0].children[0].classList.contains('filled'), true);
+  assert.equal(onesCol.children[0].children[0].classList.contains('filled'), true);
+  const rateBeforeIdle = ctrl.getState().ratePerSec;
+  assert.ok(Math.abs(ctrl.getState().avgIntervalMs - 500) < 0.01);
+  assert.equal(elapsedNode.children[0].textContent, '<1m');
+  advanceTime(60000);
+  assert.equal(ctrl.getState().ratePerSec, rateBeforeIdle, 'ratePerSec does not decay while idle');
+  assert.ok(Math.abs(ctrl.getState().avgIntervalMs - 500) < 0.01, 'avgIntervalMs does not decay while idle');
+  assert.equal(elapsedNode.children[0].textContent, '<1m', 'elapsed duration does not tick while idle');
+  advanceTime(9 * 60000);
+  assert.equal(elapsedNode.children[0].textContent, '<1m', 'elapsed still unchanged before next tap');
+  ctrl.tap();
+  assert.equal(elapsedNode.children[0].textContent, '10m', 'elapsed updates strictly on tap');
+  assert.deepEqual(rateUnitsVisible(ratesEl), ['m']);
+  advanceTime(50 * M);
+  ctrl.tap();
+  assert.deepEqual(rateUnitsVisible(ratesEl), ['h', 'm'], '1h-2h shows /h and /m');
+  advanceTime(H);
+  ctrl.tap();
+  assert.deepEqual(rateUnitsVisible(ratesEl), ['h'], '2h-6h shows only /h');
+  advanceTime(4 * H);
+  ctrl.tap();
+  assert.deepEqual(rateUnitsVisible(ratesEl), ['d', 'h'], '6h+ shows /d and /h');
+
+  // Tap to 100 adds hundreds column
+  for (let i = ctrl.getState().count; i < 100; i++) ctrl.tap();
+  assert.equal(visibleCols(abacus), 3, 'hundreds column appears at 100+');
+  assert.equal(abacus.children[3].getAttribute('aria-hidden'), 'true');
+  const hundredsCol = abacus.children[2];
+  assert.equal(hundredsCol.getAttribute('data-place'), '2');
+  assert.equal(hundredsCol.style.getPropertyValue('--place'), '2');
+  assert.equal(hundredsCol.classList.contains('visible'), true);
+  assert.equal(hundredsCol.children[0].children[0].classList.contains('filled'), true);
+  const saved = JSON.parse(window.localStorage.getItem('tape_tapper'));
+  assert.deepEqual(Object.keys(saved).sort(), ['c', 'f', 'l'], 'tape_tapper stores only { c, f, l }');
+  assert.equal(saved.c, 100);
+  assert.ok(saved.f > 0 && saved.l >= saved.f);
+
+  // Tap to 1000 adds thousands column (ones/tens/hundreds reset to 0); 1100 lights hundreds slot 0 too
+  for (let i = 100; i < 1000; i++) ctrl.tap();
+  assert.equal(visibleCols(abacus), 4, 'thousands column appears at 1000+');
+  assert.equal(abacus.children[4].getAttribute('aria-hidden'), 'true');
+  const thousandsCol = abacus.children[3];
+  assert.equal(thousandsCol.getAttribute('data-place'), '3');
+  assert.equal(thousandsCol.style.getPropertyValue('--place'), '3');
+  assert.equal(thousandsCol.classList.contains('visible'), true);
+  assert.equal(thousandsCol.children[0].children[0].classList.contains('filled'), true);
+  assert.equal(hundredsCol.children[0].children[0].classList.contains('filled'), false);
+  assert.equal(tensCol.children[0].children[0].classList.contains('filled'), false);
+  assert.equal(onesCol.children[0].children[0].classList.contains('filled'), false);
+  for (let i = 1000; i < 1100; i++) ctrl.tap();
+  assert.equal(thousandsCol.children[0].children[0].classList.contains('filled'), true);
+  assert.equal(hundredsCol.children[0].children[0].classList.contains('filled'), true);
+
+  // Close preserves localStorage & mobile hint is strictly 'tap anywhere'
+  ctrl.close();
+  assert.equal(tapperOverlay.classList.contains('open'), false);
+  assert.equal(window.document.body.classList.contains('tapper-open'), false);
+  coarse = true;
+  const restored = makeCtrl();
+  restored.init();
+  restored.open();
+  const restoredStage = tapperOverlay.children[0];
+  const restoredAbacus = restoredStage.children[0].children[1];
+  const restoredStats = restoredStage.children[1];
+  assert.equal(restored.getState().count, 1100, 'reopening restores count from tape_tapper');
+  assert.equal(visibleCols(restoredAbacus), 4, 'reopening restores all 4 visible columns');
+  assert.equal(restoredAbacus.getAttribute('aria-label'), '1100');
+  assert.equal(restoredStage.children[2].textContent, 'tap anywhere');
+
+  // Two-tap reset: 1st arms, 2nd resets and clears localStorage
+  toasts.length = 0;
+  assert.equal(restored.requestReset(), false);
+  assert.equal(restored.getState().resetArmed, true);
+  assert.equal(restored.getState().count, 1100);
+  assert.deepEqual(toasts, ['Tap again to reset']);
+  assert.equal(restored.requestReset(), true);
+  assert.equal(restored.getState().count, 0);
+  assert.equal(restored.getState().avgIntervalMs, 0);
+  assert.equal(restoredAbacus.getAttribute('aria-label'), '0');
+  assert.equal(restoredAbacus.children[0].classList.contains('visible'), true);
+  assert.equal(restoredAbacus.children[0].children[0].children[0].classList.contains('filled'), false);
+  for (let p = 1; p < restoredAbacus.children.length; p++) {
+    assert.equal(restoredAbacus.children[p].classList.contains('visible'), false);
+  }
+  assert.equal(restoredStats.children[0].children[2].children[0].textContent, '—');
+  assert.deepEqual(rateUnitsVisible(restoredStats.children[0].children[0]), ['m'], 'reset returns visible rates to /m only');
+  assert.equal(window.localStorage.getItem('tape_tapper'), null);
+
+  // Auto-clear 24h after first tap (even with an intermediate tap at 12h)
+  restored.tap();
+  advanceTime(12 * H);
+  restored.tap();
+  assert.equal(restored.getState().count, 2);
+  advanceTime(12 * H);
+  restored.tap();
+  assert.equal(restored.getState().count, 1, 'tapping 24h after firstTapMs restarts from 1');
+  assert.equal(restored.getState().elapsedMs, 0);
+  assert.deepEqual(rateUnitsVisible(restoredStats.children[0].children[0]), ['m']);
+  restored.close();
+  assert.ok(window.localStorage.getItem('tape_tapper'));
+  advanceTime(D);
+  const expiredCtrl = makeCtrl();
+  expiredCtrl.init();
+  expiredCtrl.open();
+  assert.equal(expiredCtrl.getState().count, 0, 'reopening 24h after firstTapMs clears saved state');
+  assert.equal(window.localStorage.getItem('tape_tapper'), null);
+
+  // 6. Hotkeys: Shift+P toggles from both launcher and player; Space taps, S toggles stats, Enter requests reset (R ignored), Esc closes
+  const keys = [];
+  const prevAdd = window.addEventListener;
+  window.addEventListener = (t, fn) => { if (t === 'keydown') keys.push(fn); };
+  const closed = makeNode('div');
+  const launcher = makeNode('div');
+  let toggles = 0; let closes = 0; let taps = 0; let resets = 0; let statsToggles = 0;
+  window.TapeBeta.hotkeys.bindHotkeys({
+    el: { launcher, tapperOverlay, jamOverlay: closed, obsPopup: closed, qrPopup: closed, prefsPrompt: closed, pastePrompt: closed, plSheet: closed, aboutSheet: closed, hotkeysSheet: closed, infoSheet: closed },
+    getState: () => ({ clock: {} }),
+    actions: {
+      toggleTapper: () => { toggles++; },
+      closeTapper: () => { closes++; },
+      tapTapper: () => { taps++; },
+      resetTapper: () => { resets++; },
+      toggleTapperStats: () => { statsToggles++; }
+    }
+  });
+  window.addEventListener = prevAdd;
+  const fire = (ev) => { for (const fn of keys) fn({ metaKey: false, ctrlKey: false, altKey: false, shiftKey: false, repeat: false, preventDefault() {}, ...ev }); };
+
+  fire({ code: 'KeyP', key: 'P', shiftKey: true });
+  assert.equal(toggles, 1, 'Shift+P works on launcher');
+  launcher.classList.add('hidden');
+  fire({ code: 'KeyP', key: 'P', shiftKey: true });
+  assert.equal(toggles, 2, 'Shift+P works on player');
+  tapperOverlay.classList.add('open');
+  fire({ code: 'Space', key: ' ' });
+  fire({ code: 'Enter', key: 'Enter' });
+  fire({ code: 'KeyS', key: 's' });
+  fire({ code: 'KeyR', key: 'r' });
+  fire({ code: 'Escape', key: 'Escape' });
+  assert.equal(taps, 1);
+  assert.equal(statsToggles, 1);
+  assert.equal(resets, 1);
+  assert.equal(closes, 1);
+
+  window.document.createElement = prevCreateEl;
+});
+
+test('[beta/index.html] reel swipe up opens Meditation (left) and compact dial Presence with long-press expand and bg taps (right)', () => {
+  const html = readRepoFile('beta/index.html');
+  assert.match(html, /id="tapperWidget"/);
+  assert.match(html, /id="reelL"[^>]*Swipe ↑: Meditation/);
+  assert.match(html, /id="reelR"[^>]*Swipe ↑: Presence/);
+  const clockCss = readRepoFile('beta/css/clock.css');
+  assert.match(clockCss, /\.tapper-widget\s*\{/);
+  assert.doesNotMatch(clockCss, /\.tapper-widget-expand-btn\b/);
+  const playerCss = readRepoFile('beta/css/player.css');
+  assert.match(playerCss, /#reelL,\s*#reelR\s*\{[^}]*touch-action:\s*none;/);
+
+  const { window, advanceTime } = loadPlayerModule('beta/index.html');
+  window.Element = class Element {};
+  window.HTMLElement = class HTMLElement {};
+  const winListeners = new Map();
+  const prevWinAdd = window.addEventListener;
+  window.addEventListener = (t, fn) => {
+    if (!winListeners.has(t)) winListeners.set(t, []);
+    winListeners.get(t).push(fn);
+  };
+  const emitWin = (t, ev = {}) => {
+    for (const fn of winListeners.get(t) || []) fn({ preventDefault() {}, stopPropagation() {}, ...ev });
+  };
+  const makeNode = (tag = 'div') => {
+    const cls = new Set();
+    const attrs = new Map();
+    const styleProps = new Map();
+    const listeners = new Map();
+    const node = {
+      tagName: tag.toUpperCase(),
+      className: '',
+      id: '',
+      textContent: '',
+      innerHTML: '',
+      children: [],
+      style: {
+        setProperty: (k, v) => styleProps.set(k, String(v)),
+        getPropertyValue: (k) => styleProps.get(k) ?? ''
+      },
+      classList: {
+        add: (...ks) => ks.forEach((k) => k.split(/\s+/).filter(Boolean).forEach((x) => cls.add(x))),
+        remove: (...ks) => ks.forEach((k) => k.split(/\s+/).filter(Boolean).forEach((x) => cls.delete(x))),
+        toggle: (k, f) => (f === undefined ? (cls.has(k) ? (cls.delete(k), false) : (cls.add(k), true)) : (f ? cls.add(k) : cls.delete(k), Boolean(f))),
+        contains: (k) => cls.has(k)
+      },
+      setAttribute: (k, v) => attrs.set(k, String(v)),
+      getAttribute: (k) => attrs.get(k) ?? null,
+      append: (...els) => { node.children.push(...els); },
+      replaceChildren: (...els) => { node.children = [...els]; },
+      addEventListener: (t, fn) => { if (!listeners.has(t)) listeners.set(t, []); listeners.get(t).push(fn); },
+      emit: (t, ev = {}) => { for (const fn of listeners.get(t) || []) fn({ preventDefault() {}, stopPropagation() {}, ...ev }); }
+    };
+    return node;
+  };
+
+  // 1. bindHoldAction onSwipeUp suppresses click and hold
+  const target = makeNode('div');
+  let clicks = 0; let holds = 0; let swipes = 0;
+  window.TapeBeta.ui.bindHoldAction(target, {
+    delayMs: 300,
+    onClick: () => { clicks++; },
+    onHold: () => { holds++; },
+    onSwipeUp: () => { swipes++; }
+  });
+  target.emit('pointerdown', { pointerId: 1, button: 0, clientX: 50, clientY: 100 });
+  emitWin('pointermove', { pointerId: 1, clientX: 52, clientY: 60 });
+  target.emit('pointerup', { pointerId: 1 });
+  target.emit('click');
+  advanceTime(400);
+  assert.equal(swipes, 1);
+  assert.equal(clicks, 0);
+  assert.equal(holds, 0);
+
+  // 2. Compact dial #tapperWidget shares count, expands on 400ms long-press (no expand button)
+  const prevCreateEl = window.document.createElement;
+  window.document.createElement = (tag) => makeNode(tag);
+  window.localStorage.removeItem('tape_tapper');
+  const tapperOverlay = makeNode('div');
+  const tapperWidget = makeNode('div');
+  let syncCalls = 0;
+  let pulseResets = 0;
+  const widgetToasts = [];
+  const ctrl = window.TapeBeta.tapper.createTapperController({
+    el: { tapperOverlay, tapperWidget, jamOverlay: makeNode('div') },
+    KEYS: { tapper: 'tape_tapper' },
+    sound: { getSharedAudioCtx: () => null, resetPulseTaps: () => { pulseResets++; } },
+    ui: { hideTooltip() {}, showToast: (m) => widgetToasts.push(m) },
+    clock: { syncAmbientClockShell: () => { syncCalls++; } },
+    setSheets() {}
+  });
+  ctrl.init();
+  assert.equal(tapperWidget.children.length, 3, 'widget has ripple, abacus, and swipeable stats panel');
+  ctrl.toggleWidget();
+  assert.equal(ctrl.isWidgetOpen(), true);
+  assert.equal(ctrl.getState().widgetStatsOpen, false);
+  assert.equal(ctrl.isOpen(), false);
+  assert.equal(syncCalls, 1);
+  assert.equal(pulseResets, 1);
+
+  tapperWidget.emit('pointerdown', { pointerId: 1, pointerType: 'touch', button: 0, clientX: 100, clientY: 100 });
+  tapperWidget.emit('pointerup', { pointerId: 1 });
+  assert.equal(ctrl.getState().count, 1);
+  assert.equal(tapperWidget.children[1].getAttribute('aria-label'), '1');
+
+  // Swipe up on dial toggles to stats view without counting or expanding fullscreen
+  tapperWidget.emit('pointerdown', { pointerId: 3, pointerType: 'touch', button: 0, clientX: 100, clientY: 120 });
+  tapperWidget.emit('pointermove', { pointerId: 3, pointerType: 'touch', clientX: 100, clientY: 80 });
+  tapperWidget.emit('pointerup', { pointerId: 3, clientX: 100, clientY: 80 });
+  assert.equal(ctrl.getState().widgetStatsOpen, true);
+  assert.equal(tapperWidget.classList.contains('stats-mode'), true);
+  assert.equal(ctrl.getState().count, 1, 'swipe up on widget must not increment count');
+  assert.equal(ctrl.isOpen(), false, 'swipe up on widget must not open fullscreen');
+
+  // Swipe down on dial returns to columns view without counting
+  tapperWidget.emit('pointerdown', { pointerId: 4, pointerType: 'touch', button: 0, clientX: 100, clientY: 80 });
+  tapperWidget.emit('pointermove', { pointerId: 4, pointerType: 'touch', clientX: 100, clientY: 120 });
+  tapperWidget.emit('pointerup', { pointerId: 4, clientX: 100, clientY: 120 });
+  assert.equal(ctrl.getState().widgetStatsOpen, false);
+  assert.equal(tapperWidget.classList.contains('stats-mode'), false);
+  assert.equal(ctrl.getState().count, 1, 'swipe down on widget must not increment count');
+
+  // Swipe down twice on dial columns performs two-step reset without counting
+  widgetToasts.length = 0;
+  tapperWidget.emit('pointerdown', { pointerId: 5, pointerType: 'touch', button: 0, clientX: 100, clientY: 80 });
+  tapperWidget.emit('pointermove', { pointerId: 5, pointerType: 'touch', clientX: 100, clientY: 120 });
+  tapperWidget.emit('pointerup', { pointerId: 5, clientX: 100, clientY: 120 });
+  assert.equal(ctrl.getState().resetArmed, true);
+  assert.equal(ctrl.getState().count, 1, 'first swipe down arms reset without clearing');
+  assert.deepEqual(widgetToasts, ['Swipe again to reset']);
+  tapperWidget.emit('pointerdown', { pointerId: 6, pointerType: 'touch', button: 0, clientX: 100, clientY: 80 });
+  tapperWidget.emit('pointermove', { pointerId: 6, pointerType: 'touch', clientX: 100, clientY: 120 });
+  tapperWidget.emit('pointerup', { pointerId: 6, clientX: 100, clientY: 120 });
+  assert.equal(ctrl.getState().count, 0, 'second swipe down resets counter');
+  assert.equal(window.localStorage.getItem('tape_tapper'), null);
+
+  // Restore count=1 before checking long-press expand
+  tapperWidget.emit('pointerdown', { pointerId: 7, pointerType: 'touch', button: 0, clientX: 100, clientY: 100 });
+  tapperWidget.emit('pointerup', { pointerId: 7 });
+  assert.equal(ctrl.getState().count, 1);
+
+  // Long-press 400ms on dial opens fullscreen overlay without counting
+  tapperWidget.emit('pointerdown', { pointerId: 2, pointerType: 'touch', button: 0, clientX: 100, clientY: 100 });
+  advanceTime(400);
+  tapperWidget.emit('pointerup', { pointerId: 2 });
+  assert.equal(ctrl.isOpen(), true, '400ms long-press opens fullscreen overlay');
+  assert.equal(ctrl.getState().count, 1, 'long-press does not increment count');
+  assert.equal(tapperOverlay.children[0].children[0].children[1].getAttribute('aria-label'), '1');
+  ctrl.close();
+
+  // 2b. Empty-background taps route to counter while widget is open, disabling BPM pulse meter
+  const docListeners = new Map();
+  const prevDocAdd = window.document.addEventListener;
+  window.document.addEventListener = (t, fn) => {
+    if (!docListeners.has(t)) docListeners.set(t, []);
+    docListeners.get(t).push(fn);
+  };
+  const emitDoc = (t, ev = {}) => {
+    for (const fn of docListeners.get(t) || []) fn({ preventDefault() {}, stopPropagation() {}, ...ev });
+  };
+  let bgBpmTaps = 0;
+  let bgCounterTaps = 0;
+  const closed = makeNode('div');
+  const launcher = makeNode('div');
+  launcher.classList.add('hidden');
+  window.TapeBeta.bgGestures.bindBgGestures({
+    el: { launcher, plSheet: closed, infoSheet: closed, hotkeysSheet: closed, qrPopup: closed, prefsPrompt: closed, obsPopup: closed, pastePrompt: closed, jamOverlay: closed, tapperOverlay },
+    state: { bgColorHue: null, bgMode: 'color', ambient: { purr: { on: false, vol: 0.3 }, noise: { on: false, vol: 0.3 }, fire: { on: false, vol: 0.3 } } },
+    ui: { showToast() {} },
+    sound: {
+      resetPulseTaps: () => { pulseResets++; },
+      handleBgTap: () => { bgBpmTaps++; },
+      setAmbientLayer() {}, setAmbientVol() {}, toggleAllAmbient() {}
+    },
+    library: { savePrefs() {} },
+    setSheets() {},
+    tapper: { isWidgetOpen: () => true, tap: () => { bgCounterTaps++; } }
+  });
+  emitDoc('pointerdown', { pointerId: 11, pointerType: 'touch', button: 0, clientX: 200, clientY: 200, target: window.document.body });
+  emitWin('pointerup', { pointerId: 11, pointerType: 'touch', clientX: 200, clientY: 200 });
+  assert.equal(bgCounterTaps, 1, 'background tap counts while widget is open');
+  assert.equal(bgBpmTaps, 0, 'BPM pulse meter is paused while widget is open');
+  window.document.addEventListener = prevDocAdd;
+
+  // 3. Obsidian #reelR swipe up toggles compact widget without opening note or jam
+  const reelR = makeNode('g');
+  let widgetToggles = 0; let jamOpens = 0;
+  const obs = window.TapeBeta.obsidian.createObsidianController({
+    el: { reelR, obsPopup: makeNode('div'), playerSheet: makeNode('div') },
+    KEYS: { obsidian: 'tape_obsidian' },
+    ui: { setTip() {}, showToast() {} },
+    setSheets() {},
+    jam: { open: () => { jamOpens++; } },
+    tapper: { toggleWidget: () => { widgetToggles++; } }
+  });
+  obs.bindEvents();
+  reelR.emit('pointerdown', { pointerId: 9, button: 0, clientX: 300, clientY: 100 });
+  emitWin('pointermove', { pointerId: 9, clientX: 300, clientY: 60 });
+  reelR.emit('pointerup', { pointerId: 9 });
+  reelR.emit('click');
+  advanceTime(500);
+  assert.equal(widgetToggles, 1);
+  assert.equal(jamOpens, 0);
+
+  window.document.createElement = prevCreateEl;
+  window.addEventListener = prevWinAdd;
+});
+
+test('[beta/index.html] room URL hashes open Jam, Meditation, and Presence and sync from launcher without clobbering #s=/#p=', () => {
+  const { window, api } = loadPlayerModule('beta/index.html');
+  const { parseRoomHash, isOnlyRoomHash, syncRoomHash, applyRoomHashFromUrl } = window.TapeBeta.rooms;
+
+  assert.equal(parseRoomHash(''), null);
+  assert.equal(parseRoomHash('#jam'), 'jam');
+  assert.equal(parseRoomHash('#meditation'), 'meditation');
+  assert.equal(parseRoomHash('#med'), 'meditation');
+  assert.equal(parseRoomHash('#presence'), 'presence');
+  assert.equal(parseRoomHash('#pres'), 'presence');
+  assert.equal(parseRoomHash('#tapper'), 'presence');
+  assert.equal(parseRoomHash('#counter'), 'presence');
+  assert.equal(parseRoomHash('#pulse'), null);
+  assert.equal(parseRoomHash('#s=abc123'), null);
+  assert.equal(parseRoomHash('#p=xyz'), null);
+  assert.equal(isOnlyRoomHash(''), true);
+  assert.equal(isOnlyRoomHash('#presence'), true);
+  assert.equal(isOnlyRoomHash('#s=abc123'), false);
+  assert.equal(isOnlyRoomHash('#p=xyz'), false);
+
+  // Stub history.replaceState + location tracking on window
+  let curHash = '';
+  const origLoc = window.location;
+  const loc = {
+    pathname: '/beta/index.html',
+    search: '',
+    get hash() { return curHash; },
+    set hash(v) { curHash = v ? (v.startsWith('#') ? v : `#${v}`) : ''; }
+  };
+  Object.defineProperty(window, 'location', { value: loc, configurable: true });
+  window.history.replaceState = (_s, _t, url) => {
+    const idx = String(url).indexOf('#');
+    curHash = idx >= 0 ? String(url).slice(idx) : '';
+  };
+
+  // Ensure launcher is visible
+  api.el.launcher?.classList?.remove?.('hidden');
+
+  // Opening #tapper alias opens Presence and normalizes hash to #presence
+  loc.hash = '#tapper';
+  applyRoomHashFromUrl(false);
+  assert.equal(api.el.tapperOverlay?.classList?.contains('open'), true);
+  assert.equal(curHash, '#presence');
+
+  // Opening #med alias switches to Meditation and normalizes hash to #meditation
+  loc.hash = '#med';
+  applyRoomHashFromUrl(false);
+  assert.equal(api.el.tapperOverlay?.classList?.contains('open'), false);
+  assert.equal(window.document.body.classList.contains('launcher-meditation'), true);
+  assert.equal(curHash, '#meditation');
+
+  // Opening #jam closes Meditation and sets #jam
+  loc.hash = '#jam';
+  applyRoomHashFromUrl(false);
+  assert.equal(window.document.body.classList.contains('launcher-meditation'), false);
+  assert.equal(api.el.jamOverlay?.classList?.contains('open'), true);
+  assert.equal(curHash, '#jam');
+
+  // Clearing hash closes open room on launcher
+  loc.hash = '';
+  applyRoomHashFromUrl(true);
+  assert.equal(api.el.jamOverlay?.classList?.contains('open'), false);
+  assert.equal(curHash, '');
+
+  // Opening a room while launcher is hidden (in player) does NOT write a room hash
+  api.el.launcher?.classList?.add?.('hidden');
+  api.el.tapperOverlay?.classList?.add?.('open');
+  syncRoomHash();
+  assert.equal(curHash, '');
+  api.el.tapperOverlay?.classList?.remove?.('open');
+  api.el.launcher?.classList?.remove?.('hidden');
+
+  // Existing #s= session hash is never overwritten
+  loc.hash = '#s=abc123';
+  syncRoomHash();
+  assert.equal(curHash, '#s=abc123');
+
+  Object.defineProperty(window, 'location', { value: origLoc, configurable: true });
 });

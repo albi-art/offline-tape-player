@@ -20,6 +20,7 @@
   const { createClockController } = ns.clock;
   const createTtsController = ns.tts?.createTtsController;
   const createJamController = ns.jam?.createJamController;
+  const createTapperController = ns.tapper?.createTapperController;
   const { createPlaylistController } = ns.playlist;
   const { MODE_NORMAL, MODE_RANDOM_PLUS, MODE_RADIO, createModesController } = ns.modes;
   const { createPlayerController } = ns.player;
@@ -52,7 +53,8 @@
     bgColor: PREFIX + 'bg_color',
     obsidian: PREFIX + 'obsidian',
     timerNotes: PREFIX + 'timer_notes',
-    watch: PREFIX + 'watch'
+    watch: PREFIX + 'watch',
+    tapper: PREFIX + 'tapper'
   };
   const ALLOWED_EXTS = new Set(['opus', 'ogg', 'mp3', 'm4a', 'wav', 'flac', 'aac', 'mp4', 'm4v', 'mov', 'webm']);
   ns.ALLOWED_EXTS = ALLOWED_EXTS;
@@ -74,8 +76,8 @@
   };
 
   const el = {
-    launcher: $('launcherOverlay'), openBtn: $('fullscreenOpenBtn'), sub: $('launcherSub'), launcherModeBar: $('launcherModeBar'), launcherJamBtn: $('launcherJamBtn'), launcherMeditationBtn: $('launcherMeditationBtn'), launcherMeditationExitBtn: $('launcherMeditationExitBtn'),
-    analogClock: $('analogClock'), purrCat: $('purrCat'), ambientWidgets: $('ambientWidgets'), clockFace: $('clockFace'), clockHandH: $('clockHandH'), clockHandM: $('clockHandM'), clockSegH: $('clockSegH'), clockSegM: $('clockSegM'), clockHandHOffset: $('clockHandHOffset'), clockHandMOffset: $('clockHandMOffset'), clockBreathRing: $('clockBreathRing'), clockBreathGuide: $('clockBreathGuide'), clockTimerDot: $('clockTimerDot'), clockCrown: $('clockCrown'), clockPusher: $('clockPusher'), clockCalArc: $('clockCalArc'), clockCalDay: $('clockCalDay'), clockCalWeekday: $('clockCalWeekday'), clockCalDelta: $('clockCalDelta'),
+    launcher: $('launcherOverlay'), openBtn: $('fullscreenOpenBtn'), sub: $('launcherSub'), launcherModeBar: $('launcherModeBar'), launcherJamBtn: $('launcherJamBtn'), launcherMeditationBtn: $('launcherMeditationBtn'), launcherMeditationExitBtn: $('launcherMeditationExitBtn'), launcherTapperBtn: $('launcherTapperBtn'),
+    analogClock: $('analogClock'), purrCat: $('purrCat'), tapperWidget: $('tapperWidget'), ambientWidgets: $('ambientWidgets'), clockFace: $('clockFace'), clockHandH: $('clockHandH'), clockHandM: $('clockHandM'), clockSegH: $('clockSegH'), clockSegM: $('clockSegM'), clockHandHOffset: $('clockHandHOffset'), clockHandMOffset: $('clockHandMOffset'), clockBreathRing: $('clockBreathRing'), clockBreathGuide: $('clockBreathGuide'), clockTimerDot: $('clockTimerDot'), clockCrown: $('clockCrown'), clockPusher: $('clockPusher'), clockCalArc: $('clockCalArc'), clockCalDay: $('clockCalDay'), clockCalWeekday: $('clockCalWeekday'), clockCalDelta: $('clockCalDelta'),
     app: $('appRoot'), playerSheet: $('playerSheet'), playerCard: $('playerCard'), tapeArcSvg: /** @type {SVGSVGElement} */ (/** @type {unknown} */ ($('tapeArcSvg'))),
     aboutBtn: $('aboutToggleBtn'), aboutSheet: $('aboutSheet'), aboutBody: $('aboutBody'),
     plSheet: $('playlistSheet'), plExpandBtn: $('playlistExpandBtn'), hideInactiveBtn: $('hideInactiveBtn'), resetSessionBtn: $('resetSessionBtn'), sheetBtn: $('sheetToggleBtn'), sheetSleepFill: $('sheetSleepFill'), chevron: $('sheetToggleChevron'),
@@ -100,8 +102,9 @@
     obsNoteInput: /** @type {HTMLInputElement} */ ($('obsNoteInput')), obsHeadingInput: /** @type {HTMLInputElement} */ ($('obsHeadingInput')), obsCancelBtn: $('obsCancelBtn'),
     toast: $('toastEl'), toastRecallDot: $('toastRecallDot'), tooltip: $('uiTooltip'), swUpdateBtn: $('swUpdateBtn'),
     hotkeysSheet: $('hotkeysSheet'), hotkeysTitle: $('hotkeysTitle'), hotkeysCloseBtn: $('hotkeysCloseBtn'), hotkeysBody: $('hotkeysBody'), hotkeysGrid: $('hotkeysGrid'),
-    infoSheet: $('infoSheet'), infoCloseBtn: $('infoCloseBtn'), infoJamBtn: $('infoJamBtn'), infoMeditationBtn: $('infoMeditationBtn'), infoShareBtn: $('infoShareBtn'), infoGuideBtn: $('infoGuideBtn'), infoGuideKeysIco: $('infoGuideKeysIco'), infoGuideTouchIco: $('infoGuideTouchIco'),
-    jamOverlay: $('jamOverlay')
+    infoSheet: $('infoSheet'), infoCloseBtn: $('infoCloseBtn'), infoJamBtn: $('infoJamBtn'), infoMeditationBtn: $('infoMeditationBtn'), infoTapperBtn: $('infoTapperBtn'), infoShareBtn: $('infoShareBtn'), infoGuideBtn: $('infoGuideBtn'), infoGuideKeysIco: $('infoGuideKeysIco'), infoGuideTouchIco: $('infoGuideTouchIco'),
+    jamOverlay: $('jamOverlay'),
+    tapperOverlay: $('tapperOverlay')
   };
 
   /** @type {any} */
@@ -458,6 +461,7 @@
   const clockCtrl = ctx.clock = createClockController(ctx);
   ctx.tts = createTtsController ? createTtsController(ctx) : null;
   const jamCtrl = ctx.jam = createJamController ? createJamController(ctx) : null;
+  const tapperCtrl = ctx.tapper = createTapperController ? createTapperController(ctx) : null;
   const playlistCtrl = ctx.playlist = createPlaylistController(ctx);
   const modesCtrl = ctx.modes = createModesController(ctx);
   const playerCtrl = ctx.player = createPlayerController(ctx);
@@ -489,6 +493,86 @@
     loadServerClockOffset, syncServerClockOffset, getInitTrackOffset, resolveEffectivePos
   } = libraryCtrl;
 
+  const ROOM_HASH_ALIASES = {
+    jam: 'jam',
+    meditation: 'meditation',
+    med: 'meditation',
+    presence: 'presence',
+    pres: 'presence',
+    tapper: 'presence',
+    counter: 'presence'
+  };
+
+  /** @param {string} [rawHash] */
+  function getHashTokens(rawHash = typeof location !== 'undefined' ? location.hash : '') {
+    const clean = String(rawHash || '').replace(/^#/, '');
+    return clean ? clean.split('&').map((p) => p.trim().toLowerCase()).filter(Boolean) : [];
+  }
+
+  /** @param {string} [rawHash] */
+  function parseRoomHash(rawHash = typeof location !== 'undefined' ? location.hash : '') {
+    for (const token of getHashTokens(rawHash)) {
+      if (token in ROOM_HASH_ALIASES) return ROOM_HASH_ALIASES[token];
+    }
+    return null;
+  }
+
+  /** @param {string} [rawHash] */
+  function isOnlyRoomHash(rawHash = typeof location !== 'undefined' ? location.hash : '') {
+    const parts = getHashTokens(rawHash);
+    return parts.length === 0 || parts.every((p) => p in ROOM_HASH_ALIASES);
+  }
+
+  function syncRoomHash() {
+    if (typeof location === 'undefined' || !isOnlyRoomHash(location.hash)) return;
+    const launcherVisible = Boolean(el.launcher && !el.launcher.classList.contains('hidden'));
+    const activeRoom = jamCtrl?.isOpen?.()
+      ? 'jam'
+      : tapperCtrl?.isOpen?.()
+        ? 'presence'
+        : clockCtrl?.getState?.().breathOn
+          ? 'meditation'
+          : null;
+    const nextHash = (launcherVisible && activeRoom) ? `#${activeRoom}` : '';
+    if ((location.hash || '') === nextHash) return;
+    const nextUrl = `${location.pathname}${location.search}${nextHash}`;
+    try {
+      if (typeof history !== 'undefined' && typeof history.replaceState === 'function') {
+        history.replaceState(null, '', nextUrl);
+      } else {
+        location.hash = nextHash;
+      }
+    } catch {
+      try { location.hash = nextHash; } catch {}
+    }
+  }
+  ctx.syncRoomHash = syncRoomHash;
+
+  /** @param {boolean} [closeWhenEmpty] */
+  function applyRoomHashFromUrl(closeWhenEmpty = false) {
+    if (typeof location === 'undefined') return;
+    const room = parseRoomHash(location.hash);
+    if (room === 'jam') {
+      if (tapperCtrl?.isOpen?.()) tapperCtrl.close?.();
+      jamCtrl?.open?.();
+    } else if (room === 'meditation') {
+      if (jamCtrl?.isOpen?.()) jamCtrl.close?.();
+      if (tapperCtrl?.isOpen?.()) tapperCtrl.close?.();
+      if (!clockCtrl?.getState?.().analogClockOn) setAnalogClock(true, false);
+      if (!clockCtrl?.getState?.().breathOn) clockCtrl?.setClockBreath?.(true, false);
+    } else if (room === 'presence') {
+      if (jamCtrl?.isOpen?.()) jamCtrl.close?.();
+      if (clockCtrl?.getState?.().breathOn) clockCtrl?.setClockBreath?.(false, false);
+      tapperCtrl?.open?.();
+    } else if (closeWhenEmpty && isOnlyRoomHash(location.hash) && el.launcher && !el.launcher.classList.contains('hidden')) {
+      if (jamCtrl?.isOpen?.()) jamCtrl.close?.();
+      if (tapperCtrl?.isOpen?.()) tapperCtrl.close?.();
+      if (clockCtrl?.getState?.().breathOn) clockCtrl?.setClockBreath?.(false, false);
+    }
+    syncRoomHash();
+  }
+  ns.rooms = { parseRoomHash, isOnlyRoomHash, syncRoomHash, applyRoomHashFromUrl };
+
   function init() {
     loadServerClockOffset();
     loadLastTrack();
@@ -513,12 +597,15 @@
     libraryCtrl.loadCustomBackground();
     loadObsidianConfig();
     jamCtrl?.init?.();
+    tapperCtrl?.init?.();
     bindEvents(ctx);
     const pendingHashPrefs = libraryCtrl.takeUrlHashPrefs?.();
     if (pendingHashPrefs) ctx.shareIo?.openPrefsPrompt?.(pendingHashPrefs);
+    applyRoomHashFromUrl(false);
     window.addEventListener('hashchange', () => {
       const nextHashPrefs = libraryCtrl.takeUrlHashPrefs?.();
       if (nextHashPrefs) ctx.shareIo?.openPrefsPrompt?.(nextHashPrefs);
+      applyRoomHashFromUrl(true);
     });
 
     const storedInit = storage.get(KEYS.init) || '';
@@ -691,6 +778,14 @@
       el.infoMeditationBtn.setAttribute('aria-pressed', String(medOn));
       el.infoMeditationBtn.setAttribute('aria-label', medLabel);
       el.infoMeditationBtn.setAttribute('data-tip', medLabel);
+    }
+    if (el.infoTapperBtn) {
+      const tapOn = Boolean(el.tapperOverlay?.classList.contains('open'));
+      const tapLabel = tapOn ? 'Exit Presence' : 'Presence (Shift+P)';
+      el.infoTapperBtn.classList.toggle('active', tapOn);
+      el.infoTapperBtn.setAttribute('aria-pressed', String(tapOn));
+      el.infoTapperBtn.setAttribute('aria-label', tapLabel);
+      el.infoTapperBtn.setAttribute('data-tip', tapLabel);
     }
     if (el.infoGuideBtn) {
       const guideLabel = isMobile ? 'Gestures' : 'Hotkeys';

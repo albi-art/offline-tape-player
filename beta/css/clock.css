@@ -24,14 +24,16 @@
 .analog-clock:not(.visible) * { pointer-events: none !important; }
 .analog-clock { position: relative; isolation: isolate; }
 .analog-clock::before,
-.purr-cat::before {
+.purr-cat::before,
+.tapper-widget::before {
   content: ''; position: absolute; inset: 4%; z-index: -1; border-radius: 50%; pointer-events: none;
   background: rgba(0, 0, 0, 0.5);
   opacity: 0; visibility: hidden;
   transition: opacity 0.55s ease, visibility 0s linear 0.55s;
 }
 body.has-folder-bg .analog-clock::before,
-body.has-folder-bg .purr-cat::before {
+body.has-folder-bg .purr-cat::before,
+body.has-folder-bg .tapper-widget::before {
   opacity: 1; visibility: visible;
   -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
   transition: opacity 0.55s ease, visibility 0s linear 0s;
@@ -276,6 +278,9 @@ body.tab-hidden .clock-crown.ringing {
 @media (prefers-reduced-motion: reduce) {
   .purr-cat,
   .analog-clock,
+  .tapper-widget,
+  .tapper-widget .tapper-abacus,
+  .tapper-widget-stats,
   .analog-clock svg,
   .purr-cat-svg,
   .eq-pad,
@@ -297,6 +302,87 @@ body.tab-hidden .clock-crown.ringing {
   .purr-cat.visible .whiskers {
     animation: none;
   }
+  .tapper-widget-ripple.pulse-a,
+  .tapper-widget-ripple.pulse-b {
+    animation: none;
+  }
+}
+
+.tapper-widget {
+  grid-area: 1 / 1;
+  position: relative; isolation: isolate;
+  display: grid; place-items: center;
+  width: var(--clock-size); height: var(--clock-size);
+  padding: 0; background: transparent; border-radius: 50%;
+  opacity: 0; visibility: hidden; pointer-events: none;
+  transform: scale(0.94);
+  cursor: pointer; touch-action: none;
+  user-select: none; -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  overflow: visible;
+  transition: opacity 0.45s ease, transform 0.45s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 0.45s;
+}
+.tapper-widget.visible {
+  opacity: 1; visibility: visible; pointer-events: auto;
+  transform: scale(1);
+  transition: opacity 0.55s ease, transform 0.55s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 0s;
+}
+.tapper-widget:not(.visible) * { pointer-events: none !important; }
+.tapper-widget .tapper-abacus {
+  --unit-size: 5px;
+  --col-gap: 9px;
+  max-width: calc(var(--clock-size) - 36px);
+}
+.tapper-widget .tapper-abacus,
+.tapper-widget-stats {
+  grid-area: 1 / 1;
+  transition: opacity 0.26s ease, transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.tapper-widget .tapper-col { gap: 10px; }
+.tapper-widget .tapper-group { gap: 4px; }
+.tapper-widget-stats {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  opacity: 0;
+  transform: translateY(10px) scale(0.96);
+  pointer-events: none;
+}
+.tapper-widget.stats-mode .tapper-abacus {
+  opacity: 0;
+  transform: translateY(-10px) scale(0.96);
+  pointer-events: none;
+}
+.tapper-widget.stats-mode .tapper-widget-stats {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+.tapper-widget-stats .tapper-rates { gap: 12px; }
+.tapper-widget-stats .tapper-rate-val { font-size: 15px; }
+.tapper-widget-stats .tapper-rate-unit { font-size: 10.5px; }
+.tapper-widget-stats .tapper-interval { font-size: 11px; min-height: 16px; }
+.tapper-widget-stats .tapper-elapsed { font-size: 10.5px; min-height: 14px; }
+.tapper-widget-ripple {
+  position: absolute;
+  width: 64px; height: 64px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(var(--accent-hi-rgb), 0.55);
+  pointer-events: none;
+  opacity: 0;
+  transform: scale(0.75);
+}
+.tapper-widget-ripple.pulse-a { animation: tapperWidgetRippleA 0.52s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.tapper-widget-ripple.pulse-b { animation: tapperWidgetRippleB 0.52s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+@keyframes tapperWidgetRippleA {
+  0% { opacity: 0.6; transform: scale(0.78); }
+  100% { opacity: 0; transform: scale(2.3); }
+}
+@keyframes tapperWidgetRippleB {
+  0% { opacity: 0.6; transform: scale(0.78); }
+  100% { opacity: 0; transform: scale(2.3); }
 }
 
 .ambient-widgets.eq-open .analog-clock svg,
