@@ -1,64 +1,71 @@
 .player-card { position: relative; width: 100%; background-color: var(--surface); border-radius: 14px; padding: 12px 14px; display: flex; align-items: stretch; gap: 14px; touch-action: none; }
 .tape-arc-svg {
   position: absolute; inset: -4px -4px 0 -4px; width: calc(100% + 8px); height: calc(100% + 4px);
-  overflow: visible; pointer-events: none; opacity: 0.35; transition: opacity 0.2s ease;
+  overflow: visible; pointer-events: none; opacity: 0.35; transition: opacity 0.28s ease;
 }
+.player-card.minimal-morphing .tape-arc-svg { opacity: 0; transition: opacity 0.14s ease; }
 .tape-arc-svg.hovering { opacity: 0.95; }
 .tape-arc-svg.session-hint { opacity: 0.9; }
-.tape-arc-seg { fill: none; stroke: var(--border-sub); stroke-width: 2; stroke-linecap: round; transition: stroke 0.16s ease, stroke-width 0.16s ease; }
+.tape-arc-seg { fill: none; stroke: var(--border-sub); stroke-width: 2; stroke-linecap: round; transition: stroke 0.75s ease-in-out, stroke-width 0.75s ease-in-out; }
 .tape-arc-seg.current { stroke: var(--accent-mid); stroke-width: 2.5; }
 .tape-arc-seg.session-active { stroke: var(--accent-hi); stroke-width: 3; animation: tapeArcHintPulse 1.5s ease-in-out infinite; }
+body.tab-hidden .tape-arc-seg.session-active { animation-play-state: paused; }
 @keyframes tapeArcHintPulse {
   0%, 100% { opacity: 1; }
   50% { opacity: 0.45; }
 }
 .tape-arc-svg.hovering .tape-arc-seg { stroke: var(--border-hi); }
-.tape-arc-svg.hovering .tape-arc-seg.hovered { stroke: var(--accent-hi); stroke-width: 3; }
+.tape-arc-svg.hovering .tape-arc-seg.hovered { stroke: var(--accent-hi); stroke-width: 3; transition: stroke 0.18s ease, stroke-width 0.18s ease; }
 .tape-arc-svg.hovering .tape-arc-seg.current { stroke: var(--accent-hi); }
 .tape-arc-hit { fill: none; stroke: transparent; stroke-width: 12; stroke-linecap: butt; pointer-events: stroke; cursor: pointer; }
 
 .player-main { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: space-between; gap: 6px; }
 .cassette-window {
-  position: relative; width: 100%; border-radius: 10px; overflow: hidden;
-  background-color: var(--bg-deep);
+  position: relative; width: 100%; min-height: 20px; border-radius: 10px; overflow: visible;
+  background-color: transparent;
   user-select: none; -webkit-user-select: none;
   transition: opacity 0.14s ease;
 }
 .cassette-window.holding { opacity: 0.82; }
-.player-card.minimal .volume-strip { min-height: 70px; }
-.cassette-window.minimal {
-  flex: 0 0 auto; background-color: transparent; border-radius: 0; overflow: visible;
-  display: flex; flex-direction: column; justify-content: flex-end; gap: 6px; padding-top: 2px;
+.cassette-deck {
+  display: grid; grid-template-rows: 1fr;
+  opacity: 1; visibility: visible;
+  transition: grid-template-rows 0.42s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.36s cubic-bezier(0.22, 1, 0.36, 1) 0.06s, visibility 0s linear 0s;
 }
-.cassette-window.minimal .cassette-svg,
-.cassette-window.minimal .track-title { display: none; }
+.cassette-deck-inner {
+  position: relative; min-height: 0; overflow: hidden;
+  border-radius: 10px; background-color: var(--bg-deep);
+}
+.cassette-window.minimal .cassette-deck {
+  grid-template-rows: 0fr; opacity: 0; visibility: hidden; pointer-events: none;
+  transition: grid-template-rows 0.38s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.26s cubic-bezier(0.4, 0, 0.2, 1), visibility 0s linear 0.38s;
+}
+.player-card.minimal .volume-strip {
+  min-height: 70px;
+  transition: min-height 0.38s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.15s ease;
+}
 .player-card.minimal .time-row { opacity: 0; transition: opacity 0.35s ease; }
 .player-card.minimal.minimal-pinned .time-row,
 .player-card.minimal.minimal-time-flash .time-row,
 .player-card.minimal:has(.cassette-window.dragging) .time-row { opacity: 1; }
-.player-card.app-clean:not(.minimal) .track-title,
-.player-card.app-clean:not(.minimal) .time-row { opacity: 0; transition: opacity 0.28s ease; }
+.player-card.app-clean .track-title { opacity: 0; transition: opacity 0.4s ease; }
+.player-card.app-clean:not(.minimal) .time-row { opacity: 0; transition: opacity 0.4s ease; }
 .player-card.app-clean:not(.minimal).deck-info-flash .track-title { opacity: 0.78; }
 .player-card.app-clean:not(.minimal).deck-info-flash .time-row,
 .player-card.app-clean:not(.minimal):has(.cassette-window.dragging) .time-row { opacity: 1; }
 @media (hover: hover) and (pointer: fine) {
   .player-card.minimal:not(.minimal-just-unpinned):hover .time-row { opacity: 1; }
-  .player-card.app-clean:not(.minimal):not(.app-clean-just-on) .cassette-window:hover .track-title { opacity: 0.24; }
-  .player-card.app-clean:not(.minimal):not(.app-clean-just-on) .cassette-window:hover .track-title:hover { opacity: 0.9; }
+  .player-card.app-clean:not(.minimal):not(.minimal-morphing):not(.app-clean-just-on) .cassette-window:hover .track-title { opacity: 0.24; }
+  .player-card.app-clean:not(.minimal):not(.minimal-morphing):not(.app-clean-just-on) .cassette-window:hover .track-title:hover { opacity: 0.9; }
   .player-card.app-clean:not(.minimal):not(.app-clean-just-on) .cassette-window:hover + .time-row,
   .player-card.app-clean:not(.minimal):not(.app-clean-just-on) .time-row:hover { opacity: 1; }
 }
+.cassette-window.minimal .track-title { opacity: 0; transition: opacity 0.16s ease; }
 .cassette-window.minimal .seek-wrap {
-  position: relative; left: auto; width: 100%; bottom: auto; height: 18px;
-  align-items: flex-end; padding-bottom: 2px;
+  left: 0; width: 100%; height: 18px;
 }
 .cassette-window.minimal .seek-track {
-  display: block; position: relative; width: 100%; height: 6px;
-  background-color: var(--bg-deep); border-radius: 999px; overflow: hidden;
-}
-.cassette-window.minimal .seek-fill {
-  display: block; position: absolute; inset: 0 auto 0 0; width: 0%;
-  background-color: var(--accent); border-radius: 999px;
+  opacity: 1; transition: opacity 0.3s ease 0.08s;
 }
 .player-card:hover .cassette-window.minimal .seek-fill,
 .cassette-window.minimal .seek-wrap.dragging .seek-fill { background-color: var(--accent-hover); }
@@ -68,39 +75,69 @@
   font-size: 12.5px; font-weight: 600; letter-spacing: -0.01em; line-height: 1.25; color: var(--text-2);
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word;
   user-select: none; -webkit-user-select: none; cursor: pointer;
-  opacity: 0.24; transition: opacity 0.18s ease, color 0.15s ease;
+  opacity: 0.24; transition: opacity 0.6s cubic-bezier(0.22, 1, 0.36, 1) 0.18s, color 0.15s ease;
 }
-.track-title:hover { opacity: 0.9; }
+.track-title:hover { opacity: 0.9; transition: opacity 0.18s ease, color 0.15s ease; }
 .track-title.copied { color: var(--accent-hi); opacity: 0.95; }
 .cassette-svg { display: block; width: 100%; height: auto; user-select: none; -webkit-user-select: none; }
-.tape-strand { stroke: var(--border); stroke-width: 1.5; stroke-linecap: round; fill: none; transition: stroke 0.16s ease; }
+.tape-strand { stroke: var(--border); stroke-width: 1.5; stroke-linecap: round; fill: none; transition: stroke 0.16s ease, opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1); }
 .cassette-window:hover .tape-strand, .cassette-window.dragging .tape-strand { stroke: var(--accent-soft); }
 .tape-base { fill: var(--surface-2); }
-.tape-played { fill: var(--accent); transition: fill 0.16s ease; }
+.tape-played { fill: var(--accent); transition: fill 0.16s ease, opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1); }
 .cassette-window:hover .tape-played, .cassette-window.dragging .tape-played { fill: var(--accent-mid); }
-.tape-motion { stroke: rgba(var(--accent-hi-rgb), 0.16); stroke-width: 1; stroke-dasharray: 3 9; fill: none; }
-.tape-playhead { fill: var(--accent-hi); opacity: 0.82; transition: fill 0.14s ease, opacity 0.14s ease; }
+.tape-motion { stroke: rgba(var(--accent-hi-rgb), 0.16); stroke-width: 1; stroke-dasharray: 3 9; fill: none; transition: opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1); }
+.tape-playhead { fill: var(--accent-hi); opacity: 0.82; transition: fill 0.14s ease, opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1); }
 .cassette-window:hover .tape-playhead, .cassette-window.dragging .tape-playhead { fill: var(--accent-hi); opacity: 1; }
-#reelL, #reelR { cursor: pointer; touch-action: manipulation; }
+#reelL, #reelR { cursor: pointer; touch-action: none; }
 .reel-hit-area { fill: transparent; pointer-events: all; }
-.reel-pack { fill: var(--surface-2); stroke: var(--border); stroke-width: 1; transition: stroke 0.14s ease; }
-.reel-hub-outer { fill: var(--bg-deep); stroke: var(--accent-soft); stroke-width: 1.5; transition: stroke 0.14s ease; }
+.reel-pack { fill: var(--surface-2); stroke: var(--border); stroke-width: 1; transform-box: fill-box; transform-origin: center; transition: stroke 0.14s ease, opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1), transform 0.45s cubic-bezier(0.22, 1, 0.36, 1); }
+.reel-hub-outer { fill: var(--bg-deep); stroke: var(--accent-soft); stroke-width: 1.5; transition: stroke 0.14s ease, opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1); }
 #reelL:hover .reel-hub-outer, #reelR:hover .reel-hub-outer { stroke: var(--accent-mid); }
-.reel-hub-tooth { fill: var(--accent-mid); opacity: 0.68; transition: opacity 0.2s ease; }
+.reel-hub-tooth { fill: var(--accent-mid); opacity: 0.68; transition: opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1); }
 .player-card.playing .reel-hub-tooth { opacity: 0.9; }
 .reel-hub-hole { fill: var(--bg); }
 .guide-roller { fill: var(--border); }
+.player-card .cassette-window.cassette-swapping .track-title,
+.player-card.app-clean:not(.minimal).deck-info-flash .cassette-window.cassette-swapping .track-title {
+  opacity: 0;
+  transition: opacity 0.28s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.cassette-window.cassette-swapping .reel-pack {
+  opacity: 0;
+  transform: scale(0.94);
+  transition: stroke 0.14s ease, opacity 0.28s cubic-bezier(0.4, 0, 0.2, 1), transform 0.28s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.cassette-window.cassette-swapping .tape-strand,
+.cassette-window.cassette-swapping .tape-played,
+.cassette-window.cassette-swapping .tape-playhead,
+.cassette-window.cassette-swapping .tape-motion {
+  opacity: 0;
+  transition: opacity 0.28s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.cassette-window.cassette-swapping .reel-hub-outer,
+.cassette-window.cassette-swapping .reel-hub-tooth {
+  opacity: 0.35;
+  transition: opacity 0.28s cubic-bezier(0.4, 0, 0.2, 1);
+}
 
 .seek-wrap {
   position: absolute; left: 11.818%; width: 76.364%; bottom: 0; height: 26px;
-  display: flex; align-items: center; cursor: pointer; touch-action: none; z-index: 4;
+  display: flex; align-items: flex-end; padding-bottom: 2px; cursor: pointer; touch-action: none; z-index: 4;
+  transition: left 0.38s cubic-bezier(0.22, 1, 0.36, 1), width 0.38s cubic-bezier(0.22, 1, 0.36, 1), height 0.38s cubic-bezier(0.22, 1, 0.36, 1);
 }
-.seek-track { display: none; }
-.seek-fill { display: none; }
+.seek-track {
+  display: block; position: relative; width: 100%; height: 6px;
+  background-color: var(--bg-deep); border-radius: 999px; overflow: hidden;
+  opacity: 0; pointer-events: none; transition: opacity 0.2s ease;
+}
+.seek-fill {
+  display: block; position: absolute; inset: 0 auto 0 0; width: 0%;
+  background-color: var(--accent); border-radius: 999px; transition: background-color 0.15s ease;
+}
 .seek-hover-mark {
   position: absolute; bottom: 8px; left: 0; width: 1.5px; height: 10px;
   border-radius: 1px; background-color: var(--accent-hi);
-  transform: translateX(-50%); pointer-events: none; opacity: 0; transition: opacity 0.1s ease; z-index: 3;
+  transform: translateX(-50%); pointer-events: none; opacity: 0; transition: opacity 0.1s ease, bottom 0.38s cubic-bezier(0.22, 1, 0.36, 1); z-index: 3;
 }
 .cassette-window.minimal .seek-hover-mark { bottom: 0; height: 10px; }
 .seek-hover-time {
@@ -116,7 +153,7 @@
 .seek-wrap.hovering:not(.dragging) .seek-hover-time { opacity: 0.96; }
 .seek-input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: ew-resize; z-index: 2; }
 
-.time-row { display: flex; justify-content: space-between; font-size: 11px; line-height: 1.1; font-family: var(--mono); color: var(--muted); margin-top: -2px; }
+.time-row { display: flex; justify-content: space-between; font-size: 11px; line-height: 1.1; font-family: var(--mono); color: var(--muted); margin-top: -2px; transition: opacity 0.4s ease; }
 .cur-toggle, .dur-toggle { cursor: pointer; user-select: none; opacity: 0.5; transition: opacity 0.18s ease, color 0.15s ease; }
 .cassette-window:hover + .time-row .cur-toggle,
 .cassette-window:hover + .time-row .dur-toggle,
@@ -155,19 +192,25 @@
 .balance-pop {
   position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%) scale(0.96);
   width: 124px; height: 14px; padding: 0 5px; border-radius: 999px;
-  background-color: rgba(var(--surface-rgb), 0.82); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px);
+  background-color: rgba(var(--surface-rgb), 0.82);
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
   display: flex; align-items: center; justify-content: space-between; overflow: hidden; z-index: 95;
   opacity: 0; pointer-events: none; transition: opacity 0.14s ease, transform 0.14s ease;
 }
-.balance-pop.open { opacity: 0.78; transform: translate(-50%, -50%) scale(1); }
+.balance-pop.open {
+  opacity: 0.78; transform: translate(-50%, -50%) scale(1);
+  backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px);
+}
 .balance-end { position: relative; z-index: 2; font-family: var(--mono); font-size: 8px; line-height: 1; color: var(--text-2); opacity: 0.6; user-select: none; }
 .balance-center { position: absolute; left: 50%; top: 2px; bottom: 2px; width: 1px; background-color: var(--border-hi); transform: translateX(-50%); z-index: 1; }
 .balance-fill {
   position: absolute; top: 0; bottom: 0; left: 50%; width: 0;
   background-color: var(--accent-mid); border-radius: 999px;
 }
-.volume-strip { position: relative; width: 10px; min-height: 148px; background-color: var(--bg-deep); border-radius: 999px; overflow: hidden; cursor: pointer; }
+.volume-strip {
+  position: relative; width: 10px; min-height: 148px; background-color: var(--bg-deep); border-radius: 999px; overflow: hidden; cursor: pointer;
+  transition: min-height 0.42s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.15s ease;
+}
 .volume-strip:hover, .volume-strip.dragging { background-color: var(--surface-2); }
 .volume-fill { position: absolute; inset: auto 0 0 0; height: 100%; background-color: var(--accent-soft); border-radius: 999px; transition: height 0.1s ease, background-color 0.16s ease; }
 .volume-strip.spatial-on .volume-fill { background-color: var(--accent-mid); }
@@ -175,3 +218,22 @@
 .volume-strip.spatial-vocal .volume-fill { background-color: var(--text-2); }
 .volume-strip:hover .volume-fill, .volume-strip.dragging .volume-fill { background-color: var(--accent); }
 .volume-strip.dragging .volume-fill { transition: none; }
+
+@media (hover: none) and (pointer: coarse) {
+  .ctrl-btn { opacity: 0.48; }
+  .ctrl-btn.play-main { opacity: 0.72; }
+  .volume-rail { opacity: 0.45; }
+  .cur-toggle, .dur-toggle { opacity: 0.68; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cassette-deck,
+  .seek-wrap,
+  .seek-track,
+  .seek-hover-mark,
+  .volume-strip,
+  .tape-arc-svg,
+  .track-title {
+    transition: none;
+  }
+}

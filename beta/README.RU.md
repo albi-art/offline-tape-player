@@ -5,7 +5,7 @@
 Офлайн PWA-плеер без сборки для длинных миксов, подкастов и локальных папок. Откройте [`../index.html`](../index.html) *(переход на последнюю выбранную версию)*, [`../stable/index.html`](../stable/index.html) *(Stable)* или [`index.html`](index.html) *(Beta)*, выберите режим и перетащите папку (`.opus`, `.ogg`, `.mp3`, `.m4a`, `.wav`, `.flac`, `.aac`; только аудио: `.mp4`, `.m4v`, `.mov`, `.webm`). Переключатель версий находится на экране выбора папки и в окне информации.
 
 <p align="center">
-  <img src="../assets/demo.gif" alt="Демо Offline Tape Player" width="360"><br>
+  <img src="https://github.com/user-attachments/assets/c9f6cbab-da97-421c-b43e-5d2aef243f2e" alt="Демо Offline Tape Player" width="360"><br>
   <sub>Кассетный интерфейс</sub>
 </p>
 

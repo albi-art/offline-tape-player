@@ -2,7 +2,7 @@
   --bg: #090808;
   --bg-rgb: 9, 8, 8;
   --bg-deep: #130f0e;
-  --surface: #161212;
+  --surface: #161212f5;
   --surface-rgb: 22, 18, 18;
   --surface-2: #211c1a;
   --surface-2-hover: #2b2421;
@@ -74,6 +74,50 @@ body.has-folder-bg .folder-bg {
 }
 body.color-dragging .folder-bg { transition-duration: 0.22s, 0s; }
 body.color-dragging:not(.has-folder-bg) .folder-bg { transition-delay: 0s, 0.22s; }
+.lamp-bg {
+  position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden;
+  background: radial-gradient(circle at 50% 62%, #241005 0%, #120702 62%, #090402 100%);
+  opacity: 0; visibility: hidden;
+  transition: opacity 0.55s ease, visibility 0s linear 0.55s;
+}
+.lamp-bg::before,
+.lamp-bg::after {
+  content: ''; position: absolute; pointer-events: none; border-radius: 50%;
+}
+.lamp-bg::before {
+  left: -25%; top: -20%; width: 150%; height: 150%;
+  background:
+    radial-gradient(ellipse 46% 42% at 38% 58%, rgba(212, 108, 34, 0.42), transparent 72%),
+    radial-gradient(ellipse 38% 36% at 64% 40%, rgba(168, 66, 22, 0.34), transparent 74%);
+}
+.lamp-bg::after {
+  left: -25%; top: -20%; width: 150%; height: 150%;
+  background:
+    radial-gradient(ellipse 42% 38% at 60% 64%, rgba(235, 142, 52, 0.28), transparent 70%),
+    radial-gradient(ellipse 34% 34% at 34% 36%, rgba(132, 46, 18, 0.26), transparent 74%);
+}
+@keyframes lampDriftA {
+  0% { transform: translate3d(-4%, 2%, 0) scale(1); opacity: 0.78; }
+  50% { transform: translate3d(5%, -3%, 0) scale(1.06); opacity: 1; }
+  100% { transform: translate3d(-2%, -5%, 0) scale(0.96); opacity: 0.82; }
+}
+@keyframes lampDriftB {
+  0% { transform: translate3d(4%, -4%, 0) scale(1.04); opacity: 0.72; }
+  50% { transform: translate3d(-5%, 4%, 0) scale(0.94); opacity: 0.96; }
+  100% { transform: translate3d(3%, 2%, 0) scale(1.08); opacity: 0.76; }
+}
+body.has-lamp-bg .lamp-bg {
+  opacity: var(--lamp-level, 1); visibility: visible;
+  transition: opacity 1.05s ease, visibility 0s linear 0s;
+}
+body.has-lamp-bg .lamp-bg::before,
+body.has-lamp-bg .lamp-bg::after { will-change: transform, opacity; }
+body.has-lamp-bg .lamp-bg::before { animation: lampDriftA 22s ease-in-out infinite alternate; }
+body.has-lamp-bg .lamp-bg::after { animation: lampDriftB 31s ease-in-out infinite alternate; }
+body.color-dragging .lamp-bg { transition-duration: 0.22s, 0s; }
+body.color-dragging:not(.has-lamp-bg) .lamp-bg { transition-delay: 0s, 0.22s; }
+body.tab-hidden .lamp-bg::before,
+body.tab-hidden .lamp-bg::after { animation-play-state: paused; }
 body.noise-dragging { cursor: ns-resize; user-select: none; -webkit-user-select: none; touch-action: none; }
 body.color-dragging { cursor: ew-resize; user-select: none; -webkit-user-select: none; touch-action: none; transition: background-image 0.4s ease; }
 body.color-dragging .fullscreen-launcher,
@@ -82,13 +126,16 @@ body.meditation-bg { background-color: #000000 !important; }
 .bg-color-pop {
   position: fixed; left: 50%; top: 50%;
   width: min(204px, calc(100vw - 24px)); height: 22px; padding: 3px; border-radius: 999px;
-  background-color: rgba(var(--surface-rgb), 0.88); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+  background-color: rgba(var(--surface-rgb), 0.88);
   border: 1px solid rgba(var(--accent-hi-rgb), 0.16); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55);
   display: flex; align-items: stretch; gap: 2px; z-index: 110;
   transform: translateY(-50%) scale(0.96); opacity: 0; pointer-events: none;
   transition: opacity 0.14s ease, transform 0.14s ease;
 }
-.bg-color-pop.open { opacity: 0.96; transform: translateY(-50%) scale(1); }
+.bg-color-pop.open {
+  opacity: 0.96; transform: translateY(-50%) scale(1);
+  backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+}
 .bg-color-reset {
   position: relative; flex: 0 0 7%; border-radius: 999px 3px 3px 999px;
   background-color: #090808; border: 1px solid rgba(255, 255, 255, 0.14);
@@ -116,6 +163,17 @@ body.meditation-bg { background-color: #000000 !important; }
 }
 .bg-color-pop.has-bg-image .bg-color-img { display: block; }
 .bg-color-pop.imaging .bg-color-img { border-color: var(--accent-hi); }
+.bg-color-lamp {
+  position: absolute; left: calc(100% + 7px); top: 50%; width: 16px; height: 16px;
+  border-radius: 50%; pointer-events: none;
+  background: radial-gradient(circle at 38% 35%, #f5b971 0%, #c96a28 58%, #4d1c0a 100%);
+  border: 1px solid rgba(245, 185, 113, 0.65);
+  box-shadow: 0 0 10px rgba(212, 108, 34, 0.55);
+  opacity: 0; transform: translate(-8px, -50%) scale(0.55);
+  transition: opacity 0.16s ease, transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.bg-color-pop.lamping .bg-color-lamp { opacity: 1; transform: translate(0, -50%) scale(1); }
+.bg-color-pop.lamping .bg-color-thumb { opacity: 0; }
 .bg-color-gray {
   flex: 0 0 14%; border-radius: 3px;
   background: linear-gradient(90deg, hsl(0, 0%, 14%) 0%, hsl(0, 0%, 2.5%) 100%);
@@ -164,11 +222,18 @@ button svg { flex-shrink: 0; stroke: currentColor; fill: none; stroke-width: 2; 
 }
 .bottom-bar { position: absolute; inset: auto 0 0 0; z-index: 30; height: var(--toggle-h); display: flex; align-items: stretch; gap: 8px; }
 .bottom-bar > .bottom-actions { transition: opacity 0.24s ease, visibility 0s linear 0s; }
-.player-sheet { display: flex; flex-direction: column; padding-bottom: calc(var(--toggle-h) + var(--gap)); transition: opacity 0.24s ease, transform 0.26s cubic-bezier(0.22, 1, 0.36, 1); }
+.player-sheet {
+  display: flex; flex-direction: column; padding-bottom: calc(var(--toggle-h) + var(--gap));
+  transform-origin: bottom center;
+  transition: opacity 0.34s cubic-bezier(0.22, 1, 0.36, 1), transform 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+}
 .player-sheet.covered { opacity: 0; pointer-events: none; }
 .app.ui-hidden { pointer-events: none; }
 .app.ui-hidden .sheet-toggle-bar { pointer-events: auto; }
-.app.ui-hidden .player-sheet { opacity: 0; pointer-events: none; transform: translateY(10px); }
+.app.ui-hidden .player-sheet {
+  opacity: 0; pointer-events: none; transform: translateY(10px) scale(0.985);
+  transition: opacity 0.28s cubic-bezier(0.4, 0, 0.2, 1), transform 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+}
 .app.ui-hidden .bottom-bar > :not(.sheet-toggle-bar) {
   opacity: 0; visibility: hidden; pointer-events: none;
   transition: opacity 0.24s ease, visibility 0s linear 0.24s;
@@ -182,7 +247,7 @@ button svg { flex-shrink: 0; stroke: currentColor; fill: none; stroke-width: 2; 
   background-color: var(--surface); color: var(--text); font-size: 28px; font-weight: 700;
   cursor: pointer; user-select: none; touch-action: none;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
-  transition: background-color 0.2s ease;
+  transition: background-color 0.2s ease, opacity 0.35s ease;
 }
 .fullscreen-open-btn.loading { pointer-events: none; cursor: progress; }
 .fullscreen-open-btn.loading svg { opacity: 0.25; transform: scale(0.96); }
@@ -214,6 +279,7 @@ body.drop-active .player-card, body.drop-active .overlay-sheet { box-shadow: 0 0
   z-index: 102; display: inline-flex; align-items: center; gap: 4px;
   padding: 4px; border-radius: 999px; background-color: var(--surface-2);
   border: 1px solid var(--border-sub); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  transition: opacity 0.35s ease;
 }
 .launcher-mode-btn {
   height: 30px; padding: 0 12px; border-radius: 999px; background: transparent; color: var(--muted-hi);
@@ -231,6 +297,77 @@ body.drop-active .player-card, body.drop-active .overlay-sheet { box-shadow: 0 0
   opacity: 0.48; transition: opacity 0.18s ease;
 }
 .launcher-ver-bar:hover, .launcher-ver-bar:focus-within { opacity: 0.96; }
+.launcher-quick-bar {
+  position: absolute; left: 36px; bottom: calc(38px + env(safe-area-inset-bottom, 0px)); z-index: 102;
+  display: inline-flex; flex-direction: column; align-items: center; gap: 8px;
+  transition: opacity 0.35s ease;
+}
+.launcher-jam-btn {
+  width: 34px; height: 34px; padding: 0; border-radius: 999px;
+  background-color: var(--surface-2); border: 1px solid var(--border-sub); color: var(--muted-hi);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  display: inline-flex; align-items: center; justify-content: center;
+  opacity: 0.46; transition: opacity 0.18s ease, background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.14s ease;
+}
+.launcher-jam-btn svg { width: 17px; height: 17px; stroke-width: 1.7; }
+.launcher-jam-btn:hover, .launcher-jam-btn:focus-visible {
+  opacity: 0.96; background-color: var(--surface-2-hover); border-color: var(--border-hi); color: var(--accent-hi);
+}
+.launcher-jam-btn.active {
+  opacity: 0.86; background-color: var(--surface-2-hover); border-color: var(--border-hi); color: var(--accent-hi);
+}
+.launcher-jam-btn:active { transform: scale(0.94); }
+.launcher-med-exit-btn {
+  position: fixed;
+  left: 36px;
+  bottom: calc(38px + env(safe-area-inset-bottom, 0px));
+  z-index: 103;
+  width: 42px;
+  height: 42px;
+  padding: 0;
+  border-radius: 999px;
+  background-color: rgba(var(--surface-rgb), 0.56);
+  border: none;
+  color: var(--muted-hi);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.35s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.14s ease, color 0.14s ease, visibility 0s linear 0.35s;
+}
+.launcher-med-exit-btn svg {
+  width: 19px;
+  height: 19px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.launcher-med-exit-btn:hover,
+.launcher-med-exit-btn:focus-visible {
+  opacity: 0.96;
+  background-color: var(--surface-2);
+  color: var(--accent-hi);
+}
+body.launcher-meditation .launcher-med-exit-btn {
+  opacity: 0.52;
+  visibility: visible;
+  pointer-events: auto;
+  transition: opacity 0.35s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.14s ease, color 0.14s ease, visibility 0s linear 0s;
+}
+body.launcher-meditation .fullscreen-open-btn,
+body.launcher-meditation .launcher-mode-bar,
+body.launcher-meditation .launcher-quick-bar,
+body.launcher-meditation .launcher-ver-bar,
+body.launcher-meditation .launcher-brand {
+  opacity: 0;
+  pointer-events: none;
+}
+body.meditation-bg .fullscreen-launcher { background-color: #000000; }
 .launcher-brand {
   position: absolute; right: 36px; bottom: calc(44px + env(safe-area-inset-bottom, 0px)); z-index: 102;
   font-family: var(--mono); font-size: 11px; font-weight: 500; letter-spacing: 0.02em;
@@ -243,22 +380,37 @@ body.drop-active .player-card, body.drop-active .overlay-sheet { box-shadow: 0 0
   .fullscreen-launcher { padding: 0; }
   .fullscreen-open-btn { border-radius: 0; }
   .launcher-mode-bar { bottom: calc(52px + env(safe-area-inset-bottom, 0px)); }
+  .launcher-quick-bar { left: 24px; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); }
+  .launcher-med-exit-btn { left: 24px; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); }
   .launcher-brand { right: 28px; bottom: calc(26px + env(safe-area-inset-bottom, 0px)); }
+}
+@media (max-height: 520px) {
+  .launcher-med-exit-btn { bottom: calc(10px + env(safe-area-inset-bottom, 0px)); }
 }
 
 /* Force lowercase for buttons, tooltips, and toasts */
-button, .toast, .ui-tooltip, .qr-popup-title, .qr-zip-btn, .qr-copy-btn, .qr-close-btn,
-.paste-prompt-title, .paste-act-btn, .speed-opt, .launcher-mode-btn, .launcher-brand,
-.bottom-pill, .hide-inactive-btn, .sheet-toggle-bar, .pl-btn, .ctrl-btn, .analog-clock,
-.fullscreen-open-sub, .about-body, .qr-link-preview, .toast-step-label,
-.toast-radio-end, .toast-radio-center, .sheet-sleep-label,
-.cassette-window[data-tip], .reel-hit-area[data-tip], .reel-pack[data-tip],
-#curTime, #durTime, #playlistCountBtn, #playlistExpandBtn, #shuffleBtn, #modeBtn,
-#aboutToggleBtn, #pickFolderBtn, #sheetToggleBtn, #resetSessionBtn, #analogClock,
-#playBtn, #prevBtn, #nextBtn, #volumeRail, #volumeStrip, #seekBar, #obsCloseBtn,
-#qrCopyBtn, #qrCloseBtn, #qrShareZipBtn, #pasteApplyBtn, #pasteCancelBtn,
-#obsSaveBtn, #obsCancelBtn {
-  text-transform: lowercase !important;
+button, .toast, .ui-tooltip, .qr-popup-title, .qr-link-preview,
+.paste-prompt-title, .launcher-brand, .fullscreen-open-sub, .about-body, .sheet-sleep-label {
+  text-transform: lowercase;
 }
 
 /* Ensure first letter is lowercase for aria-labels and data-tips (in HTML) */
+
+@media (prefers-reduced-motion: reduce) {
+  body,
+  .folder-bg,
+  .lamp-bg,
+  .bg-color-lamp,
+  .fullscreen-open-btn,
+  .player-sheet {
+    transition: none;
+  }
+  body.has-lamp-bg .lamp-bg::before,
+  body.has-lamp-bg .lamp-bg::after {
+    animation: none;
+    opacity: 0.8;
+  }
+  .fullscreen-open-btn.loading::after {
+    animation-duration: 2.4s;
+  }
+}
