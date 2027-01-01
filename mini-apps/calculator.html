@@ -9,7 +9,7 @@
 :root{--bg:#090808;--surface:#161212;--number:#211c1a;--number-hover:#2b2421;--border-sub:#2c2420;--border:#3c312b;--accent:#695244;--accent-hover:#775d4d;--accent-mid:#8c6f5e;--accent-hi:#d4b8a6;--ink:#ebe4dd;--text-hi:#f3ece6;--muted:#8c7f76;--mono:ui-monospace,SFMono-Regular,Menlo,monospace}
 *{box-sizing:border-box}
 body{margin:0;min-height:100svh;display:grid;place-items:center;padding:18px;background:var(--bg);color:var(--ink);font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
-.calculator{width:min(100%,390px);display:flex;flex-direction:column;gap:12px}
+.calculator{position:relative;top:2px;width:min(100%,390px);display:flex;flex-direction:column;gap:12px}
 .calculator-exit{position:fixed;left:36px;bottom:calc(38px + env(safe-area-inset-bottom, 0px));z-index:2;width:42px;height:42px;border-radius:999px;background:rgba(22,18,18,.72);color:var(--muted);display:inline-flex;align-items:center;justify-content:center;text-decoration:none;transition:opacity .2s,background .14s,color .14s}
 .calculator-exit[hidden]{display:none}
 .calculator-exit svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
@@ -47,7 +47,9 @@ body{margin:0;min-height:100svh;display:grid;place-items:center;padding:18px;bac
 .keys button{min-width:0;aspect-ratio:1.08;border:1px solid var(--border-sub);border-radius:25px;background:var(--number);color:var(--ink);font:inherit;font-size:29px;font-weight:450;cursor:pointer;touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;transition:background .12s,border-color .12s,transform .08s}
 .keys button:hover{background:var(--number-hover);border-color:var(--border)}
 .keys button.zero{position:relative;grid-column:span 2;aspect-ratio:auto;display:flex;align-items:center;justify-content:space-between;padding:0 14px;touch-action:none}
-.zero-mod{position:absolute;bottom:5px;left:50%;transform:translateX(-50%);font-size:9px;line-height:1;opacity:.32;pointer-events:none}
+.zero-mod,.zero-power{position:absolute;left:50%;transform:translateX(-50%);font-size:9px;line-height:1;opacity:.32;pointer-events:none}
+.zero-mod{bottom:5px}
+.zero-power{top:5px}
 .keys button:active{transform:scale(.96);background:#2e2623}
 .keys button.equals{position:relative;grid-row:span 3;aspect-ratio:auto;display:flex;align-items:center;justify-content:center;padding:0;font-size:29px;background:var(--accent);border-color:var(--accent-mid);color:var(--text-hi);touch-action:none}
 .keys button.equals:hover{background:var(--accent-hover)}
@@ -79,8 +81,8 @@ body{margin:0;min-height:100svh;display:grid;place-items:center;padding:18px;bac
 <button data-digit="1" aria-label="1"><span class="dots" data-count="1" aria-hidden="true"></span></button>
 <button data-digit="2" aria-label="2"><span class="dots" data-count="2" aria-hidden="true"></span></button>
 <button data-digit="3" aria-label="3"><span class="dots" data-count="3" aria-hidden="true"></span></button>
-<button class="zero" data-digit="0" aria-label="0 · swipe left %, right 00, down mod, hold 000" title="0 · ← % · → 00 · ↓ mod · hold 000"><span class="eq-cue" aria-hidden="true">%</span><span class="dots" data-count="0" aria-hidden="true"></span><span class="eq-cue" aria-hidden="true">00</span><span class="zero-mod" aria-hidden="true">mod</span></button>
-<section class="screen" aria-live="polite" title="Tap: classic view · hold: memory · ↑ + · ↓ − · ← ⌫ · → AC"><span class="cue cue-n" aria-hidden="true">+</span><span class="cue cue-s" aria-hidden="true">−</span><span class="cue cue-w" aria-hidden="true">⌫</span><span class="cue cue-e cue-ac" aria-hidden="true">AC</span><div class="value" id="display">0</div></section>
+<button class="zero" data-digit="0" aria-label="0 · swipe left %, right 00, up power, down mod, hold 000" title="0 · ← % · → 00 · ↑ xʸ · ↓ mod · hold 000"><span class="eq-cue" aria-hidden="true">%</span><span class="dots" data-count="0" aria-hidden="true"></span><span class="eq-cue" aria-hidden="true">00</span><span class="zero-power" aria-hidden="true">xʸ</span><span class="zero-mod" aria-hidden="true">mod</span></button>
+<section class="screen" aria-live="polite" title="Tap: classic view · hold: memory · ↑ + · ↓ − · ← ⌫ · → AC"><span class="cue cue-n" aria-hidden="true">+</span><span class="cue cue-s" aria-hidden="true">−</span><span class="cue cue-w" aria-hidden="true">⌫</span><span class="cue cue-e cue-ac" aria-hidden="true">AC</span><div class="value" id="display"></div></section>
 </section>
 <footer class="bottom-bar"><button type="button" class="mem" id="memChip" hidden aria-label="Recall memory, hold to clear, swipe right to copy to secondary memory" title="Tap: recall · hold: clear · → copy"></button><button type="button" class="mem" id="mpChip" hidden aria-label="Recall secondary memory, hold to clear" title="Tap: recall · hold: clear"></button><div class="hint" id="hint"></div><button type="button" class="undo" id="undoChip" hidden aria-label="Restore previous value" title="Restore previous value"></button></footer>
 </main>
@@ -122,11 +124,12 @@ body{margin:0;min-height:100svh;display:grid;place-items:center;padding:18px;bac
   let undoValue = null;
   const ERR = 'Error';
   let current = '0', stored = null, operator = null, waitingForNumber = false, justCalculated = false;
+  let hasEntry = false, leadingSign = 0;
   let lastOperator = null, lastOperand = null, lastOperandIsPct = false, lastOperandPctSign = 0, lastCalc = null, rawView = false, memory = null, mpMemory = null, pctState = null, resultRange = null;
   // After ×/÷, a following +/− signs the next operand instead of replacing the operator (÷ +20%).
   let pendingSign = 0;
   const signPrefix = () => (pendingSign > 0 ? '+' : pendingSign < 0 ? '−' : '');
-  const signedDigit = d => ((operator === '×' || operator === '÷') && pendingSign < 0 ? '-' : '') + d;
+  const signedDigit = d => ((operator === '×' || operator === '÷' || operator === '^') && pendingSign < 0 ? '-' : '') + d;
   // "− +" / "− −" stays ambiguous until the operand is done: with % it strips that percent
   // (120 − +20% = 100, 80 − −20% = 100); with a plain number the last pressed operator wins.
   const minusSignLazy = () => operator === '−' && pendingSign !== 0 && !(pctState && pctState.sign);
@@ -139,7 +142,7 @@ body{margin:0;min-height:100svh;display:grid;place-items:center;padding:18px;bac
       const s = sign ? sign * Math.abs(rawPct) : rawPct;
       return op === '+' ? left + left * (s / 100) : left - left * (s / 100);
     }
-    if (op === '×' || op === '÷') return raw(left, sign ? pctFactor(rawPct, sign) : rawPct / 100, op);
+    if (op === '×' || op === '÷' || op === '^') return raw(left, sign ? pctFactor(rawPct, sign) : rawPct / 100, op);
     return raw(left, rawPct, op);
   }
   function intervalRange(left, right, rightIsPct) {
@@ -183,6 +186,14 @@ body{margin:0;min-height:100svh;display:grid;place-items:center;padding:18px;bac
       return (fraction[1] ? -1 : 1) * (Number(fraction[2]) + part[0]);
     }
     if (s.startsWith('+') && s.endsWith('%')) return 1 + parseFloat(s.slice(1)) / 100;
+    const mixed = s.match(/^(-?)(\d+)([kMBT])(\d+)([kMB]?)$/);
+    if (mixed) {
+      const units = { k: 1e3, M: 1e6, B: 1e9, T: 1e12 };
+      const lower = { k: '', M: 'k', B: 'M', T: 'B' };
+      if (mixed[5] === lower[mixed[3]]) {
+        return (mixed[1] ? -1 : 1) * (Number(mixed[2]) * units[mixed[3]] + Number(mixed[4]) * units[mixed[3]] / 1000);
+      }
+    }
     const suffixes = [['ppm', 1e-6], ['‰', 1e-3], ['%', 1e-2], ['T', 1e12], ['B', 1e9], ['M', 1e6], ['k', 1e3]];
     for (const [suf, mul] of suffixes) {
       if (s.endsWith(suf)) return parseFloat(s) * mul;
@@ -234,10 +245,10 @@ body{margin:0;min-height:100svh;display:grid;place-items:center;padding:18px;bac
       const [unit, suffix, lowerSuffix] = scales[i];
       const scaled = abs / unit;
       if (scaled < 100) {
-        const rounded = Math.round(abs);
-        const major = Math.floor(rounded / unit);
-        const remainder = rounded - major * unit;
-        return sign + major + suffix + (remainder ? remainder / (unit / 1000) + lowerSuffix : '');
+        const rounded = Math.round(abs / (unit / 1000));
+        const major = Math.floor(rounded / 1000);
+        const remainder = rounded % 1000;
+        return sign + major + suffix + (remainder ? remainder + lowerSuffix : '');
       }
       if (scaled < 999.5 || i === scales.length - 1) {
         return sign + Math.round(scaled) + suffix;
@@ -252,10 +263,12 @@ body{margin:0;min-height:100svh;display:grid;place-items:center;padding:18px;bac
   function render() {
     const signEntry = operator !== null && pendingSign !== 0;
     const text = current === ERR ? ERR
+      : !hasEntry ? (leadingSign > 0 ? '+' : leadingSign < 0 ? '−' : '')
       : justCalculated && resultRange !== null ? formatRange(resultRange)
       : pctState !== null ? pctLabel(pctState.raw, pctState.sign)
       : signEntry && waitingForNumber ? signPrefix()
-      : (signEntry && pendingSign > 0 && operator !== '−' ? '+' : '') + compact(Number(current));
+      : ((signEntry && pendingSign > 0 && operator !== '−') || (operator === null && leadingSign > 0) ? '+' : '')
+        + (operator === null && leadingSign < 0 && Number(current) === 0 ? '−' : '') + compact(Number(current));
     display.textContent = text;
     display.classList.toggle('compact-long', text.length >= 6);
     if (memChip) {
@@ -277,6 +290,7 @@ body{margin:0;min-height:100svh;display:grid;place-items:center;padding:18px;bac
       : (classic ? formatClassic(String(val)) : compact(val));
     if (rawView) {
       if (current === ERR) hint.textContent = ERR;
+      else if (!hasEntry) hint.textContent = '';
       else if (operator && stored !== null) {
         hint.textContent = waitingForNumber
           ? `${formatClassic(String(stored))} ${operator}${pendingSign ? ` ${signPrefix()}` : ''}`
@@ -317,6 +331,12 @@ body{margin:0;min-height:100svh;display:grid;place-items:center;padding:18px;bac
   function inputDigit(d) {
     undoValue = null;
     if (current === ERR) clear();
+    if (!hasEntry) {
+      current = leadingSign < 0 && d !== '0' ? '-' + d : d;
+      hasEntry = true;
+      render();
+      return;
+    }
     if (pctState !== null && operator === null) {
       stored = pctState.sign ? Number(current) : pctState.raw;
       operator = pctState.sign ? '×' : '%';
@@ -339,13 +359,20 @@ body{margin:0;min-height:100svh;display:grid;place-items:center;padding:18px;bac
       justCalculated = false;
       lastCalc = null;
     } else if (current.replace(/^-/, '').length < 12) {
-      current = current === '0' ? signedDigit(d) : current + d;
+      current = current === '0' && operator === null && leadingSign < 0 && d !== '0' ? '-' + d
+        : current === '0' ? signedDigit(d) : current + d;
     }
     render();
   }
   function inputZeros(count) {
     undoValue = null;
     if (current === ERR) clear();
+    if (!hasEntry) {
+      current = '0';
+      hasEntry = true;
+      render();
+      return;
+    }
     if (pctState !== null && operator === null) {
       stored = pctState.sign ? Number(current) : pctState.raw;
       operator = pctState.sign ? '×' : '%';
@@ -374,13 +401,15 @@ body{margin:0;min-height:100svh;display:grid;place-items:center;padding:18px;bac
     render();
   }
   function applyPercent() {
-    if (current === ERR || (waitingForNumber && operator !== null)) return;
+    if (!hasEntry || current === ERR || (waitingForNumber && operator !== null)) return;
     undoValue = null;
     const rawVal = Number(current);
     if (!Number.isFinite(rawVal)) return;
-    if (operator !== null && pendingSign !== 0) {
-      pctState = { raw: Math.abs(rawVal), sign: pendingSign };
-      current = format(cleanNum(pctFactor(rawVal, pendingSign)));
+    if ((operator !== null && pendingSign !== 0) || (operator === null && leadingSign !== 0)) {
+      const sign = operator === null ? leadingSign : pendingSign;
+      pctState = { raw: Math.abs(rawVal), sign };
+      current = format(cleanNum(pctFactor(rawVal, sign)));
+      leadingSign = 0;
     } else {
       pctState = { raw: rawVal, sign: 0 };
       current = format(cleanNum(rawVal / 100));
@@ -396,12 +425,13 @@ body{margin:0;min-height:100svh;display:grid;place-items:center;padding:18px;bac
       case '−': return a - b;
       case '×': return a * b;
       case '÷': return b === 0 ? NaN : a / b;
+      case '^': return a ** b;
       case '%': return (a / 100) * b;
       case 'mod': return b === 0 ? NaN : a % b;
     }
   }
   function calculate() {
-    if (current === ERR) return;
+    if (!hasEntry || current === ERR) return;
     undoValue = null;
     let left, op, right, rightIsPct = false, rightSign = 0, computed, range = null;
     if (operator !== null && stored !== null) {
@@ -462,6 +492,13 @@ body{margin:0;min-height:100svh;display:grid;place-items:center;padding:18px;bac
   }
   function chooseOperator(next) {
     if (current === ERR) return;
+    if (!hasEntry) {
+      if (next === '+' || next === '−') {
+        leadingSign = next === '+' ? 1 : -1;
+        render();
+      }
+      return;
+    }
     undoValue = null;
     if (waitingForNumber && operator === '±') {
       operator = next === '−' ? '−' : next;
@@ -475,15 +512,17 @@ body{margin:0;min-height:100svh;display:grid;place-items:center;padding:18px;bac
       render();
       return;
     }
-    if (waitingForNumber && (operator === '×' || operator === '÷' || operator === '−') && (next === '+' || next === '−')) {
+    if (waitingForNumber && (operator === '×' || operator === '÷' || operator === '^' || operator === '−') && (next === '+' || next === '−')) {
       pendingSign = next === '+' ? 1 : -1;
       render();
       return;
     }
     if (operator && !waitingForNumber) calculate();
+    if (current === ERR) return;
     stored = Number(current);
     operator = next;
     pctState = null;
+    leadingSign = 0;
     pendingSign = 0;
     waitingForNumber = true;
     justCalculated = false;
@@ -491,6 +530,8 @@ body{margin:0;min-height:100svh;display:grid;place-items:center;padding:18px;bac
   }
   function clear() {
     current = '0';
+    hasEntry = false;
+    leadingSign = 0;
     stored = null;
     operator = null;
     waitingForNumber = false;
@@ -519,6 +560,8 @@ body{margin:0;min-height:100svh;display:grid;place-items:center;padding:18px;bac
   function restoreUndo() {
     if (undoValue === null) return;
     current = undoValue;
+    hasEntry = true;
+    leadingSign = 0;
     undoValue = null;
     waitingForNumber = false;
     justCalculated = false;
@@ -529,10 +572,17 @@ body{margin:0;min-height:100svh;display:grid;place-items:center;padding:18px;bac
   function backspace() {
     if (current === ERR) {
       current = '0';
+      hasEntry = false;
+      leadingSign = 0;
       waitingForNumber = false;
       justCalculated = false;
       lastCalc = null;
       pctState = null;
+      render();
+      return;
+    }
+    if (!hasEntry) {
+      leadingSign = 0;
       render();
       return;
     }
@@ -567,18 +617,28 @@ body{margin:0;min-height:100svh;display:grid;place-items:center;padding:18px;bac
       ? Number(current).toFixed(10).replace(/0+$/, '').replace(/\.$/, '')
       : current;
     const next = plain.slice(0, -1).replace(/\.$/, '');
-    current = (!next || next === '-' || next === '-0') ? '0' : next;
+    if ((!next || next === '-') && operator === null) {
+      current = '0';
+      hasEntry = false;
+    } else {
+      current = (!next || next === '-' || next === '-0') ? '0' : next;
+    }
     render();
   }
   function setSign(dir) {
     if (current === ERR) return;
-    if (waitingForNumber && (operator === '×' || operator === '÷' || operator === '−')) {
+    if (!hasEntry) {
+      leadingSign = dir > 0 ? 1 : -1;
+      render();
+      return;
+    }
+    if (waitingForNumber && (operator === '×' || operator === '÷' || operator === '^' || operator === '−')) {
       pendingSign = dir > 0 ? 1 : -1;
       render();
       return;
     }
     if (waitingForNumber && operator !== null) return;
-    if ((operator === '×' || operator === '÷') && pendingSign !== 0 && pctState === null) pendingSign = dir > 0 ? 1 : -1;
+    if ((operator === '×' || operator === '÷' || operator === '^') && pendingSign !== 0 && pctState === null) pendingSign = dir > 0 ? 1 : -1;
     if (pctState !== null) {
       const sign = dir > 0 ? 1 : -1;
       if (pctState.sign === sign) return;
@@ -591,6 +651,10 @@ body{margin:0;min-height:100svh;display:grid;place-items:center;padding:18px;bac
     const n = Number(current);
     if (!Number.isFinite(n) || n === 0) return;
     const next = dir > 0 ? Math.abs(n) : -Math.abs(n);
+    if (operator === null && leadingSign !== 0) {
+      leadingSign = 0;
+      if (next === n) { render(); return; }
+    }
     if (next === n) return;
     undoValue = null;
     current = format(next);
@@ -735,7 +799,7 @@ body{margin:0;min-height:100svh;display:grid;place-items:center;padding:18px;bac
     try { screenEl.setPointerCapture?.(press.id); } catch {}
     screenHoldTimer = setTimeout(() => {
       screenHoldTimer = undefined;
-      if (screenPress !== press || press.swiped || current === ERR) return;
+      if (screenPress !== press || press.swiped || !hasEntry || current === ERR) return;
       press.held = true;
       armScreenSuppress();
       navigator.vibrate?.(10);
@@ -845,7 +909,7 @@ body{margin:0;min-height:100svh;display:grid;place-items:center;padding:18px;bac
   };
   const isZeroSwipe = (dx, dy) =>
     (Math.abs(dx) >= 22 && Math.abs(dx) >= Math.abs(dy)) ||
-    (dy >= 20 && dy > Math.abs(dx));
+    (Math.abs(dy) >= 20 && Math.abs(dy) > Math.abs(dx));
   const triggerZeroSwipe = (dx, dy) => {
     navigator.vibrate?.(8);
     if (Math.abs(dx) >= Math.abs(dy)) {
@@ -853,6 +917,8 @@ body{margin:0;min-height:100svh;display:grid;place-items:center;padding:18px;bac
       else inputZeros(2);
     } else if (dy > 0) {
       chooseOperator('mod');
+    } else {
+      chooseOperator('^');
     }
   };
   zeroBtn?.addEventListener('pointerdown', e => {
@@ -916,6 +982,8 @@ body{margin:0;min-height:100svh;display:grid;place-items:center;padding:18px;bac
     if (memory === null) return;
     undoValue = null;
     current = format(memory);
+    hasEntry = true;
+    leadingSign = 0;
     waitingForNumber = false;
     justCalculated = false;
     lastCalc = null;
@@ -928,6 +996,8 @@ body{margin:0;min-height:100svh;display:grid;place-items:center;padding:18px;bac
     if (mpMemory === null) return;
     undoValue = null;
     current = format(mpMemory);
+    hasEntry = true;
+    leadingSign = 0;
     waitingForNumber = false;
     justCalculated = false;
     lastCalc = null;
@@ -964,9 +1034,9 @@ body{margin:0;min-height:100svh;display:grid;place-items:center;padding:18px;bac
     else if (e.key === 'k' || e.key === 'K') {
       e.preventDefault();
       inputZeros(3);
-    } else if (['+', '-', '*', '/'].includes(e.key)) {
+    } else if (['+', '-', '*', '/', '^'].includes(e.key)) {
       e.preventDefault();
-      chooseOperator({ '+': '+', '-': '−', '*': '×', '/': '÷' }[e.key]);
+      chooseOperator({ '+': '+', '-': '−', '*': '×', '/': '÷', '^': '^' }[e.key]);
     } else if (e.key === '%') {
       e.preventDefault();
       applyPercent();

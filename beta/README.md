@@ -8,6 +8,8 @@ The experimental [calculator](../mini-apps/calculator.html) opens as a full-scre
 
 The calculator displays magnitudes from 2 to below 10 as the nearest simple fraction (halves, thirds, quarters or fifths), marking rounded values with `≈`. Calculations retain the unrounded value; tap the display for the classic view.
 Percentages in the compact view are rounded to whole percent; small values may appear as `≈0%`.
+Large compact values round the lower unit to a whole number (for example, `22M223k`); the classic view retains the unrounded value.
+Swipe up on `0` (or press `^`) for powers. On the empty display, enter `+10%` using a `+` swipe or key, then use `^ 3 =` to get approximately `+33%`; multiplying by the initial amount uses the full result. A leading `−` similarly enters a reduction.
 
 Hold the player's **i** button to open Player Info, with shortcuts to rooms and tools.
 

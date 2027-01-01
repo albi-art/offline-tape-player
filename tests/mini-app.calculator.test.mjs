@@ -39,6 +39,20 @@ test('calculator preserves existing percent and large-number formatting', () => 
   }
 });
 
+test('large compact values use whole lower units and parse mixed suffixes', () => {
+  for (const [value, expected, represented] of [
+    [1_334_000, '1M334k', 1_334_000],
+    [22_223_424, '22M223k', 22_223_000],
+    [-22_223_500, '−22M224k', -22_224_000],
+    [21_856_256_000, '21B856M', 21_856_000_000],
+    [99_999_999, '100M', 100_000_000],
+    [1_100, '1k100', 1_100]
+  ]) {
+    assert.equal(compact(value), expected, String(value));
+    assert.equal(shownValue(expected), represented, expected);
+  }
+});
+
 test('percentages round to whole numbers without changing their underlying value', () => {
   for (const [value, expected] of [
     [0.023, '≈2%'], [0.026, '≈3%'], [0.02, '2%'], [0.005, '≈1%'],
@@ -53,4 +67,136 @@ test('percentages round to whole numbers without changing their underlying value
   assert.equal(pctLabel(2.3, -1, true), '−2.3%');
   assert.equal(shownValue(compact(0.023)), 0.02);
   assert.equal(shownValue(compact(1.023)), 1.02);
+});
+
+function createCalculator() {
+  const node = () => {
+    const listeners = new Map();
+    return {
+      textContent: '', hidden: false, dataset: {},
+      classList: { add() {}, remove() {}, toggle() {} },
+      addEventListener(type, fn) { listeners.set(type, fn); },
+      emit(type, event = {}) { listeners.get(type)?.({ preventDefault() {}, stopPropagation() {}, ...event }); },
+      querySelector() { return null; },
+      setPointerCapture() {}, hasPointerCapture() { return false; }
+    };
+  };
+  const ids = Object.fromEntries(['calculatorExit', 'display', 'hint', 'memChip', 'mpChip', 'undoChip'].map(id => [id, node()]));
+  const zero = node();
+  zero.dataset.digit = '0';
+  const screen = node(), keys = node(), equals = node(), doc = node();
+  doc.getElementById = id => ids[id];
+  doc.querySelectorAll = () => [];
+  doc.querySelector = selector => ({
+    '.screen': screen, '.keys': keys, '[data-action="equals"]': equals, '[data-digit="0"]': zero
+  })[selector] || null;
+  const window = {};
+  window.parent = window;
+  const source = html.match(/<script>([\s\S]*?)<\/script>/)[1].replace(
+    '  render();\n})();',
+    '  window.getCurrent = () => current;\n  render();\n})();'
+  );
+  vm.runInNewContext(source, {
+    window, document: doc, navigator: {}, location: { search: '' }, URLSearchParams,
+    setTimeout: () => 1, clearTimeout() {}, console
+  });
+  const key = value => doc.emit('keydown', { key: value });
+  const swipe = (target, dx, dy) => {
+    target.emit('pointerdown', { pointerId: 1, pointerType: 'touch', clientX: 100, clientY: 100 });
+    target.emit('pointermove', { pointerId: 1, pointerType: 'touch', clientX: 100 + dx, clientY: 100 + dy });
+    target.emit('pointerup', { pointerId: 1, pointerType: 'touch', clientX: 100 + dx, clientY: 100 + dy });
+  };
+  return { ids, zero, screen, key, swipe, current: () => window.getCurrent() };
+}
+
+test('power swipe compounds signed percentages without losing precision', () => {
+  const c = createCalculator();
+  for (const key of ['1', '0', '%']) c.key(key);
+  c.swipe(c.screen, 0, -30);
+  assert.equal(c.ids.display.textContent, '+10%');
+  c.swipe(c.zero, 0, -30);
+  c.key('3');
+  c.key('Enter');
+  assert.equal(c.ids.display.textContent, '≈+33%');
+  assert.equal(Number(c.current()), 1.331);
+  for (const key of ['*', '1', '0', '0', 'k', 'Enter']) c.key(key);
+  assert.equal(c.ids.display.textContent, '133k');
+  assert.equal(Number(c.current()), 133100);
+});
+
+test('powers support repeat equals, negative exponents and invalid results', () => {
+  const c = createCalculator();
+  c.key('2');
+  c.swipe(c.zero, 0, -30);
+  c.key('3');
+  c.key('Enter');
+  assert.equal(Number(c.current()), 8);
+  c.key('Enter');
+  assert.equal(Number(c.current()), 512);
+  c.key('Escape');
+  for (const key of ['2', '^', '-', '2', 'Enter']) c.key(key);
+  assert.equal(Number(c.current()), 0.25);
+  c.key('Escape');
+  for (const key of ['0', '^', '-', '1', 'Enter']) c.key(key);
+  assert.equal(c.ids.display.textContent, 'Error');
+  c.key('Escape');
+  for (const key of ['1', '0', '^', '9', '9', '9', '*']) c.key(key);
+  assert.equal(c.ids.display.textContent, 'Error');
+});
+
+test('zero swipes retain percent, double-zero and modulo actions', () => {
+  const c = createCalculator();
+  c.key('5');
+  c.swipe(c.zero, 30, 0);
+  assert.equal(Number(c.current()), 500);
+  c.swipe(c.zero, -30, 0);
+  assert.equal(c.ids.display.textContent, '500%');
+  c.key('Escape');
+  c.key('7');
+  c.swipe(c.zero, 0, 30);
+  c.key('3');
+  c.key('Enter');
+  assert.equal(Number(c.current()), 1);
+});
+
+test('empty calculator supports signed percentages and compound growth', () => {
+  const c = createCalculator();
+  assert.equal(c.ids.display.textContent, '');
+  c.key('+');
+  assert.equal(c.ids.display.textContent, '+');
+  for (const key of ['2', '0', '%']) c.key(key);
+  assert.equal(c.ids.display.textContent, '+20%');
+  c.swipe(c.zero, 0, -30);
+  for (const key of ['3', 'Enter']) c.key(key);
+  assert.equal(c.ids.display.textContent, '≈+73%');
+  assert.equal(Number(c.current()), 1.728);
+  c.key('Escape');
+  assert.equal(c.ids.display.textContent, '');
+  for (const key of ['-', '2', '0', '%']) c.key(key);
+  assert.equal(c.ids.display.textContent, '−20%');
+  c.key('^');
+  c.key('3');
+  c.key('Enter');
+  assert.equal(c.ids.display.textContent, '≈51%');
+  assert.equal(Number(c.current()), 0.512);
+});
+
+test('explicit zero and ordinary signed input remain distinct from empty state', () => {
+  const c = createCalculator();
+  for (const key of ['0', '+', '2', '0', '%', 'Enter']) c.key(key);
+  assert.equal(Number(c.current()), 0);
+  assert.equal(c.ids.display.textContent, '0');
+  c.key('Escape');
+  for (const key of ['-', '2', '0', '+', '5', 'Enter']) c.key(key);
+  assert.equal(Number(c.current()), -15);
+  c.key('Escape');
+  c.swipe(c.screen, 0, -30);
+  assert.equal(c.ids.display.textContent, '+');
+  c.key('2');
+  c.key('Backspace');
+  assert.equal(c.ids.display.textContent, '+');
+  c.key('Backspace');
+  assert.equal(c.ids.display.textContent, '');
+  c.key('0');
+  assert.equal(c.ids.display.textContent, '0');
 });
