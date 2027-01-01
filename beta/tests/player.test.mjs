@@ -2374,6 +2374,66 @@ test('[beta/index.html] H, V, and Esc hotkeys toggle hidden UI and minimal view'
   assert.equal(state.uiHidden, false);
 });
 
+test('[beta/index.html] Shift+1/2/3 open mini-app actions without interrupting editing or modal modes', () => {
+  const { window } = loadPlayerModule('beta/index.html');
+  window.HTMLElement = class HTMLElement {};
+  const listeners = new Map();
+  window.addEventListener = (type, fn) => {
+    if (!listeners.has(type)) listeners.set(type, []);
+    listeners.get(type).push(fn);
+  };
+  const closed = { classList: { contains: () => false } };
+  let launcherHidden = false;
+  let jamOpen = false;
+  let tapperOpen = false;
+  const el = {
+    launcher: { classList: { contains: () => launcherHidden } },
+    jamOverlay: { classList: { contains: () => jamOpen } },
+    tapperOverlay: { classList: { contains: () => tapperOpen } },
+    plSheet: closed, aboutSheet: closed, hotkeysSheet: closed, obsPopup: closed, qrPopup: closed, pastePrompt: closed,
+    ttsDialog: { open: false }
+  };
+  const calls = [];
+  window.TapeBeta.hotkeys.bindHotkeys({
+    el, getState: () => ({ clock: {} }),
+    actions: {
+      readClipboardToTts: () => calls.push('tts'),
+      openPlusminus: () => calls.push('plusminus'),
+      openEther: () => calls.push('ether')
+    }
+  });
+  const dispatch = (code, extra = {}) => {
+    const event = { code, key: '!', shiftKey: true, ctrlKey: false, metaKey: false, altKey: false,
+      preventDefault() { this.prevented = true; }, ...extra };
+    for (const fn of listeners.get('keydown') || []) fn(event);
+    return event;
+  };
+  assert.equal(dispatch('Digit1').prevented, true);
+  assert.equal(dispatch('Digit2').prevented, true);
+  launcherHidden = true;
+  assert.equal(dispatch('Digit3').prevented, true);
+  assert.deepEqual(calls, ['tts', 'plusminus', 'ether']);
+  assert.equal(dispatch('Digit1', { repeat: true }).prevented, true);
+  dispatch('Digit2', { ctrlKey: true });
+  dispatch('Digit2', { altKey: true });
+  dispatch('Digit2', { metaKey: true });
+  dispatch('Digit2', { isComposing: true });
+  const input = new window.HTMLElement();
+  input.tagName = 'INPUT';
+  window.document.activeElement = input;
+  assert.equal(dispatch('Digit2').prevented, undefined);
+  window.document.activeElement = null;
+  el.ttsDialog.open = true;
+  dispatch('Digit3');
+  el.ttsDialog.open = false;
+  jamOpen = true;
+  dispatch('Digit3');
+  jamOpen = false;
+  tapperOpen = true;
+  dispatch('Digit3');
+  assert.deepEqual(calls, ['tts', 'plusminus', 'ether']);
+});
+
 test('[beta/index.html] openFolder tries readwrite first, falls back to read, and writeStateB64File handles denied writes', async () => {
   const { api, window } = loadPlayerModule('beta/index.html');
   window.Audio = class {
@@ -2690,6 +2750,7 @@ test('[beta/index.html] Player Info modal opens on hold of i / Shift+I and branc
   assert.equal(api.el.hotkeysSheet.classList.contains('open'), true);
   assert.equal(api.el.hotkeysTitle.textContent, 'Hotkeys');
   assert.match(api.el.hotkeysGrid.innerHTML, /Shift\+I/);
+  assert.match(api.el.hotkeysGrid.innerHTML, /Shift\+1 \/ 2 \/ 3/);
   assert.match(api.el.hotkeysGrid.innerHTML, /Player Info/);
   assert.match(api.el.hotkeysGrid.innerHTML, /Mouse & Gestures/);
   assert.match(api.el.hotkeysGrid.innerHTML, /RMB \/ bg ↔/);

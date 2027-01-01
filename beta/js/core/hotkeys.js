@@ -181,6 +181,18 @@
         }
         return;
       }
+      if (!e.metaKey && !e.ctrlKey && !e.altKey && e.shiftKey &&
+          !isEditableEl(document.activeElement) && !e.isComposing &&
+          !el.obsPopup?.classList.contains('open') && !el.qrPopup?.classList.contains('open') &&
+          !el.prefsPrompt?.classList.contains('open') && !el.pastePrompt?.classList.contains('open') &&
+          !el.ttsDialog?.open) {
+        const action = { Digit1: actions.readClipboardToTts, Digit2: actions.openPlusminus, Digit3: actions.openEther }[e.code];
+        if (action) {
+          e.preventDefault();
+          if (!e.repeat) action();
+          return;
+        }
+      }
       if (!el.launcher.classList.contains('hidden')) {
         if (!e.metaKey && !e.ctrlKey && !e.altKey && e.shiftKey && e.code === 'KeyM' && !isEditableEl(document.activeElement) && !el.obsPopup?.classList.contains('open')) {
           e.preventDefault();

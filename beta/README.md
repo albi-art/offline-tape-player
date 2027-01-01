@@ -124,6 +124,7 @@ Minimalist full-screen tap counter and live rhythm meter for pulling signal out 
 | `O` / `Shift+I` | Open **Obsidian** note / **Player Info** |
 | `Enter` / `Shift+O` | Pick folder |
 | `Shift+S` | Save `_state.b64` |
+| `Shift+1` / `2` / `3` | Read clipboard with **TTS** / open **plusminus** / open **ether** |
 | `Cmd/Ctrl+C` / `V` / `X` *(×2)* | Share QR & `#s=` link / Apply session *(or read pasted plain/Markdown text aloud via TTS)* / Clear session |
 | `.` / `/` | Show 4-column Hotkeys / Gestures modal |
 | `Esc` | Close popups & sheets / Show hidden player |

@@ -886,6 +886,7 @@
             ['W', 'Interval · Hold Off'],
             ['Shift+W', 'Stopwatch'],
             ['Shift+S', 'Save State'],
+            ['Shift+1 / 2 / 3', 'TTS / plusminus / ether'],
             ['Cmd/Ctrl+C', 'Share QR'],
             ['Cmd/Ctrl+V', 'Session / TTS'],
             ['Cmd/Ctrl+X', 'Clear Session']
