@@ -5,6 +5,8 @@
 Zero-build offline PWA audio player for long mixes, podcasts, and local folders. Open [`../index.html`](../index.html) *(routes to the last selected version)*, [`../stable/index.html`](../stable/index.html) *(Stable)*, or [`index.html`](index.html) *(Beta)*, pick a mode, and drop a folder (`.opus`, `.ogg`, `.mp3`, `.m4a`, `.wav`, `.flac`, `.aac`; audio-only `.mp4`, `.m4v`, `.mov`, `.webm`). Switch versions on the folder screen or in **Player Info**.
 
 The experimental [calculator](../mini-apps/calculator.html) opens as a full-screen mini-app from the folder screen or **Player Info**. Closing it returns to the player without reloading; its state remains until the player page is reloaded. It can also be opened independently.
+Entering digits plays a quiet mechanical tick when Web Audio is available.
+Pull down or click the lever on the right to draw a random number from 100 to 999; it replaces the current entry or supplies the next operand.
 
 The calculator displays magnitudes from 2 to below 10 as the nearest simple fraction (halves, thirds, quarters or fifths), marking rounded values with `≈`. Calculations retain the unrounded value; tap the display for the classic view.
 Percentages in the compact view are rounded to whole percent; small values may appear as `≈0%`.

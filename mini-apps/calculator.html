@@ -9,7 +9,16 @@
 :root{--bg:#090808;--surface:#161212;--number:#211c1a;--number-hover:#2b2421;--border-sub:#2c2420;--border:#3c312b;--accent:#695244;--accent-hover:#775d4d;--accent-mid:#8c6f5e;--accent-hi:#d4b8a6;--ink:#ebe4dd;--text-hi:#f3ece6;--muted:#8c7f76;--mono:ui-monospace,SFMono-Regular,Menlo,monospace}
 *{box-sizing:border-box}
 body{margin:0;min-height:100svh;display:grid;place-items:center;padding:18px;background:var(--bg);color:var(--ink);font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
-.calculator{position:relative;top:2px;width:min(100%,390px);display:flex;flex-direction:column;gap:12px}
+.calculator{position:relative;top:2px;width:min(calc(100% - 32px),390px);display:flex;flex-direction:column;gap:12px}
+.slot-lever{position:absolute;z-index:1;right:-30px;top:27%;width:30px;height:100px;padding:0;border:0;background:transparent;cursor:ns-resize;touch-action:none;-webkit-tap-highlight-color:transparent}
+.slot-arm{position:absolute;top:20px;right:11px;width:8px;height:36px;border:1px solid var(--accent-mid);border-radius:5px;background:var(--surface);opacity:.55;transform:translateY(var(--pull,0px));transition:transform .2s ease,opacity .2s ease;pointer-events:none}
+.slot-arm::before{content:'';position:absolute;inset:0;background:linear-gradient(var(--accent),var(--accent)) center 11px/4px 1px no-repeat,linear-gradient(var(--accent),var(--accent)) center 16px/4px 1px no-repeat,linear-gradient(var(--accent),var(--accent)) center 21px/4px 1px no-repeat}
+.slot-lever:hover .slot-arm,.slot-lever.dragging .slot-arm,.slot-lever:focus-visible .slot-arm{opacity:.92}
+.slot-lever:active .slot-arm{transform:translateY(15px)}
+.slot-lever.dragging .slot-arm{transition:none}
+.slot-lever.dragging:active .slot-arm{transform:translateY(var(--pull,0px))}
+.slot-lever:focus-visible{outline:2px solid var(--accent-hi);outline-offset:2px;border-radius:12px}
+@media(prefers-reduced-motion:reduce){.slot-arm{transition:none}}
 .calculator-exit{position:fixed;left:36px;bottom:calc(38px + env(safe-area-inset-bottom, 0px));z-index:2;width:42px;height:42px;border-radius:999px;background:rgba(22,18,18,.72);color:var(--muted);display:inline-flex;align-items:center;justify-content:center;text-decoration:none;transition:opacity .2s,background .14s,color .14s}
 .calculator-exit[hidden]{display:none}
 .calculator-exit svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
@@ -70,6 +79,7 @@ body{margin:0;min-height:100svh;display:grid;place-items:center;padding:18px;bac
 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 5h4.5a1 1 0 0 1 1 1v14"/><line x1="3.5" y1="20" x2="6" y2="20"/><line x1="13" y1="20" x2="20.5" y2="20"/><path d="M13 4.4V20.6a.9.9 0 0 1-1.1.88L6 20V5.4a1.2 1.2 0 0 1 .92-1.17l4.9-1.1A1 1 0 0 1 13 4.4z"/><circle cx="10.4" cy="12.5" r="0.85" fill="currentColor" stroke="none"/></svg>
 </a>
 <main class="calculator" aria-label="Calculator">
+<button type="button" class="slot-lever" id="slotLever" aria-label="Draw a random three-digit number" title="Pull down or click: random number"><span class="slot-arm" aria-hidden="true"></span></button>
 <section class="keys" aria-label="Calculator keys">
 <button data-digit="7" aria-label="7"><span class="dots" data-count="7" aria-hidden="true"></span></button>
 <button data-digit="8" aria-label="8"><span class="dots" data-count="8" aria-hidden="true"></span></button>
@@ -328,7 +338,62 @@ body{margin:0;min-height:100svh;display:grid;place-items:center;padding:18px;bac
     pctState = null;
     render();
   }
+  let digitAudio = null, digitAudioWarning = false, digitResumePending = false;
+  function warnDigitAudio(error) {
+    if (digitAudioWarning) return;
+    digitAudioWarning = true;
+    console.warn('Calculator digit sound unavailable:', error);
+  }
+  function soundDigitTick(roll = false) {
+    const Audio = window.AudioContext || window.webkitAudioContext;
+    if (!Audio) {
+      warnDigitAudio('Web Audio is not supported');
+      return;
+    }
+    try {
+      if (!digitAudio || digitAudio.state === 'closed') digitAudio = new Audio();
+      const ac = digitAudio;
+      if (ac.state === 'suspended') {
+        if (!digitResumePending) {
+          digitResumePending = true;
+          ac.resume().then(() => {
+            digitResumePending = false;
+            if (ac.state === 'running') soundDigitTick(roll);
+          }, error => {
+            digitResumePending = false;
+            warnDigitAudio(error);
+          });
+        }
+        return;
+      }
+      if (ac.state !== 'running') return;
+      const start = ac.currentTime;
+      for (const offset of roll ? [0, 0.06, 0.14] : [0]) {
+        const time = start + offset;
+        for (const [type, from, to, peak] of [
+          ['triangle', 2500, 780, 0.045],
+          ['sine', 370, 135, 0.06]
+        ]) {
+          const oscillator = ac.createOscillator();
+          const gain = ac.createGain();
+          oscillator.type = type;
+          oscillator.frequency.setValueAtTime(from, time);
+          oscillator.frequency.exponentialRampToValueAtTime(to, time + 0.02);
+          gain.gain.setValueAtTime(0.0001, time);
+          gain.gain.linearRampToValueAtTime(peak, time + 0.0015);
+          gain.gain.exponentialRampToValueAtTime(0.0001, time + 0.02);
+          oscillator.connect(gain);
+          gain.connect(ac.destination);
+          oscillator.start(time);
+          oscillator.stop(time + 0.025);
+        }
+      }
+    } catch (error) {
+      warnDigitAudio(error);
+    }
+  }
   function inputDigit(d) {
+    soundDigitTick();
     undoValue = null;
     if (current === ERR) clear();
     if (!hasEntry) {
@@ -400,6 +465,52 @@ body{margin:0;min-height:100svh;display:grid;place-items:center;padding:18px;bac
     }
     render();
   }
+  function drawRandomNumber() {
+    soundDigitTick(true);
+    if (current === ERR) clear();
+    const value = String(100 + Math.floor(Math.random() * 900));
+    current = (operator !== null && pendingSign < 0 && operator !== '−') || (operator === null && leadingSign < 0) ? '-' + value : value;
+    hasEntry = true;
+    waitingForNumber = false;
+    justCalculated = false;
+    lastCalc = null;
+    lastOperator = null;
+    lastOperand = null;
+    pctState = null;
+    resultRange = null;
+    undoValue = null;
+    render();
+  }
+  const slotLever = document.getElementById('slotLever');
+  let slotPress = null, suppressSlotClick = false;
+  slotLever.addEventListener('pointerdown', e => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    suppressSlotClick = false;
+    slotPress = { id: e.pointerId, startY: e.clientY, distance: 0 };
+    slotLever.classList.add('dragging');
+    try { slotLever.setPointerCapture(e.pointerId); } catch (error) { console.warn('Calculator lever pointer capture failed:', error); }
+  });
+  slotLever.addEventListener('pointermove', e => {
+    if (!slotPress || e.pointerId !== slotPress.id) return;
+    slotPress.distance = Math.max(0, Math.min(35, e.clientY - slotPress.startY));
+    slotLever.style.setProperty('--pull', `${slotPress.distance}px`);
+  });
+  const finishSlotPress = (e, cancelled) => {
+    if (!slotPress || e.pointerId !== slotPress.id) return;
+    const pulled = Math.max(slotPress.distance, e.clientY - slotPress.startY) >= 20;
+    slotPress = null;
+    slotLever.classList.remove('dragging');
+    slotLever.style.removeProperty('--pull');
+    if (slotLever.hasPointerCapture?.(e.pointerId)) slotLever.releasePointerCapture(e.pointerId);
+    if (pulled || cancelled) suppressSlotClick = true;
+    if (pulled && !cancelled) drawRandomNumber();
+  };
+  slotLever.addEventListener('pointerup', e => finishSlotPress(e, false));
+  slotLever.addEventListener('pointercancel', e => finishSlotPress(e, true));
+  slotLever.addEventListener('click', e => {
+    if (e.detail !== 0 && suppressSlotClick) { suppressSlotClick = false; return; }
+    drawRandomNumber();
+  });
   function applyPercent() {
     if (!hasEntry || current === ERR || (waitingForNumber && operator !== null)) return;
     undoValue = null;
@@ -935,6 +1046,7 @@ body{margin:0;min-height:100svh;display:grid;place-items:center;padding:18px;bac
       press.held = true;
       armZeroSuppress();
       navigator.vibrate?.(10);
+      soundDigitTick();
       inputZeros(3);
     }, 350);
   });

@@ -69,11 +69,24 @@ test('percentages round to whole numbers without changing their underlying value
   assert.equal(shownValue(compact(1.023)), 1.02);
 });
 
-function createCalculator() {
+function createCalculator(random = 0.5) {
+  const sound = { contexts: 0, oscillators: [], warnings: [] };
+  class AudioContext {
+    constructor() { sound.contexts++; this.state = 'running'; this.currentTime = 0; this.destination = {}; }
+    createOscillator() {
+      const oscillator = { frequency: { setValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect() {}, start() {}, stop() {} };
+      sound.oscillators.push(oscillator);
+      return oscillator;
+    }
+    createGain() { return { gain: { setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect() {} }; }
+  }
+  let nextTimer = 0;
+  const timers = new Map();
   const node = () => {
     const listeners = new Map();
     return {
       textContent: '', hidden: false, dataset: {},
+      style: { setProperty() {}, removeProperty() {} },
       classList: { add() {}, remove() {}, toggle() {} },
       addEventListener(type, fn) { listeners.set(type, fn); },
       emit(type, event = {}) { listeners.get(type)?.({ preventDefault() {}, stopPropagation() {}, ...event }); },
@@ -81,7 +94,7 @@ function createCalculator() {
       setPointerCapture() {}, hasPointerCapture() { return false; }
     };
   };
-  const ids = Object.fromEntries(['calculatorExit', 'display', 'hint', 'memChip', 'mpChip', 'undoChip'].map(id => [id, node()]));
+  const ids = Object.fromEntries(['calculatorExit', 'display', 'hint', 'memChip', 'mpChip', 'undoChip', 'slotLever'].map(id => [id, node()]));
   const zero = node();
   zero.dataset.digit = '0';
   const screen = node(), keys = node(), equals = node(), doc = node();
@@ -90,15 +103,19 @@ function createCalculator() {
   doc.querySelector = selector => ({
     '.screen': screen, '.keys': keys, '[data-action="equals"]': equals, '[data-digit="0"]': zero
   })[selector] || null;
-  const window = {};
+  const window = { AudioContext };
   window.parent = window;
+  const math = Object.create(Math);
+  math.random = () => random;
   const source = html.match(/<script>([\s\S]*?)<\/script>/)[1].replace(
     '  render();\n})();',
     '  window.getCurrent = () => current;\n  render();\n})();'
   );
   vm.runInNewContext(source, {
-    window, document: doc, navigator: {}, location: { search: '' }, URLSearchParams,
-    setTimeout: () => 1, clearTimeout() {}, console
+    window, document: doc, navigator: {}, location: { search: '' }, URLSearchParams, Math: math,
+    setTimeout: fn => { const id = ++nextTimer; timers.set(id, fn); return id; },
+    clearTimeout: id => timers.delete(id),
+    console: { warn: (...args) => sound.warnings.push(args) }
   });
   const key = value => doc.emit('keydown', { key: value });
   const swipe = (target, dx, dy) => {
@@ -106,8 +123,80 @@ function createCalculator() {
     target.emit('pointermove', { pointerId: 1, pointerType: 'touch', clientX: 100 + dx, clientY: 100 + dy });
     target.emit('pointerup', { pointerId: 1, pointerType: 'touch', clientX: 100 + dx, clientY: 100 + dy });
   };
-  return { ids, zero, screen, key, swipe, current: () => window.getCurrent() };
+  return {
+    ids, zero, screen, key, swipe, sound,
+    runTimers: () => { for (const [id, fn] of [...timers]) { timers.delete(id); fn(); } },
+    current: () => window.getCurrent()
+  };
 }
+
+test('slot lever draws a three-digit value, supports pending operations and does not double fire', () => {
+  const c = createCalculator(0);
+  c.swipe(c.ids.slotLever, 0, 30);
+  assert.equal(Number(c.current()), 100);
+  assert.equal(c.sound.oscillators.length, 6);
+  c.ids.slotLever.emit('click', { detail: 1 });
+  assert.equal(c.sound.oscillators.length, 6);
+  for (const key of ['+', '5', '0']) c.key(key);
+  c.ids.slotLever.emit('click', { detail: 0 });
+  assert.equal(Number(c.current()), 100);
+  c.key('Enter');
+  assert.equal(Number(c.current()), 200);
+  c.ids.slotLever.emit('click', { detail: 0 });
+  c.key('Enter');
+  assert.equal(Number(c.current()), 100);
+});
+
+test('slot lever handles negative pending numbers, cancellation and maximum result', () => {
+  const c = createCalculator(0.999999);
+  for (const key of ['1', '0', '*', '-']) c.key(key);
+  c.ids.slotLever.emit('pointerdown', { pointerId: 1, pointerType: 'touch', clientY: 100 });
+  c.ids.slotLever.emit('pointermove', { pointerId: 1, pointerType: 'touch', clientY: 135 });
+  c.ids.slotLever.emit('pointercancel', { pointerId: 1, pointerType: 'touch', clientY: 135 });
+  assert.equal(c.sound.oscillators.length, 4);
+  c.ids.slotLever.emit('click', { detail: 1 });
+  assert.equal(c.sound.oscillators.length, 4);
+  c.ids.slotLever.emit('click', { detail: 0 });
+  assert.equal(Number(c.current()), -999);
+  c.key('Enter');
+  assert.equal(Number(c.current()), -9990);
+});
+
+test('slot lever replaces percentage entry and preserves subtraction sign semantics', () => {
+  const c = createCalculator(0);
+  for (const key of ['2', '0', '0', '+', '2', '0', '%']) c.key(key);
+  c.ids.slotLever.emit('click', { detail: 0 });
+  c.key('Enter');
+  assert.equal(Number(c.current()), 300);
+  c.key('Escape');
+  for (const key of ['2', '0', '0', '-', '+']) c.key(key);
+  c.ids.slotLever.emit('click', { detail: 0 });
+  c.key('Enter');
+  assert.equal(Number(c.current()), 300);
+  c.key('Escape');
+  c.key('-');
+  c.ids.slotLever.emit('click', { detail: 0 });
+  assert.equal(Number(c.current()), -100);
+});
+
+test('calculator clicks once per digit, including held zero, without sounding operators or gestures', () => {
+  const c = createCalculator();
+  assert.equal(c.sound.contexts, 0);
+  c.key('2');
+  c.key('3');
+  assert.equal(c.sound.contexts, 1);
+  assert.equal(c.sound.oscillators.length, 4);
+  c.key('+');
+  c.swipe(c.zero, -30, 0);
+  c.swipe(c.zero, 30, 0);
+  c.swipe(c.zero, 0, -30);
+  assert.equal(c.sound.oscillators.length, 4);
+  c.zero.emit('pointerdown', { pointerId: 1, pointerType: 'touch', clientX: 100, clientY: 100 });
+  c.runTimers();
+  c.zero.emit('pointerup', { pointerId: 1, pointerType: 'touch', clientX: 100, clientY: 100 });
+  assert.equal(c.sound.oscillators.length, 6);
+  assert.deepEqual(c.sound.warnings, []);
+});
 
 test('power swipe compounds signed percentages without losing precision', () => {
   const c = createCalculator();
