@@ -281,6 +281,9 @@ test('[beta/index.html] minimal view toggles cassette visibility smoothly and pe
   assert.doesNotMatch(playerCss, /\.cassette-window\.minimal\s+\.cassette-svg/);
   const baseCss = readRepoFile('beta/css/base.css');
   assert.match(baseCss, /\.app\.ui-hidden\s+\.player-sheet\s*\{[^}]*scale\(0\.985\)/);
+  const sheetsCss = readRepoFile('beta/css/sheets.css');
+  assert.match(sheetsCss, /\.bottom-pill\.sheet-toggle-bar\s*\{[^}]*transition:\s*opacity 0\.28s ease/);
+  assert.match(sheetsCss, /\.app\.ui-hidden \.sheet-toggle-bar:hover\s*\{\s*opacity: 0\.35;\s*\}/);
 
   const { api, window, advanceTime } = loadPlayerModule('beta/index.html');
 

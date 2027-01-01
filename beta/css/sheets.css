@@ -28,7 +28,10 @@
 .bottom-pill.icon-sq { width: 40px; flex-shrink: 0; padding: 0; }
 .bottom-pill.icon-sq svg { width: 16px; height: 16px; }
 #modeBtn { touch-action: none; }
-.bottom-pill.sheet-toggle-bar { opacity: 1; }
+.bottom-pill.sheet-toggle-bar {
+  opacity: 1;
+  transition: opacity 0.28s ease, background-color 0.15s ease, color 0.15s ease;
+}
 .sheet-toggle-bar { position: relative; flex: 1; min-width: 0; padding: 0 12px; color: var(--muted-hi); overflow: hidden; touch-action: none; }
 .sheet-toggle-bar > #sheetToggleChevron { opacity: 0.28; transition: opacity 0.18s ease; }
 .sheet-toggle-bar:hover > #sheetToggleChevron, .sheet-toggle-bar:focus-visible > #sheetToggleChevron { opacity: 0.95; }
@@ -228,6 +231,10 @@
   .sheet-toggle-bar.sleep-active > #sheetToggleChevron { opacity: 0.85; }
   .app.ui-hidden .sheet-toggle-bar { opacity: 0.35; }
   .app.ui-hidden .sheet-toggle-bar.sleep-active { opacity: 0.78; }
+  .app.ui-hidden .sheet-toggle-bar:hover { opacity: 0.35; }
+  .app.ui-hidden .sheet-toggle-bar.sleep-active:hover { opacity: 0.78; }
+  .app.ui-hidden .sheet-toggle-bar.chime:hover { opacity: 0.9; }
+  .app.ui-hidden .sheet-toggle-bar.sleep-dragging:hover { opacity: 0.95; }
 }
 
 @media (max-width: 520px) {
