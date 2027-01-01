@@ -2,6 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readRepoFile, loadPlayerModule } from '../../tests/harness.mjs';
 
+test('[beta] filled clock dots do not inherit button SVG outlines', () => {
+  const clockCss = readRepoFile('beta/css/clock.css');
+  for (const selector of ['clock-dot', 'breath-dot', 'clock-timer-dot-vis']) {
+    assert.match(clockCss, new RegExp(`\\.${selector}\\s*\\{[^}]*stroke:\\s*none\\s*;`));
+  }
+});
+
 test('[beta/index.html] sleep timer stops all active ambient layers', () => {
   const { api, window } = loadPlayerModule('beta/index.html');
   const stopped = [];

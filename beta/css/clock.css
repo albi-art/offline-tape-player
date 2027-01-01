@@ -46,7 +46,7 @@ body.has-folder-bg .tapper-widget::before {
 .clock-face { display: none; opacity: 0.3; transition: opacity 0.45s ease; }
 .clock-face.visible { display: block; }
 .analog-clock:hover .clock-face { opacity: 0.85; transition: opacity 0.2s ease; }
-.clock-dot { fill: var(--accent); }
+.clock-dot { fill: var(--accent); stroke: none; }
 .clock-breath-ring {
   fill: none; stroke: var(--accent-hi); stroke-width: 1.5;
   transform-box: fill-box; transform-origin: center;
@@ -62,7 +62,7 @@ body.has-folder-bg .tapper-widget::before {
 .clock-breath-guide { opacity: 0; pointer-events: none; transition: opacity 0.35s ease; }
 .clock-breath-guide.breathing { opacity: 1; }
 .breath-anchor { fill: none; stroke: var(--accent-hi); stroke-width: 1.2; stroke-linecap: round; stroke-linejoin: round; opacity: 0.28; }
-.breath-dot { fill: var(--accent-hi); opacity: 0; }
+.breath-dot { fill: var(--accent-hi); stroke: none; opacity: 0; }
 .clock-breath-guide.breathing .breath-dot {
   animation: clockBreathDot 10s ease-in-out infinite;
 }
@@ -83,7 +83,7 @@ body.has-folder-bg .tapper-widget::before {
   transform-origin: 60px 60px; transition: opacity 0.3s ease;
 }
 .clock-timer-dot-hit { fill: transparent; stroke: none; pointer-events: none; }
-.clock-timer-dot-vis { fill: var(--accent-hi); }
+.clock-timer-dot-vis { fill: var(--accent-hi); stroke: none; }
 .clock-timer-dot.active,
 .clock-timer-dot.ringing { pointer-events: auto; cursor: pointer; }
 .clock-timer-dot.active .clock-timer-dot-hit,
