@@ -1605,6 +1605,10 @@ test('[beta/index.html] Player Info and launcher TTS and player-card playlist sw
   window.navigator.clipboard = { readText: async () => 'Clipboard text' };
   const spoken = [];
   const listeners = new Map();
+  const sheetListeners = new Map();
+  for (const [name, node] of [['hotkeys', api.el.hotkeysSheet], ['expand', api.el.hotkeysExpandBtn], ['playlist', api.el.plSheet], ['plExpand', api.el.plExpandBtn]]) {
+    node.addEventListener = (type, fn) => sheetListeners.set(`${name}:${type}`, fn);
+  }
   const captured = new Set();
   const origAdd = api.el.playerCard.addEventListener;
   api.el.playerCard.addEventListener = (type, fn) => {
@@ -1659,8 +1663,52 @@ test('[beta/index.html] Player Info and launcher TTS and player-card playlist sw
     obsidian: { bindEvents: noop },
     tts: { speakText: (text) => { spoken.push(text); return Boolean(text.trim()); } },
     library: { savePrefs: noop, persistCurrentProgress: noop },
-    setSheets: (plOpen) => { if (plOpen) playlistOpens++; }
+    setSheets: (plOpen, abOpen, hkOpen, infoOpen) => {
+      if (plOpen) playlistOpens++;
+      else api.setSheets(plOpen, abOpen, hkOpen, infoOpen);
+    }
   });
+
+  const expandTarget = new window.Element();
+  expandTarget.closest = (selector) => ['.sheet-modal-header', '#hotkeysExpandBtn'].includes(selector) ? expandTarget : null;
+  const headerTarget = new window.Element();
+  headerTarget.closest = (selector) => selector === '.sheet-modal-header' ? headerTarget : null;
+  const playlistHeader = new window.Element();
+  playlistHeader.closest = (selector) => selector === '.sheet-header-row' ? playlistHeader : null;
+  const closeTarget = new window.Element();
+  closeTarget.closest = (selector) => selector === '#hotkeysCloseBtn' || selector === '.sheet-modal-header' ? closeTarget : null;
+  const pointer = (target, y) => ({ target, pointerId: 7, pointerType: 'touch', clientY: y });
+  sheetListeners.get('playlist:pointerdown')(pointer(playlistHeader, 100));
+  sheetListeners.get('playlist:pointermove')(pointer(playlistHeader, 65));
+  assert.equal(state.plExpanded, true);
+  state.plExpanded = false;
+  sheetListeners.get('plExpand:click')();
+  sheetListeners.get('plExpand:click')();
+  assert.equal(state.plExpanded, true);
+  state.plExpanded = false;
+  api.setSheets(false, false, true);
+  sheetListeners.get('hotkeys:pointerdown')(pointer(closeTarget, 100));
+  sheetListeners.get('hotkeys:pointermove')(pointer(closeTarget, 65));
+  assert.equal(api.el.hotkeysSheet.classList.contains('expanded'), false);
+  sheetListeners.get('expand:click')();
+  assert.equal(api.el.hotkeysSheet.classList.contains('expanded'), true);
+  assert.equal(api.el.hotkeysExpandBtn.getAttribute('aria-expanded'), 'true');
+  api.setSheets(false, false, false);
+  assert.equal(api.el.hotkeysSheet.classList.contains('expanded'), false);
+  assert.equal(api.el.hotkeysExpandBtn.getAttribute('aria-expanded'), 'false');
+  api.setSheets(false, false, true);
+  sheetListeners.get('hotkeys:pointerdown')(pointer(headerTarget, 100));
+  sheetListeners.get('hotkeys:pointermove')(pointer(headerTarget, 65));
+  assert.equal(api.el.hotkeysSheet.classList.contains('expanded'), true);
+  sheetListeners.get('hotkeys:pointerdown')(pointer(headerTarget, 65));
+  sheetListeners.get('hotkeys:pointermove')(pointer(headerTarget, 100));
+  assert.equal(api.el.hotkeysSheet.classList.contains('open'), false);
+  api.setSheets(false, false, true);
+  sheetListeners.get('hotkeys:pointerdown')(pointer(expandTarget, 100));
+  advanceTime(280);
+  assert.equal(api.el.hotkeysSheet.classList.contains('open'), false);
+  sheetListeners.get('expand:click')();
+  assert.equal(api.el.hotkeysSheet.classList.contains('expanded'), false);
 
   ttsListeners.get('button:click')({ button: 0 });
   await new Promise((resolve) => setImmediate(resolve));

@@ -82,7 +82,7 @@ Minimalist full-screen tap counter and live rhythm meter for pulling signal out 
 
 ## Shortcuts
 
-> Letter shortcuts work in any keyboard layout. Press `.` or `/` to open the compact 4-column **Hotkeys** *(includes `Mouse & Gestures`)* / **Gestures** modal.
+> Letter shortcuts work in any keyboard layout. Press `.` or `/` to open the compact 4-column **Hotkeys** *(includes `Mouse & Gestures`)* / **Gestures** sheet. Use its header bar to expand (click or swipe up) or close it (hold or swipe down).
 
 | Key | Action |
 | --- | --- |

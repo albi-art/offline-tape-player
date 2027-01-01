@@ -27,90 +27,104 @@
     ctx.gestures.bindStepSeek(el.prevBtn, -1, ICONS.prev, ICONS.rew);
     ctx.gestures.bindStepSeek(el.nextBtn, 1, ICONS.next, ICONS.ffwd);
 
-    let plHeaderSwipeId = -1;
-    let plHeaderStartY = 0;
-    let plHeaderCaptured = false;
-    let suppressPlExpandClick = false;
-    /** @type {number | undefined} */
-    let plExpandHoldTimer;
-    const cancelPlExpandHold = () => {
-      clearTimeout(plExpandHoldTimer);
-      plExpandHoldTimer = undefined;
-      el.plExpandBtn.classList.remove('holding');
-    };
-    const plHeaderRow = el.plSheet.querySelector('.sheet-header-row');
-    el.plSheet.addEventListener('pointerdown', (/** @type {PointerEvent} */ e) => {
-      if ((e.pointerType === 'mouse' && e.button !== 0) || closestEl(e.target, '.count-btn, .hide-inactive-btn')) return;
-      const inHeader = Boolean(closestEl(e.target, '.sheet-header-row')) ||
-        (plHeaderRow ? e.clientY <= plHeaderRow.getBoundingClientRect().bottom + 10 : false);
-      if (!inHeader) return;
-      plHeaderSwipeId = e.pointerId;
-      plHeaderStartY = e.clientY;
-      plHeaderCaptured = false;
-      suppressPlExpandClick = false;
-      cancelPlExpandHold();
-      if (!s.plExpanded && closestEl(e.target, '#playlistExpandBtn')) {
-        el.plExpandBtn.classList.add('holding');
-        plExpandHoldTimer = window.setTimeout(() => {
-          plExpandHoldTimer = undefined;
-          el.plExpandBtn.classList.remove('holding');
-          plHeaderSwipeId = -1;
-          suppressPlExpandClick = true;
+    /** @param {{sheet: any, button: any, headerSelector: string, excludedSelector: string, expandSelector: string, isExpanded: () => boolean, expand: () => void, headerSlop?: number}} config */
+    function bindExpandableSheet({ sheet, button, headerSelector, excludedSelector, expandSelector, isExpanded, expand, headerSlop = 0 }) {
+      if (!sheet || !button) return;
+      const header = sheet.querySelector(headerSelector);
+      let pointerId = -1;
+      let startY = 0;
+      let captured = false;
+      let suppressClick = false;
+      /** @type {number | undefined} */
+      let holdTimer;
+      const cancelHold = () => {
+        clearTimeout(holdTimer);
+        holdTimer = undefined;
+        button.classList.remove('holding');
+      };
+      const endSwipe = (/** @type {PointerEvent} */ e) => {
+        cancelHold();
+        if (e.pointerId !== pointerId) return;
+        pointerId = -1;
+        if (captured) {
+          captured = false;
+          try { if (sheet.hasPointerCapture?.(e.pointerId)) sheet.releasePointerCapture(e.pointerId); } catch {}
+        }
+      };
+      sheet.addEventListener('pointerdown', (/** @type {PointerEvent} */ e) => {
+        if ((e.pointerType === 'mouse' && e.button !== 0) || closestEl(e.target, excludedSelector)) return;
+        const inHeader = Boolean(closestEl(e.target, headerSelector)) ||
+          (headerSlop > 0 && header ? e.clientY <= header.getBoundingClientRect().bottom + headerSlop : false);
+        if (!inHeader) return;
+        pointerId = e.pointerId;
+        startY = e.clientY;
+        captured = false;
+        suppressClick = false;
+        cancelHold();
+        if (!isExpanded() && closestEl(e.target, expandSelector)) {
+          button.classList.add('holding');
+          holdTimer = window.setTimeout(() => {
+            holdTimer = undefined;
+            button.classList.remove('holding');
+            pointerId = -1;
+            suppressClick = true;
+            ctx.setSheets(false, false, false);
+          }, 280);
+        }
+      });
+      sheet.addEventListener('pointermove', (/** @type {PointerEvent} */ e) => {
+        if (pointerId === -1 || e.pointerId !== pointerId) return;
+        if (e.pointerType === 'mouse' && typeof e.buttons === 'number' && e.buttons === 0) {
+          endSwipe(e);
+          return;
+        }
+        const dy = e.clientY - startY;
+        if (!captured && Math.abs(dy) >= 8) {
+          captured = true;
+          cancelHold();
+          try { sheet.setPointerCapture(e.pointerId); } catch {}
+        }
+        if (dy <= -28 && !isExpanded()) {
+          endSwipe(e);
+          suppressClick = true;
+          expand();
+        } else if (dy >= 28) {
+          endSwipe(e);
+          suppressClick = true;
           ctx.setSheets(false, false, false);
-        }, 280);
+        }
+      });
+      sheet.addEventListener('pointerup', endSwipe);
+      sheet.addEventListener('pointercancel', endSwipe);
+      window.addEventListener('pointerup', endSwipe);
+      window.addEventListener('pointercancel', endSwipe);
+      window.addEventListener('blur', () => {
+        cancelHold();
+        pointerId = -1;
+        captured = false;
+      });
+      button.addEventListener('pointerleave', cancelHold);
+      button.addEventListener('contextmenu', (/** @type {Event} */ e) => e.preventDefault());
+      button.addEventListener('click', () => {
+        if (suppressClick) { suppressClick = false; return; }
+        if (!isExpanded()) expand();
+      });
+    }
+    bindExpandableSheet({
+      sheet: el.plSheet, button: el.plExpandBtn, headerSelector: '.sheet-header-row',
+      excludedSelector: '.count-btn, .hide-inactive-btn', expandSelector: '#playlistExpandBtn', headerSlop: 10,
+      isExpanded: () => s.plExpanded,
+      expand: () => { s.plExpanded = true; ctx.playlist.updatePlaylistExpandUI(); }
+    });
+    bindExpandableSheet({
+      sheet: el.hotkeysSheet, button: el.hotkeysExpandBtn, headerSelector: '.sheet-modal-header',
+      excludedSelector: '#hotkeysCloseBtn', expandSelector: '#hotkeysExpandBtn',
+      isExpanded: () => el.hotkeysSheet.classList.contains('expanded'),
+      expand: () => {
+        el.hotkeysSheet.classList.add('expanded');
+        el.hotkeysExpandBtn.setAttribute('aria-expanded', 'true');
       }
     });
-    el.plSheet.addEventListener('pointermove', (/** @type {PointerEvent} */ e) => {
-      if (plHeaderSwipeId === -1 || e.pointerId !== plHeaderSwipeId) return;
-      if (e.pointerType === 'mouse' && typeof e.buttons === 'number' && e.buttons === 0) {
-        endPlHeaderSwipe(e);
-        return;
-      }
-      const dy = e.clientY - plHeaderStartY;
-      if (!plHeaderCaptured && Math.abs(dy) >= 8) {
-        plHeaderCaptured = true;
-        cancelPlExpandHold();
-        try { el.plSheet.setPointerCapture(e.pointerId); } catch {}
-      }
-      if (dy <= -28 && !s.plExpanded) {
-        plHeaderSwipeId = -1;
-        suppressPlExpandClick = true;
-        s.plExpanded = true;
-        ctx.playlist.updatePlaylistExpandUI();
-      } else if (dy >= 28) {
-        plHeaderSwipeId = -1;
-        suppressPlExpandClick = true;
-        ctx.setSheets(false, false, false);
-      }
-    });
-    const endPlHeaderSwipe = (/** @type {PointerEvent} */ e) => {
-      cancelPlExpandHold();
-      if (e.pointerId !== plHeaderSwipeId) return;
-      plHeaderSwipeId = -1;
-      if (plHeaderCaptured) {
-        plHeaderCaptured = false;
-        try { if (el.plSheet.hasPointerCapture?.(e.pointerId)) el.plSheet.releasePointerCapture(e.pointerId); } catch {}
-      }
-    };
-    el.plSheet.addEventListener('pointerup', endPlHeaderSwipe);
-    el.plSheet.addEventListener('pointercancel', endPlHeaderSwipe);
-    window.addEventListener('pointerup', endPlHeaderSwipe);
-    window.addEventListener('pointercancel', endPlHeaderSwipe);
-    window.addEventListener('blur', () => {
-      cancelPlExpandHold();
-      plHeaderSwipeId = -1;
-      plHeaderCaptured = false;
-    });
-    el.plExpandBtn.addEventListener('pointerleave', cancelPlExpandHold);
-    el.plExpandBtn.addEventListener('contextmenu', (/** @type {Event} */ e) => e.preventDefault());
-
-    el.plExpandBtn.onclick = () => {
-      if (suppressPlExpandClick) { suppressPlExpandClick = false; return; }
-      if (!s.plExpanded) {
-        s.plExpanded = true;
-        ctx.playlist.updatePlaylistExpandUI();
-      }
-    };
     el.hideInactiveBtn.onclick = () => {
       s.hideInactive = !s.hideInactive;
       ctx.playlist.updateHideInactiveUI();

@@ -242,6 +242,8 @@
 }
 
 /* Hotkeys Sheet */
+.hotkeys-sheet .sheet-modal-header { touch-action: none; }
+.hotkeys-sheet.expanded .sheet-expand-bar svg { visibility: hidden; }
 .hotkeys-body {
   flex: 1;
   min-height: 0;

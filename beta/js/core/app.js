@@ -102,7 +102,7 @@
     obsPopup: $('obsPopup'), obsCloseBtn: $('obsCloseBtn'), obsForm: $('obsForm'),
     obsNoteInput: /** @type {HTMLInputElement} */ ($('obsNoteInput')), obsHeadingInput: /** @type {HTMLInputElement} */ ($('obsHeadingInput')), obsCancelBtn: $('obsCancelBtn'),
     toast: $('toastEl'), toastRecallDot: $('toastRecallDot'), tooltip: $('uiTooltip'), swUpdateBtn: $('swUpdateBtn'),
-    hotkeysSheet: $('hotkeysSheet'), hotkeysTitle: $('hotkeysTitle'), hotkeysCloseBtn: $('hotkeysCloseBtn'), hotkeysBody: $('hotkeysBody'), hotkeysGrid: $('hotkeysGrid'),
+    hotkeysSheet: $('hotkeysSheet'), hotkeysTitle: $('hotkeysTitle'), hotkeysExpandBtn: $('hotkeysExpandBtn'), hotkeysCloseBtn: $('hotkeysCloseBtn'), hotkeysBody: $('hotkeysBody'), hotkeysGrid: $('hotkeysGrid'),
     infoSheet: $('infoSheet'), infoCloseBtn: $('infoCloseBtn'), infoJamBtn: $('infoJamBtn'), infoMeditationBtn: $('infoMeditationBtn'), infoTapperBtn: $('infoTapperBtn'), infoShareBtn: $('infoShareBtn'), infoGuideBtn: $('infoGuideBtn'), infoGuideKeysIco: $('infoGuideKeysIco'), infoGuideTouchIco: $('infoGuideTouchIco'),
     jamOverlay: $('jamOverlay'),
     tapperOverlay: $('tapperOverlay')
@@ -749,6 +749,10 @@
     if (!plOpen) {
       appState.plExpanded = false;
       updatePlaylistExpandUI();
+    }
+    if (!hkOpen) {
+      el.hotkeysSheet?.classList.remove('expanded');
+      el.hotkeysExpandBtn?.setAttribute('aria-expanded', 'false');
     }
     syncLayout();
     el.obsPopup?.classList.remove('open');
