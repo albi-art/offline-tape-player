@@ -624,3 +624,22 @@ body:has(#jamOverlay.zen-mode) .toast-recall-dot {
     transition: none;
   }
 }
+.mini-app-overlay {
+  position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none;
+  margin: 0; padding: 0; border: 0; background: #090808; overflow: hidden;
+}
+.mini-app-overlay::backdrop { background: #090808; }
+.mini-app-overlay iframe { width: 100%; height: 100%; border: 0; display: block; }
+.mini-app-exit {
+  position: absolute; left: 36px; bottom: calc(38px + env(safe-area-inset-bottom, 0px));
+  width: 42px; height: 42px; padding: 0; border: 0; border-radius: 999px;
+  background: rgba(22, 18, 18, 0.72); color: #8c7f76; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+.mini-app-exit svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.mini-app-exit:hover, .mini-app-exit:focus-visible { background: #161212; color: #d4b8a6; }
+.mini-app-exit:focus-visible { outline: 2px solid #d4b8a6; outline-offset: 2px; }
+@media (max-width: 600px) {
+  .mini-app-exit { left: 24px; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); }
+}

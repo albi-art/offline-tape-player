@@ -52,6 +52,9 @@
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 5h4.5a1 1 0 0 1 1 1v14"/><line x1="3.5" y1="20" x2="6" y2="20"/><line x1="13" y1="20" x2="20.5" y2="20"/><path d="M13 4.4V20.6a.9.9 0 0 1-1.1.88L6 20V5.4a1.2 1.2 0 0 1 .92-1.17l4.9-1.1A1 1 0 0 1 13 4.4z"/><circle cx="10.4" cy="12.5" r="0.85" fill="currentColor" stroke="none"/></svg>
   </button>
   <a class="launcher-brand" href="https://github.com/albi-art/offline-tape-player" target="_blank" rel="noopener noreferrer" data-tip="Open GitHub Repository">Offline Tape Player</a>
+  <a class="launcher-tool-btn launcher-calculator-btn" id="calculatorOpenBtn" href="../mini-apps/calculator.html" aria-label="Calculator" data-tip="Calculator">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8.5 9h7M12 5.5v7M8.5 16h7"/></svg>
+  </a>
 </div>
 
 <div class="ambient-widgets" id="ambientWidgets">
@@ -238,9 +241,14 @@
   </div>
 
   <div class="bottom-bar">
-    <button type="button" class="bottom-pill icon-sq" id="aboutToggleBtn" data-tip="About (_about.md) · Hold: Player Info · Shortcuts: . or /" aria-label="About (_about.md)" aria-expanded="false">
+    <button type="button" class="bottom-pill icon-sq" id="aboutToggleBtn" data-tip="About (_about.md) · Hold: Player Info · Swipe ↑: Instruments · Shortcuts: . or /" aria-label="About (_about.md)" aria-expanded="false">
       <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
     </button>
+    <div class="instruments-menu" id="instrumentsMenu" role="group" aria-label="Instruments" inert>
+      <a class="instrument-btn" id="instrumentCalculatorBtn" href="../mini-apps/calculator.html" aria-label="Calculator" data-tip="Calculator">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8.5 9h7M12 5.5v7M8.5 16h7"/></svg>
+      </a>
+    </div>
     <button type="button" class="bottom-pill icon-sq" id="pickFolderBtn" data-tip="Select Folder · Hold: Save _state.b64" aria-label="Select Folder · Hold: Save _state.b64">
       <svg viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
       <span class="folder-label" id="folderLabel" style="display:none;"></span>
@@ -316,6 +324,9 @@
           </button>
         </div>
         <div class="info-footer-right">
+          <a class="info-act-btn info-foot-btn" id="infoCalculatorBtn" href="../mini-apps/calculator.html" aria-label="Calculator" data-tip="Calculator">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8.5 9h7M12 5.5v7M8.5 16h7"/></svg>
+          </a>
           <button type="button" class="info-ver-btn" id="infoVersionBtn" hidden></button>
           <a class="info-gh-link" href="https://github.com/albi-art/offline-tape-player" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
         </div>
@@ -441,6 +452,12 @@
 
 <div class="jam-overlay" id="jamOverlay" role="dialog" aria-modal="true" aria-label="Jam Mode" aria-hidden="true"></div>
 <div class="tapper-overlay" id="tapperOverlay" role="dialog" aria-modal="true" aria-label="Presence" aria-hidden="true"></div>
+<dialog class="mini-app-overlay" id="calculatorOverlay" aria-label="Calculator">
+  <iframe id="calculatorFrame" title="Calculator"></iframe>
+  <button type="button" class="mini-app-exit" id="calculatorCloseBtn" aria-label="Exit Calculator" title="Exit Calculator" autofocus>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 5h4.5a1 1 0 0 1 1 1v14"/><line x1="3.5" y1="20" x2="6" y2="20"/><line x1="13" y1="20" x2="20.5" y2="20"/><path d="M13 4.4V20.6a.9.9 0 0 1-1.1.88L6 20V5.4a1.2 1.2 0 0 1 .92-1.17l4.9-1.1A1 1 0 0 1 13 4.4z"/><circle cx="10.4" cy="12.5" r="0.85" fill="currentColor" stroke="none"/></svg>
+  </button>
+</dialog>
 <audio id="audio" preload="metadata"></audio>
 <script defer src="../assets/version.js"></script>
 <script defer src="../assets/vendor/qrcode.min.js"></script>
@@ -484,6 +501,7 @@
 <script defer src="js/core/share-io.js"></script>
 <script defer src="js/core/events.js"></script>
 <script defer src="js/player/tapper.js"></script>
+<script defer src="js/core/mini-app.js"></script>
 <script defer src="js/core/app.js"></script>
 </body>
 </html>

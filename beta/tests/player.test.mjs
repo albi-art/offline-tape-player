@@ -2491,10 +2491,21 @@ test('[beta/index.html] Launcher quick bar places Meditation right of Jam and su
   const idxJam = quickHtml.indexOf('id="launcherJamBtn"');
   const idxMed = quickHtml.indexOf('id="launcherMeditationBtn"');
   assert.ok(idxJam > 0 && idxMed > idxJam, 'Expected #launcherMeditationBtn immediately to the right of #launcherJamBtn');
+  const idxTapper = quickHtml.indexOf('id="launcherTapperBtn"');
+  assert.ok(idxTapper > idxMed, 'Expected #launcherTapperBtn after #launcherMeditationBtn');
+  assert.doesNotMatch(quickHtml, /launcher-calculator-btn/);
+  assert.match(html, /class="launcher-tool-btn launcher-calculator-btn"[^>]*href="\.\.\/mini-apps\/calculator\.html"/);
+  assert.ok(html.indexOf('class="launcher-tool-btn launcher-calculator-btn"') > html.indexOf('class="launcher-brand"'), 'Expected Calculator above the launcher brand');
+  const calculatorHtml = readRepoFile('mini-apps/calculator.html');
+  assert.match(calculatorHtml, /id="calculatorExit" href="\.\.\/index\.html"/);
+  assert.match(calculatorHtml, /document\.referrer && history\.length > 1/);
+  assert.match(calculatorHtml, /history\.back\(\)/);
   assert.match(quickHtml, /stroke-dasharray="2\.5 2\.5"/);
 
   const baseCss = readRepoFile('beta/css/base.css');
   assert.match(baseCss, /\.launcher-quick-bar\s*\{[^}]*flex-direction:\s*column;/);
+  assert.match(baseCss, /\.launcher-tool-btn\s*\{[^}]*right:\s*36px;[^}]*bottom:\s*calc\(82px/);
+  assert.match(baseCss, /@media \(max-width: 600px\)[\s\S]*\.launcher-tool-btn \{ right: 28px; bottom: calc\(58px/);
   assert.match(baseCss, /body\.launcher-meditation\s+\.fullscreen-open-btn/);
   assert.match(baseCss, /body\.launcher-meditation\s+\.launcher-quick-bar/);
   assert.match(baseCss, /body\.meditation-bg\s+\.fullscreen-launcher\s*\{\s*background-color:\s*#000000;/);

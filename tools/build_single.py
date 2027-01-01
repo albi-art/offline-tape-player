@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Bundle the stable or beta app into a standalone single-file HTML."""
+"""Bundle an app version into a standalone single-file HTML."""
 
 import argparse
 from pathlib import Path
@@ -51,8 +51,20 @@ def inline_html_assets(src_html_path: Path, out_html_path: Path) -> None:
         html,
     )
 
+    html = re.sub(r'(\bhref=["\x27])\.\./mini-apps/', r'\1mini-apps/', html)
+
     out_html_path.parent.mkdir(parents=True, exist_ok=True)
     out_html_path.write_text(html, encoding="utf-8")
+
+
+def copy_mini_apps(root: Path, output_dir: Path) -> None:
+    source = (root / "mini-apps").resolve()
+    destination = (output_dir / "mini-apps").resolve()
+    if source == destination:
+        return
+    if source in destination.parents:
+        raise ValueError(f"Cannot copy mini-apps inside the source directory: {destination}")
+    shutil.copytree(source, destination, dirs_exist_ok=True)
 
 
 def minify_html(in_html_path: Path, out_html_path: Path) -> None:
@@ -80,27 +92,30 @@ def minify_html(in_html_path: Path, out_html_path: Path) -> None:
 
 
 def resolve_source_html(root: Path, channel: str) -> Path:
-    if channel == "stable":
-        return root / "stable" / "index.html"
-    if channel == "beta":
-        return root / "beta" / "index.html"
-    raise ValueError(f"Unsupported channel: {channel}")
+    if channel in ("stable", "beta", "v1", "v2"):
+        return root / channel / "index.html"
+    raise ValueError(f"Unsupported build target: {channel}")
 
 
 def parse_args(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Build standalone single-file HTML for stable or beta channel."
+        description="Build standalone single-file HTML for stable, beta, or an old version."
     )
     parser.add_argument(
         "channel_or_root",
         nargs="?",
-        help="Optional 'stable', 'beta', or repository root path.",
+        help="Optional 'stable', 'beta', 'old', or repository root path.",
     )
     parser.add_argument(
         "-c",
         "--channel",
-        choices=["stable", "beta"],
-        help="Target build channel: stable or beta.",
+        choices=["stable", "beta", "old"],
+        help="Target build channel: stable, beta, or old (select v1/v2 separately).",
+    )
+    parser.add_argument(
+        "--old-version",
+        choices=["v1", "v2"],
+        help="Select which old version to build when --channel old is used.",
     )
     parser.add_argument(
         "--root",
@@ -125,7 +140,7 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     channel = args.channel
 
     if args.channel_or_root:
-        if args.channel_or_root in ("stable", "beta") and channel is None:
+        if args.channel_or_root in ("stable", "beta", "old") and channel is None:
             channel = args.channel_or_root
         elif not args.root:
             candidate = Path(args.channel_or_root).resolve()
@@ -134,18 +149,41 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
 
     if channel is None:
         if sys.stdin.isatty():
-            print("Select channel to build:")
+            print("Select version to build:")
             print("  1) stable")
             print("  2) beta")
-            choice = input("Enter 1/2 or stable/beta [stable]: ").strip().lower()
+            print("  3) old (v1/v2)")
+            choice = input("Enter 1/2/3 or stable/beta/old [stable]: ").strip().lower()
             if choice in ("2", "beta", "b"):
                 channel = "beta"
+            elif choice in ("3", "old", "o"):
+                channel = "old"
             elif choice in ("", "1", "stable", "s"):
                 channel = "stable"
             else:
                 parser.error(f"Unknown channel choice: {choice}")
         else:
             channel = "stable"
+
+    if channel == "old":
+        old_version = args.old_version
+        if old_version is None:
+            if sys.stdin.isatty():
+                print("Select old version:")
+                print("  1) v1")
+                print("  2) v2")
+                choice = input("Enter 1/2 or v1/v2 [v2]: ").strip().lower()
+                if choice in ("", "2", "v2"):
+                    old_version = "v2"
+                elif choice in ("1", "v1"):
+                    old_version = "v1"
+                else:
+                    parser.error(f"Unknown old version choice: {choice}")
+            else:
+                parser.error("--channel old requires --old-version v1 or v2 in non-interactive mode")
+        channel = old_version
+    elif args.old_version:
+        parser.error("--old-version can only be used with --channel old")
 
     suffix = ".min.html" if args.minify else ".html"
     out_html = (
@@ -166,6 +204,12 @@ def main(argv: list[str] | None = None) -> int:
 
     if not src_html.exists():
         print(f"Error: {src_html} not found", file=sys.stderr)
+        return 1
+
+    try:
+        copy_mini_apps(args.resolved_root, args.resolved_out.parent)
+    except (OSError, ValueError, shutil.Error) as exc:
+        print(f"Error copying mini-apps: {exc}", file=sys.stderr)
         return 1
 
     if args.minify:

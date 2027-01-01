@@ -139,13 +139,18 @@
     });
     bindHoldAction(el.aboutBtn, {
       onClick: () => {
+        document.dispatchEvent(new Event('close-instruments'));
         if (el.infoSheet?.classList.contains('open') || el.hotkeysSheet?.classList.contains('open')) {
           ctx.setSheets(false, false, false, false);
         } else {
           ctx.setSheets(false, !el.aboutSheet.classList.contains('open'), false, false);
         }
       },
-      onHold: () => ctx.setSheets(false, false, false, !el.infoSheet?.classList.contains('open'))
+      onHold: () => {
+        document.dispatchEvent(new Event('close-instruments'));
+        ctx.setSheets(false, false, false, !el.infoSheet?.classList.contains('open'));
+      },
+      onSwipeUp: () => document.dispatchEvent(new Event('toggle-instruments'))
     });
     el.hotkeysCloseBtn?.addEventListener('click', () => ctx.setSheets(false, false, false, false));
     el.infoCloseBtn?.addEventListener('click', () => ctx.setSheets(false, false, false, false));

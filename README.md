@@ -139,11 +139,15 @@ curl -fsSL https://raw.githubusercontent.com/albi-art/offline-tape-player/refs/h
 
 ## Single-File HTML (`tools/build_single.py`)
 
-Bundles `stable` or `beta` into a standalone single-file HTML (`dist/single-player-<channel>.html`, or `.min.html` with `--minify` via `npx html-minifier-terser`):
+Bundles `stable`, `beta`, or archived versions `v1`/`v2` into a standalone single-file HTML (`dist/single-player-<version>.html`, or `.min.html` with `--minify` via `npx html-minifier-terser`). In interactive mode, choose `old` and then select the archived version:
+
+The current `mini-apps/` files are copied beside the output HTML (by default into `dist/mini-apps/`); keep that folder with the Beta build. Existing files in the destination that are not in the source are not removed.
 
 ```bash
-python3 tools/build_single.py stable          # or beta
-python3 tools/build_single.py stable --minify # minified via npx html-minifier-terser
+python3 tools/build_single.py stable               # or beta
+python3 tools/build_single.py old                  # then choose v1 or v2 in the menu
+python3 tools/build_single.py --channel old --old-version v1
+python3 tools/build_single.py old --minify         # choose v1/v2 and minify
 ```
 
 ## Tests

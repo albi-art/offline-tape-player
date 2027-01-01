@@ -27,7 +27,28 @@
 .bottom-pill.open:hover, .bottom-pill.active-toggle:hover { background-color: var(--surface-2-hover); color: var(--text-hi); opacity: 0.36; }
 .bottom-pill.icon-sq { width: 40px; flex-shrink: 0; padding: 0; }
 .bottom-pill.icon-sq svg { width: 16px; height: 16px; }
-#modeBtn { touch-action: none; }
+#modeBtn, #aboutToggleBtn { touch-action: none; }
+.instruments-menu {
+  position: absolute; left: 0; bottom: calc(100% + 8px); z-index: 31;
+  width: 40px; display: flex; flex-direction: column-reverse; align-items: center; gap: 8px;
+  opacity: 0; visibility: hidden; pointer-events: none; transform: translateY(8px);
+  transition: opacity 0.18s ease, transform 0.18s ease, visibility 0s linear 0.18s;
+}
+.instruments-menu.open {
+  opacity: 1; visibility: visible; pointer-events: auto; transform: translateY(0);
+  transition: opacity 0.18s ease, transform 0.18s ease, visibility 0s;
+}
+.instrument-btn {
+  width: 36px; height: 36px; border: 1px solid var(--border-sub); border-radius: 50%;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--surface-2); color: var(--muted-hi); text-decoration: none;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45); opacity: 0.72;
+  transition: opacity 0.18s ease, color 0.15s ease, border-color 0.15s ease;
+}
+.instrument-btn svg { width: 17px; height: 17px; stroke-width: 1.7; }
+.instrument-btn:hover, .instrument-btn:focus-visible { opacity: 1; color: var(--accent-hi); border-color: var(--border-hi); }
+.instrument-btn:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 2px; }
+@media (max-width: 520px) { .instruments-menu { width: 36px; } }
 .bottom-pill.sheet-toggle-bar {
   opacity: 1;
   transition: opacity 0.28s ease, background-color 0.15s ease, color 0.15s ease;
@@ -389,6 +410,6 @@
 .info-gh-link:hover { color: var(--text-hi); }
 
 @media (prefers-reduced-motion: reduce) {
-  .overlay-sheet { transition: none; }
+  .overlay-sheet, .instruments-menu, .instrument-btn { transition: none; }
   .sheet-toggle-bar > #sheetToggleChevron > svg { animation: none; }
 }

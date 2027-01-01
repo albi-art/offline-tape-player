@@ -4,6 +4,10 @@
 
 Zero-build offline PWA audio player for long mixes, podcasts, and local folders. Open [`../index.html`](../index.html) *(routes to the last selected version)*, [`../stable/index.html`](../stable/index.html) *(Stable)*, or [`index.html`](index.html) *(Beta)*, pick a mode, and drop a folder (`.opus`, `.ogg`, `.mp3`, `.m4a`, `.wav`, `.flac`, `.aac`; audio-only `.mp4`, `.m4v`, `.mov`, `.webm`). Switch versions on the folder screen or in **Player Info**.
 
+The experimental [calculator](../mini-apps/calculator.html) opens as a full-screen mini-app from the folder screen or **Player Info**. Closing it returns to the player without reloading; its state remains until the player page is reloaded. It can also be opened independently.
+
+Swipe up on the player's **i** button to reveal the instruments; swipe up again or tap outside to close the list. Tap and hold on **i** still opens Player Info.
+
 <p align="center">
   <img src="https://github.com/user-attachments/assets/c9f6cbab-da97-421c-b43e-5d2aef243f2e" alt="Offline Tape Player demo" width="360"><br>
   <sub>Cassette deck UI</sub>

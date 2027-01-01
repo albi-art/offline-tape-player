@@ -289,6 +289,19 @@ body.drop-active .player-card, body.drop-active .overlay-sheet { box-shadow: 0 0
 .launcher-mode-btn svg { width: 13px; height: 13px; flex-shrink: 0; }
 .launcher-mode-btn:hover { background-color: var(--surface-2-hover); color: var(--text); }
 .launcher-mode-btn.active { background-color: var(--accent); color: var(--text-hi); }
+.launcher-tool-btn {
+  position: absolute; right: 36px; bottom: calc(82px + env(safe-area-inset-bottom, 0px)); z-index: 102;
+  width: 34px; height: 34px; border: 1px solid var(--border-sub); border-radius: 50%;
+  background-color: var(--surface-2); color: var(--muted-hi);
+  display: inline-flex; align-items: center; justify-content: center; opacity: 0.46;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  transition: opacity 0.18s ease, background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.14s ease;
+}
+.launcher-tool-btn svg { width: 16px; height: 16px; stroke-width: 1.7; }
+.launcher-tool-btn:hover, .launcher-tool-btn:focus-visible {
+  opacity: 0.96; background-color: var(--surface-2-hover); border-color: var(--border-hi); color: var(--accent-hi);
+}
+.launcher-tool-btn:active { transform: scale(0.94); }
 .launcher-ver-bar {
   position: absolute; left: 50%; top: calc(32px + env(safe-area-inset-top, 0px)); transform: translateX(-50%);
   z-index: 102; display: inline-flex; align-items: center; gap: 4px;
@@ -309,6 +322,7 @@ body.drop-active .player-card, body.drop-active .overlay-sheet { box-shadow: 0 0
   display: inline-flex; align-items: center; justify-content: center;
   opacity: 0.46; transition: opacity 0.18s ease, background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.14s ease;
 }
+.launcher-calculator-btn { text-decoration: none; }
 .launcher-jam-btn svg { width: 17px; height: 17px; stroke-width: 1.7; }
 .launcher-jam-btn:hover, .launcher-jam-btn:focus-visible {
   opacity: 0.96; background-color: var(--surface-2-hover); border-color: var(--border-hi); color: var(--accent-hi);
@@ -363,7 +377,8 @@ body.launcher-meditation .fullscreen-open-btn,
 body.launcher-meditation .launcher-mode-bar,
 body.launcher-meditation .launcher-quick-bar,
 body.launcher-meditation .launcher-ver-bar,
-body.launcher-meditation .launcher-brand {
+body.launcher-meditation .launcher-brand,
+body.launcher-meditation .launcher-tool-btn {
   opacity: 0;
   pointer-events: none;
 }
@@ -383,6 +398,7 @@ body.meditation-bg .fullscreen-launcher { background-color: #000000; }
   .launcher-quick-bar { left: 24px; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); }
   .launcher-med-exit-btn { left: 24px; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); }
   .launcher-brand { right: 28px; bottom: calc(26px + env(safe-area-inset-bottom, 0px)); }
+  .launcher-tool-btn { right: 28px; bottom: calc(58px + env(safe-area-inset-bottom, 0px)); }
 }
 @media (max-height: 520px) {
   .launcher-med-exit-btn { bottom: calc(10px + env(safe-area-inset-bottom, 0px)); }

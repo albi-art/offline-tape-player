@@ -1,0 +1,970 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#090808">
+<title>Calculator</title>
+<style>
+:root{--bg:#090808;--surface:#161212;--number:#211c1a;--number-hover:#2b2421;--border-sub:#2c2420;--border:#3c312b;--accent:#695244;--accent-hover:#775d4d;--accent-mid:#8c6f5e;--accent-hi:#d4b8a6;--ink:#ebe4dd;--text-hi:#f3ece6;--muted:#8c7f76;--mono:ui-monospace,SFMono-Regular,Menlo,monospace}
+*{box-sizing:border-box}
+body{margin:0;min-height:100svh;display:grid;place-items:center;padding:18px;background:var(--bg);color:var(--ink);font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
+.calculator{width:min(100%,390px);display:flex;flex-direction:column;gap:12px}
+.calculator-exit{position:fixed;left:36px;bottom:calc(38px + env(safe-area-inset-bottom, 0px));z-index:2;width:42px;height:42px;border-radius:999px;background:rgba(22,18,18,.72);color:var(--muted);display:inline-flex;align-items:center;justify-content:center;text-decoration:none;transition:opacity .2s,background .14s,color .14s}
+.calculator-exit[hidden]{display:none}
+.calculator-exit svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.calculator-exit:hover,.calculator-exit:focus-visible{background:var(--surface);color:var(--accent-hi);outline:none}
+.calculator-exit:focus-visible{outline:2px solid var(--accent-hi);outline-offset:2px}
+@media(max-width:600px){.calculator-exit{left:24px;bottom:calc(18px + env(safe-area-inset-bottom, 0px))}}
+.bottom-bar{width:100%;display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:28px;padding:0 6px}
+.hint{margin-left:auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted);font-family:var(--mono);font-size:15px;line-height:1.2;font-variant-numeric:tabular-nums;transition:color .15s}
+.hint.classic{color:var(--accent-hi);font-weight:500}
+.mem{border:1px solid var(--border);border-radius:999px;padding:3px 11px;background:var(--number);color:var(--accent-hi);font-family:var(--mono);font-size:13px;line-height:1.3;font-weight:500;font-variant-numeric:tabular-nums;cursor:pointer;touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;transition:transform .08s,background .12s,border-color .12s}
+.mem:hover{background:var(--number-hover)}
+.mem:active{transform:scale(.94);background:#2e2623}
+.mem:focus-visible{outline:2px solid var(--accent-hi);outline-offset:2px}
+#memChip{touch-action:none}
+#mpChip{background:var(--accent);border-color:var(--accent-mid);color:var(--text-hi)}
+#mpChip:hover{background:var(--accent-hover)}
+#mpChip:active{background:#5a4437}
+.undo{margin-left:auto;max-width:70%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border:1px dashed var(--border);border-radius:999px;padding:3px 11px;background:transparent;color:var(--muted);font-family:var(--mono);font-size:13px;line-height:1.3;font-variant-numeric:tabular-nums;cursor:pointer;touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;transition:transform .08s,color .12s,border-color .12s}
+.undo:hover{color:var(--accent-hi);border-color:var(--accent-mid)}
+.undo:active{transform:scale(.94)}
+.undo:focus-visible{outline:2px solid var(--accent-hi);outline-offset:2px}
+.screen{grid-column:span 2;position:relative;min-width:0;display:flex;align-items:center;justify-content:flex-end;padding:12px 24px;border:1px solid var(--border-sub);border-radius:25px;background:var(--surface);overflow:hidden;cursor:pointer;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
+.cue{position:absolute;font-size:11px;line-height:1;color:var(--muted);opacity:.34;pointer-events:none;transition:opacity .15s,color .15s}
+.cue-ac{font-size:9px}
+.cue-n{top:4px;left:50%;transform:translateX(-50%)}
+.cue-s{bottom:4px;left:50%;transform:translateX(-50%)}
+.cue-w{left:8px;top:50%;transform:translateY(-50%)}
+.cue-e{right:8px;top:50%;transform:translateY(-50%)}
+.screen > .cue-w{left:4px}
+.screen > .cue-e.cue-ac{right:4px}
+.cue.lit{opacity:1;color:var(--accent-hi)}
+.value{width:100%;padding-right:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:right;color:var(--text-hi);font-family:var(--mono);font-size:clamp(32px,10vw,44px);line-height:1;font-weight:500;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.value.compact-long{font-size:clamp(20px,6vw,28px)}
+.keys{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-rows:1fr;gap:11px}
+.keys button{min-width:0;aspect-ratio:1.08;border:1px solid var(--border-sub);border-radius:25px;background:var(--number);color:var(--ink);font:inherit;font-size:29px;font-weight:450;cursor:pointer;touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;transition:background .12s,border-color .12s,transform .08s}
+.keys button:hover{background:var(--number-hover);border-color:var(--border)}
+.keys button.zero{position:relative;grid-column:span 2;aspect-ratio:auto;display:flex;align-items:center;justify-content:space-between;padding:0 14px;touch-action:none}
+.zero-mod{position:absolute;bottom:5px;left:50%;transform:translateX(-50%);font-size:9px;line-height:1;opacity:.32;pointer-events:none}
+.keys button:active{transform:scale(.96);background:#2e2623}
+.keys button.equals{position:relative;grid-row:span 3;aspect-ratio:auto;display:flex;align-items:center;justify-content:center;padding:0;font-size:29px;background:var(--accent);border-color:var(--accent-mid);color:var(--text-hi);touch-action:none}
+.keys button.equals:hover{background:var(--accent-hover)}
+.keys button.equals:active{background:#5a4437}
+.keys button.equals .cue{color:var(--text-hi);opacity:.36}
+.keys button.equals .cue.lit{opacity:1;color:#fff}
+.eq-cue{font-size:12px;line-height:1;opacity:.42;pointer-events:none}
+.keys button:focus-visible{outline:2px solid var(--accent-hi);outline-offset:2px}
+.dots{display:grid;grid-template-columns:repeat(3,9px);grid-template-rows:repeat(3,9px);gap:5px;justify-content:center;align-content:center}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--accent-hi);opacity:.82}
+.dots[data-count="8"] .dot:nth-child(2){transform:translateY(7px)}
+.dots[data-count="8"] .dot:nth-child(8){transform:translateY(-7px)}
+@media(max-height:700px){.calculator{gap:8px}.keys{gap:8px}.keys button,.screen{border-radius:20px}.screen{padding:10px 20px}}
+</style>
+</head>
+<body>
+<a class="calculator-exit" id="calculatorExit" href="../index.html" aria-label="Back to player" title="Back to player">
+<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 5h4.5a1 1 0 0 1 1 1v14"/><line x1="3.5" y1="20" x2="6" y2="20"/><line x1="13" y1="20" x2="20.5" y2="20"/><path d="M13 4.4V20.6a.9.9 0 0 1-1.1.88L6 20V5.4a1.2 1.2 0 0 1 .92-1.17l4.9-1.1A1 1 0 0 1 13 4.4z"/><circle cx="10.4" cy="12.5" r="0.85" fill="currentColor" stroke="none"/></svg>
+</a>
+<main class="calculator" aria-label="Calculator">
+<section class="keys" aria-label="Calculator keys">
+<button data-digit="7" aria-label="7"><span class="dots" data-count="7" aria-hidden="true"></span></button>
+<button data-digit="8" aria-label="8"><span class="dots" data-count="8" aria-hidden="true"></span></button>
+<button data-digit="9" aria-label="9"><span class="dots" data-count="9" aria-hidden="true"></span></button>
+<button class="equals" data-action="equals" aria-label="Calculate · swipe → +, ← −, ↑ ×, ↓ ÷" title="Equals · → + · ← − · ↑ × · ↓ ÷"><span class="cue cue-n" aria-hidden="true">×</span><span class="cue cue-s" aria-hidden="true">÷</span><span class="cue cue-w" aria-hidden="true">−</span><span class="cue cue-e" aria-hidden="true">+</span><span>=</span></button>
+<button data-digit="4" aria-label="4"><span class="dots" data-count="4" aria-hidden="true"></span></button>
+<button data-digit="5" aria-label="5"><span class="dots" data-count="5" aria-hidden="true"></span></button>
+<button data-digit="6" aria-label="6"><span class="dots" data-count="6" aria-hidden="true"></span></button>
+<button data-digit="1" aria-label="1"><span class="dots" data-count="1" aria-hidden="true"></span></button>
+<button data-digit="2" aria-label="2"><span class="dots" data-count="2" aria-hidden="true"></span></button>
+<button data-digit="3" aria-label="3"><span class="dots" data-count="3" aria-hidden="true"></span></button>
+<button class="zero" data-digit="0" aria-label="0 · swipe left %, right 00, down mod, hold 000" title="0 · ← % · → 00 · ↓ mod · hold 000"><span class="eq-cue" aria-hidden="true">%</span><span class="dots" data-count="0" aria-hidden="true"></span><span class="eq-cue" aria-hidden="true">00</span><span class="zero-mod" aria-hidden="true">mod</span></button>
+<section class="screen" aria-live="polite" title="Tap: classic view · hold: memory · ↑ + · ↓ − · ← ⌫ · → AC"><span class="cue cue-n" aria-hidden="true">+</span><span class="cue cue-s" aria-hidden="true">−</span><span class="cue cue-w" aria-hidden="true">⌫</span><span class="cue cue-e cue-ac" aria-hidden="true">AC</span><div class="value" id="display">0</div></section>
+</section>
+<footer class="bottom-bar"><button type="button" class="mem" id="memChip" hidden aria-label="Recall memory, hold to clear, swipe right to copy to secondary memory" title="Tap: recall · hold: clear · → copy"></button><button type="button" class="mem" id="mpChip" hidden aria-label="Recall secondary memory, hold to clear" title="Tap: recall · hold: clear"></button><div class="hint" id="hint"></div><button type="button" class="undo" id="undoChip" hidden aria-label="Restore previous value" title="Restore previous value"></button></footer>
+</main>
+<script>
+(() => {
+  if (window.parent !== window && new URLSearchParams(location.search).get('embedded') === '1') {
+    document.getElementById('calculatorExit').hidden = true;
+  }
+  document.getElementById('calculatorExit')?.addEventListener('click', event => {
+    if (document.referrer && history.length > 1) {
+      event.preventDefault();
+      history.back();
+    }
+  });
+  const DOT_PATTERNS = {
+    0: [],
+    1: [4],
+    2: [2, 6],
+    3: [2, 4, 6],
+    4: [0, 2, 6, 8],
+    5: [0, 2, 4, 6, 8],
+    6: [0, 2, 3, 5, 6, 8],
+    7: [0, 2, 3, 4, 5, 6, 8],
+    8: [0, 1, 2, 3, 5, 6, 7, 8],
+    9: [0, 1, 2, 3, 4, 5, 6, 7, 8]
+  };
+  document.querySelectorAll('[data-count]').forEach(el => {
+    const active = new Set(DOT_PATTERNS[Number(el.dataset.count)] || []);
+    for (let i = 0; i < 9; i++) {
+      const cell = document.createElement(active.has(i) ? 'i' : 'span');
+      if (active.has(i)) cell.className = 'dot';
+      el.appendChild(cell);
+    }
+  });
+
+  const display = document.getElementById('display'), hint = document.getElementById('hint');
+  const screenEl = document.querySelector('.screen'), memChip = document.getElementById('memChip'), mpChip = document.getElementById('mpChip');
+  const undoChip = document.getElementById('undoChip');
+  let undoValue = null;
+  const ERR = 'Error';
+  let current = '0', stored = null, operator = null, waitingForNumber = false, justCalculated = false;
+  let lastOperator = null, lastOperand = null, lastOperandIsPct = false, lastOperandPctSign = 0, lastCalc = null, rawView = false, memory = null, mpMemory = null, pctState = null, resultRange = null;
+  // After ×/÷, a following +/− signs the next operand instead of replacing the operator (÷ +20%).
+  let pendingSign = 0;
+  const signPrefix = () => (pendingSign > 0 ? '+' : pendingSign < 0 ? '−' : '');
+  const signedDigit = d => ((operator === '×' || operator === '÷') && pendingSign < 0 ? '-' : '') + d;
+  // "− +" / "− −" stays ambiguous until the operand is done: with % it strips that percent
+  // (120 − +20% = 100, 80 − −20% = 100); with a plain number the last pressed operator wins.
+  const minusSignLazy = () => operator === '−' && pendingSign !== 0 && !(pctState && pctState.sign);
+  const effectiveOp = () => minusSignLazy() ? (pendingSign > 0 ? '+' : '−') : operator;
+  // Signed percent: "+20%" = ×1.2 factor, "−20%" = ×0.8 factor (so ÷ +20% strips a markup).
+  const pctLabel = (rawPct, sign) => sign
+    ? `${sign > 0 ? '+' : '−'}${formatClassic(String(Math.abs(rawPct)))}%`
+    : `${formatClassic(String(rawPct))}%`;
+  const pctFactor = (rawPct, sign) => 1 + sign * Math.abs(rawPct) / 100;
+  function pctOp(left, op, rawPct, sign) {
+    if (op === '+' || op === '−') {
+      if (op === '−' && sign) return left / pctFactor(rawPct, sign);
+      const s = sign ? sign * Math.abs(rawPct) : rawPct;
+      return op === '+' ? left + left * (s / 100) : left - left * (s / 100);
+    }
+    if (op === '×' || op === '÷') return raw(left, sign ? pctFactor(rawPct, sign) : rawPct / 100, op);
+    return raw(left, rawPct, op);
+  }
+  function intervalRange(left, right, rightIsPct) {
+    const delta = rightIsPct ? Math.abs(left * right / 100) : Math.abs(right);
+    return [cleanNum(left - delta), cleanNum(left + delta)];
+  }
+  const format = n => Number.isFinite(n) ? String(Object.is(n, -0) ? 0 : n) : ERR;
+  function formatClassic(valStr) {
+    if (valStr === ERR) return ERR;
+    const n = Number(valStr);
+    if (!Number.isFinite(n)) return ERR;
+    if (n === 0) return '0';
+    const sign = n < 0 ? '−' : '';
+    const abs = Math.abs(n);
+    if (abs < 1) {
+      const dec = abs < 1e-6 ? 10 : 8;
+      return sign + abs.toFixed(dec).replace(/0+$/, '').replace(/\.$/, '');
+    }
+    const [intPart, fracPart] = String(Number(abs.toFixed(6))).split('.');
+    const grouped = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, '\u202F');
+    return sign + (fracPart ? `${grouped}.${fracPart}` : grouped);
+  }
+  function shownValue(str) {
+    const s = str.replace('−', '-');
+    if (s.startsWith('+') && s.endsWith('%')) return 1 + parseFloat(s.slice(1)) / 100;
+    const suffixes = [['ppm', 1e-6], ['‰', 1e-3], ['%', 1e-2], ['T', 1e12], ['B', 1e9], ['M', 1e6], ['k', 1e3]];
+    for (const [suf, mul] of suffixes) {
+      if (s.endsWith(suf)) return parseFloat(s) * mul;
+    }
+    return parseFloat(s);
+  }
+  function cleanNum(n) {
+    if (!Number.isFinite(n)) return NaN;
+    if (Math.abs(n) < 1e-14) return 0;
+    const trimmed = Number(n.toPrecision(12));
+    return Math.abs(n - trimmed) <= Math.abs(n) * 1e-13 ? trimmed : n;
+  }
+  function compact(n) {
+    if (!Number.isFinite(n)) return ERR;
+    const abs = Math.abs(n);
+    const sign = n < 0 ? '−' : '';
+    if (abs === 0) return '0';
+    if (abs < 1) {
+      const pct = abs * 100;
+      if (pct >= 99.5) return sign + '1';
+      if (pct >= 9.95) return sign + Math.round(pct) + '%';
+      if (pct >= 0.995) return sign + (Math.round(pct * 10) / 10) + '%';
+      const pm = abs * 1000;
+      if (pm >= 0.0995) return sign + (Math.round(pm * 10) / 10) + '‰';
+      const ppm = abs * 1e6;
+      if (ppm >= 9.95) return sign + Math.round(ppm) + 'ppm';
+      if (ppm >= 0.05) return sign + (Math.round(ppm * 10) / 10) + 'ppm';
+      return '0';
+    }
+    if (n > 1 && abs < 1.995) {
+      const over = (abs - 1) * 100;
+      if (over < 0.5) return '1';
+      if (over < 99.5) return '+' + Math.round(over) + '%';
+      return '2';
+    }
+    if (abs < 9.95) return sign + (Math.round(abs * 10) / 10);
+    if (abs < 999.5) return sign + Math.round(abs);
+
+    const scales = [
+      [1e3, 'k', ''],
+      [1e6, 'M', 'k'],
+      [1e9, 'B', 'M'],
+      [1e12, 'T', 'B']
+    ];
+    for (let i = 0; i < scales.length; i++) {
+      const [unit, suffix, lowerSuffix] = scales[i];
+      const scaled = abs / unit;
+      if (scaled < 100) {
+        const rounded = Math.round(abs);
+        const major = Math.floor(rounded / unit);
+        const remainder = rounded - major * unit;
+        return sign + major + suffix + (remainder ? remainder / (unit / 1000) + lowerSuffix : '');
+      }
+      if (scaled < 999.5 || i === scales.length - 1) {
+        return sign + Math.round(scaled) + suffix;
+      }
+    }
+    return format(n);
+  }
+  function formatRange(range, classic = false) {
+    const formatValue = classic ? n => formatClassic(String(n)) : compact;
+    return `${formatValue(range[0])} – ${formatValue(range[1])}`;
+  }
+  function render() {
+    const signEntry = operator !== null && pendingSign !== 0;
+    const text = current === ERR ? ERR
+      : justCalculated && resultRange !== null ? formatRange(resultRange)
+      : pctState !== null ? pctLabel(pctState.raw, pctState.sign)
+      : signEntry && waitingForNumber ? signPrefix()
+      : (signEntry && pendingSign > 0 && operator !== '−' ? '+' : '') + compact(Number(current));
+    display.textContent = text;
+    display.classList.toggle('compact-long', text.length >= 6);
+    if (memChip) {
+      memChip.hidden = memory === null;
+      if (memory !== null) memChip.textContent = rawView ? formatClassic(String(memory)) : compact(memory);
+    }
+    if (mpChip) {
+      mpChip.hidden = mpMemory === null;
+      if (mpMemory !== null) mpChip.textContent = rawView ? formatClassic(String(mpMemory)) : compact(mpMemory);
+    }
+    hint.classList.toggle('classic', rawView);
+    if (undoChip) {
+      undoChip.hidden = undoValue === null;
+      hint.hidden = undoValue !== null;
+      if (undoValue !== null) undoChip.textContent = `↶ ${formatClassic(undoValue)}`;
+    }
+    const fmtRight = (val, isPct, classic, sign = 0) => isPct
+      ? pctLabel(val, sign)
+      : (classic ? formatClassic(String(val)) : compact(val));
+    if (rawView) {
+      if (current === ERR) hint.textContent = ERR;
+      else if (operator && stored !== null) {
+        hint.textContent = waitingForNumber
+          ? `${formatClassic(String(stored))} ${operator}${pendingSign ? ` ${signPrefix()}` : ''}`
+          : `${formatClassic(String(stored))} ${effectiveOp()} ${pctState !== null ? pctLabel(pctState.raw, pctState.sign) : (pendingSign > 0 && operator !== '−' ? '+' : '') + formatClassic(current)}`;
+      } else if (justCalculated && lastCalc) {
+        hint.textContent = lastCalc.op === 'mod'
+          ? `${formatClassic(String(lastCalc.left))} ÷ ${formatClassic(String(lastCalc.right))} = ${formatClassic(String(lastCalc.quot))} · r ${formatClassic(current)}`
+          : lastCalc.range
+            ? `${formatClassic(String(lastCalc.left))} ± ${fmtRight(lastCalc.right, lastCalc.rightIsPct, true, lastCalc.rightSign)} = ${formatRange(lastCalc.range, true)}`
+          : `${formatClassic(String(lastCalc.left))} ${lastCalc.op} ${fmtRight(lastCalc.right, lastCalc.rightIsPct, true, lastCalc.rightSign)} = ${formatClassic(current)}`;
+      } else {
+        hint.textContent = formatClassic(current);
+      }
+    } else {
+      hint.textContent = operator && stored !== null
+        ? `${compact(stored)} ${waitingForNumber ? operator : effectiveOp()}${waitingForNumber && pendingSign ? ` ${signPrefix()}` : ''}`
+        : (justCalculated && lastCalc
+          ? (lastCalc.op === 'mod'
+            ? `${compact(lastCalc.left)} ÷ ${compact(lastCalc.right)} = ${compact(lastCalc.quot)} · r ${compact(Number(current))}${lastCalc.approx ? ' ≈' : ''}`
+            : lastCalc.range
+              ? `${compact(lastCalc.left)} ± ${fmtRight(lastCalc.right, lastCalc.rightIsPct, false, lastCalc.rightSign)}`
+            : `${compact(lastCalc.left)} ${lastCalc.op} ${fmtRight(lastCalc.right, lastCalc.rightIsPct, false, lastCalc.rightSign)}${lastCalc.approx ? ' ≈' : ''}`)
+          : '');
+    }
+  }
+  function scaleCurrentByZeros(count) {
+    const n = Number(current);
+    if (Number.isFinite(n) && n !== 0) {
+      const scaled = cleanNum(n * (10 ** count));
+      if (Number.isFinite(scaled) && Math.abs(scaled) < 1e14) current = format(scaled);
+    }
+    waitingForNumber = false;
+    justCalculated = false;
+    lastCalc = null;
+    pctState = null;
+    render();
+  }
+  function inputDigit(d) {
+    undoValue = null;
+    if (current === ERR) clear();
+    if (pctState !== null && operator === null) {
+      stored = pctState.sign ? Number(current) : pctState.raw;
+      operator = pctState.sign ? '×' : '%';
+      pctState = null;
+      current = d;
+      waitingForNumber = false;
+      justCalculated = false;
+      lastCalc = null;
+      render();
+      return;
+    }
+    if (d === '0' && justCalculated && operator === null) {
+      scaleCurrentByZeros(1);
+      return;
+    }
+    pctState = null;
+    if (waitingForNumber || justCalculated) {
+      current = signedDigit(d);
+      waitingForNumber = false;
+      justCalculated = false;
+      lastCalc = null;
+    } else if (current.replace(/^-/, '').length < 12) {
+      current = current === '0' ? signedDigit(d) : current + d;
+    }
+    render();
+  }
+  function inputZeros(count) {
+    undoValue = null;
+    if (current === ERR) clear();
+    if (pctState !== null && operator === null) {
+      stored = pctState.sign ? Number(current) : pctState.raw;
+      operator = pctState.sign ? '×' : '%';
+      pctState = null;
+      current = '0';
+      waitingForNumber = false;
+      justCalculated = false;
+      lastCalc = null;
+      render();
+      return;
+    }
+    if (justCalculated && operator === null) {
+      scaleCurrentByZeros(count);
+      return;
+    }
+    pctState = null;
+    if (waitingForNumber) {
+      current = '0';
+      waitingForNumber = false;
+      justCalculated = false;
+      lastCalc = null;
+    } else if (current !== '0') {
+      const room = Math.min(count, 12 - current.replace(/^-/, '').length);
+      if (room > 0) current += '0'.repeat(room);
+    }
+    render();
+  }
+  function applyPercent() {
+    if (current === ERR || (waitingForNumber && operator !== null)) return;
+    undoValue = null;
+    const rawVal = Number(current);
+    if (!Number.isFinite(rawVal)) return;
+    if (operator !== null && pendingSign !== 0) {
+      pctState = { raw: Math.abs(rawVal), sign: pendingSign };
+      current = format(cleanNum(pctFactor(rawVal, pendingSign)));
+    } else {
+      pctState = { raw: rawVal, sign: 0 };
+      current = format(cleanNum(rawVal / 100));
+    }
+    waitingForNumber = false;
+    justCalculated = false;
+    lastCalc = null;
+    render();
+  }
+  function raw(a, b, o) {
+    switch (o) {
+      case '+': return a + b;
+      case '−': return a - b;
+      case '×': return a * b;
+      case '÷': return b === 0 ? NaN : a / b;
+      case '%': return (a / 100) * b;
+      case 'mod': return b === 0 ? NaN : a % b;
+    }
+  }
+  function calculate() {
+    if (current === ERR) return;
+    undoValue = null;
+    let left, op, right, rightIsPct = false, rightSign = 0, computed, range = null;
+    if (operator !== null && stored !== null) {
+      left = stored;
+      op = effectiveOp();
+      rightIsPct = pctState !== null;
+      rightSign = pctState?.sign || 0;
+      right = rightIsPct ? pctState.raw : Number(current);
+      if (op === '±') {
+        range = intervalRange(left, right, rightIsPct);
+        computed = left;
+      } else {
+        computed = rightIsPct ? pctOp(left, op, right, rightSign) : raw(left, right, op);
+      }
+      lastOperator = op;
+      lastOperand = op === '%' ? left : right;
+      lastOperandIsPct = rightIsPct;
+      lastOperandPctSign = rightSign;
+      pctState = null;
+      pendingSign = 0;
+      stored = null;
+      operator = null;
+    } else if (lastOperator !== null && lastOperand !== null) {
+      op = lastOperator;
+      rightIsPct = lastOperandIsPct;
+      rightSign = lastOperandPctSign;
+      if (op === '%') {
+        left = lastOperand;
+        right = Number(current);
+        computed = raw(left, right, '%');
+      } else if (op === '±') {
+        left = Number(current);
+        right = lastOperand;
+        range = intervalRange(left, right, rightIsPct);
+        computed = left;
+      } else {
+        left = Number(current);
+        right = lastOperand;
+        computed = rightIsPct ? pctOp(left, op, right, rightSign) : raw(left, right, op);
+      }
+    } else {
+      return;
+    }
+    const result = cleanNum(computed);
+    if (Number.isFinite(result)) {
+      current = format(result);
+      const approx = Math.abs(shownValue(compact(result)) - result) > Math.max(1e-12, Math.abs(result) * 1e-9);
+      resultRange = range;
+      lastCalc = { left, op, right, rightIsPct, rightSign, approx, range, quot: op === 'mod' ? Math.trunc(left / right) : null };
+    } else {
+      current = ERR;
+      resultRange = null;
+      lastCalc = null;
+    }
+    waitingForNumber = true;
+    justCalculated = true;
+    render();
+  }
+  function chooseOperator(next) {
+    if (current === ERR) return;
+    undoValue = null;
+    if (waitingForNumber && operator === '±') {
+      operator = next === '−' ? '−' : next;
+      pendingSign = 0;
+      render();
+      return;
+    }
+    if (waitingForNumber && operator === '+' && next === '−') {
+      operator = '±';
+      pendingSign = 0;
+      render();
+      return;
+    }
+    if (waitingForNumber && (operator === '×' || operator === '÷' || operator === '−') && (next === '+' || next === '−')) {
+      pendingSign = next === '+' ? 1 : -1;
+      render();
+      return;
+    }
+    if (operator && !waitingForNumber) calculate();
+    stored = Number(current);
+    operator = next;
+    pctState = null;
+    pendingSign = 0;
+    waitingForNumber = true;
+    justCalculated = false;
+    render();
+  }
+  function clear() {
+    current = '0';
+    stored = null;
+    operator = null;
+    waitingForNumber = false;
+    justCalculated = false;
+    lastOperator = null;
+    lastOperand = null;
+    lastOperandIsPct = false;
+    lastOperandPctSign = 0;
+    lastCalc = null;
+    pctState = null;
+    pendingSign = 0;
+    rawView = false;
+    render();
+  }
+  function userClear() {
+    if (current === '0' && operator === null && undoValue !== null) {
+      undoValue = null;
+      render();
+      return;
+    }
+    const prev = current !== ERR && current !== '0' ? current : undoValue;
+    clear();
+    undoValue = prev;
+    render();
+  }
+  function restoreUndo() {
+    if (undoValue === null) return;
+    current = undoValue;
+    undoValue = null;
+    waitingForNumber = false;
+    justCalculated = false;
+    lastCalc = null;
+    pctState = null;
+    render();
+  }
+  function backspace() {
+    if (current === ERR) {
+      current = '0';
+      waitingForNumber = false;
+      justCalculated = false;
+      lastCalc = null;
+      pctState = null;
+      render();
+      return;
+    }
+    if (pctState !== null) {
+      if (pctState.sign) {
+        pctState = { raw: pctState.raw, sign: 0 };
+        current = format(cleanNum(pctState.raw / 100));
+      } else {
+        current = format(pctState.raw);
+        pctState = null;
+      }
+      render();
+      return;
+    }
+    if (waitingForNumber && operator !== null) {
+      if (pendingSign !== 0) {
+        pendingSign = 0;
+        render();
+        return;
+      }
+      operator = null;
+      stored = null;
+      waitingForNumber = false;
+      render();
+      return;
+    }
+    if (undoValue === null && current !== '0') undoValue = current;
+    waitingForNumber = false;
+    justCalculated = false;
+    lastCalc = null;
+    const plain = current.includes('e') || current.includes('E')
+      ? Number(current).toFixed(10).replace(/0+$/, '').replace(/\.$/, '')
+      : current;
+    const next = plain.slice(0, -1).replace(/\.$/, '');
+    current = (!next || next === '-' || next === '-0') ? '0' : next;
+    render();
+  }
+  function setSign(dir) {
+    if (current === ERR) return;
+    if (waitingForNumber && (operator === '×' || operator === '÷' || operator === '−')) {
+      pendingSign = dir > 0 ? 1 : -1;
+      render();
+      return;
+    }
+    if (waitingForNumber && operator !== null) return;
+    if ((operator === '×' || operator === '÷') && pendingSign !== 0 && pctState === null) pendingSign = dir > 0 ? 1 : -1;
+    if (pctState !== null) {
+      const sign = dir > 0 ? 1 : -1;
+      if (pctState.sign === sign) return;
+      undoValue = null;
+      pctState = { raw: pctState.raw, sign };
+      current = format(cleanNum(pctFactor(pctState.raw, sign)));
+      render();
+      return;
+    }
+    const n = Number(current);
+    if (!Number.isFinite(n) || n === 0) return;
+    const next = dir > 0 ? Math.abs(n) : -Math.abs(n);
+    if (next === n) return;
+    undoValue = null;
+    current = format(next);
+    justCalculated = false;
+    waitingForNumber = false;
+    lastCalc = null;
+    render();
+  }
+  const heldBtns = new WeakSet();
+  function bindHold(btn, onHold, ignoreSel) {
+    if (!btn) return;
+    let holdTimer;
+    const cancelHold = () => {
+      clearTimeout(holdTimer);
+      holdTimer = undefined;
+    };
+    btn.addEventListener('pointerdown', e => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      if (ignoreSel && e.target?.closest?.(ignoreSel)) return;
+      heldBtns.delete(btn);
+      cancelHold();
+      holdTimer = setTimeout(() => {
+        holdTimer = undefined;
+        heldBtns.add(btn);
+        navigator.vibrate?.(10);
+        onHold();
+      }, 350);
+    });
+    btn.addEventListener('pointerup', cancelHold);
+    btn.addEventListener('pointercancel', cancelHold);
+    btn.addEventListener('pointerleave', cancelHold);
+    btn.addEventListener('contextmenu', e => e.preventDefault());
+    return cancelHold;
+  }
+  document.querySelectorAll('[data-digit]').forEach(btn => {
+    if (btn.dataset.digit === '0') return;
+    bindHold(btn, () => {
+      inputDigit(btn.dataset.digit);
+      inputZeros(3);
+    });
+  });
+  const cancelMemHold = bindHold(memChip, () => {
+    memory = null;
+    render();
+  });
+  bindHold(mpChip, () => {
+    mpMemory = null;
+    render();
+  });
+  let memPress = null, suppressMemClick = false, memSuppressTimer;
+  const armMemSuppress = () => {
+    suppressMemClick = true;
+    clearTimeout(memSuppressTimer);
+    memSuppressTimer = setTimeout(() => { suppressMemClick = false; }, 350);
+  };
+  memChip?.addEventListener('pointerdown', e => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    suppressMemClick = false;
+    clearTimeout(memSuppressTimer);
+    memPress = { id: e.pointerId ?? 0, x: e.clientX ?? 0, y: e.clientY ?? 0, swiped: false };
+    try { memChip.setPointerCapture?.(memPress.id); } catch {}
+  });
+  memChip?.addEventListener('pointermove', e => {
+    if (!memPress || (e.pointerId ?? 0) !== memPress.id || memPress.swiped || heldBtns.has(memChip)) return;
+    const dx = (e.clientX ?? memPress.x) - memPress.x;
+    const dy = (e.clientY ?? memPress.y) - memPress.y;
+    if (dx >= 22 && dx > Math.abs(dy)) {
+      memPress.swiped = true;
+      cancelMemHold?.();
+      armMemSuppress();
+      mpMemory = memory;
+      navigator.vibrate?.(8);
+      render();
+    } else if (Math.hypot(dx, dy) >= 10) {
+      cancelMemHold?.();
+    }
+  });
+  const finishMemPointer = e => {
+    const pid = e.pointerId ?? 0;
+    if (!memPress || pid !== memPress.id) return;
+    const press = memPress;
+    memPress = null;
+    cancelMemHold?.();
+    try { if (memChip.hasPointerCapture?.(pid)) memChip.releasePointerCapture(pid); } catch {}
+    if (press.swiped) armMemSuppress();
+  };
+  memChip?.addEventListener('pointerup', finishMemPointer);
+  memChip?.addEventListener('pointercancel', finishMemPointer);
+
+  function flashCue(host, cls) {
+    const cue = host?.querySelector?.(`.${cls}`);
+    if (!cue) return;
+    cue.classList.add('lit');
+    setTimeout(() => cue.classList.remove('lit'), 220);
+  }
+  const triggerOpSwipe = (host, dx, dy) => {
+    let op, cueCls;
+    if (Math.abs(dy) >= Math.abs(dx)) {
+      op = dy < 0 ? '×' : '÷';
+      cueCls = dy < 0 ? 'cue-n' : 'cue-s';
+    } else {
+      op = dx < 0 ? '−' : '+';
+      cueCls = dx < 0 ? 'cue-w' : 'cue-e';
+    }
+    navigator.vibrate?.(8);
+    flashCue(host, cueCls);
+    chooseOperator(op);
+  };
+  const triggerScreenSwipe = (dx, dy) => {
+    if (Math.abs(dy) >= Math.abs(dx)) {
+      navigator.vibrate?.(8);
+      flashCue(screenEl, dy < 0 ? 'cue-n' : 'cue-s');
+      setSign(dy < 0 ? 1 : -1);
+    } else if (dx < 0) {
+      navigator.vibrate?.(8);
+      flashCue(screenEl, 'cue-w');
+      backspace();
+    } else {
+      navigator.vibrate?.(10);
+      flashCue(screenEl, 'cue-e');
+      userClear();
+    }
+  };
+  let screenPress = null, screenHoldTimer, suppressScreenClick = false, screenSuppressTimer;
+  const cancelScreenHold = () => {
+    clearTimeout(screenHoldTimer);
+    screenHoldTimer = undefined;
+  };
+  const armScreenSuppress = () => {
+    suppressScreenClick = true;
+    clearTimeout(screenSuppressTimer);
+    screenSuppressTimer = setTimeout(() => { suppressScreenClick = false; }, 350);
+  };
+  screenEl?.addEventListener('pointerdown', e => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if (e.target?.closest?.('#memChip')) return;
+    suppressScreenClick = false;
+    clearTimeout(screenSuppressTimer);
+    cancelScreenHold();
+    const press = { id: e.pointerId ?? 0, x: e.clientX ?? 0, y: e.clientY ?? 0, swiped: false, held: false };
+    screenPress = press;
+    try { screenEl.setPointerCapture?.(press.id); } catch {}
+    screenHoldTimer = setTimeout(() => {
+      screenHoldTimer = undefined;
+      if (screenPress !== press || press.swiped || current === ERR) return;
+      press.held = true;
+      armScreenSuppress();
+      navigator.vibrate?.(10);
+      memory = Number(current);
+      render();
+    }, 350);
+  });
+  screenEl?.addEventListener('pointermove', e => {
+    if (!screenPress || (e.pointerId ?? 0) !== screenPress.id || screenPress.swiped || screenPress.held) return;
+    const dx = (e.clientX ?? screenPress.x) - screenPress.x;
+    const dy = (e.clientY ?? screenPress.y) - screenPress.y;
+    const dist = Math.hypot(dx, dy);
+    if (dist >= 10) cancelScreenHold();
+    if (dist >= 22) {
+      screenPress.swiped = true;
+      armScreenSuppress();
+      triggerScreenSwipe(dx, dy);
+    }
+  });
+  const finishScreenPointer = (e, cancelled) => {
+    const pid = e.pointerId ?? 0;
+    if (!screenPress || pid !== screenPress.id) return;
+    const press = screenPress;
+    screenPress = null;
+    cancelScreenHold();
+    try { if (screenEl.hasPointerCapture?.(pid)) screenEl.releasePointerCapture(pid); } catch {}
+    const dx = (e.clientX ?? press.x) - press.x;
+    const dy = (e.clientY ?? press.y) - press.y;
+    const moved = Math.hypot(dx, dy);
+    if (!press.swiped && !press.held && !cancelled) {
+      armScreenSuppress();
+      if (moved >= 22) triggerScreenSwipe(dx, dy);
+      else if (moved < 12) { rawView = !rawView; render(); }
+    } else if (press.swiped || press.held || moved >= 12) {
+      armScreenSuppress();
+    }
+  };
+  screenEl?.addEventListener('pointerup', e => finishScreenPointer(e, false));
+  screenEl?.addEventListener('pointercancel', e => finishScreenPointer(e, true));
+  screenEl?.addEventListener('contextmenu', e => e.preventDefault());
+  screenEl?.addEventListener('click', e => {
+    if (e.target?.closest?.('#memChip')) return;
+    if (suppressScreenClick) {
+      suppressScreenClick = false;
+      clearTimeout(screenSuppressTimer);
+      return;
+    }
+    rawView = !rawView;
+    render();
+  });
+
+  const eqBtn = document.querySelector('[data-action="equals"]');
+  let eqPress = null, suppressEqClick = false, eqSuppressTimer;
+  const armEqSuppress = () => {
+    suppressEqClick = true;
+    clearTimeout(eqSuppressTimer);
+    eqSuppressTimer = setTimeout(() => { suppressEqClick = false; }, 350);
+  };
+  eqBtn?.addEventListener('pointerdown', e => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    suppressEqClick = false;
+    clearTimeout(eqSuppressTimer);
+    eqPress = { id: e.pointerId ?? 0, x: e.clientX ?? 0, y: e.clientY ?? 0, swiped: false };
+    try { eqBtn.setPointerCapture?.(eqPress.id); } catch {}
+  });
+  eqBtn?.addEventListener('pointermove', e => {
+    if (!eqPress || (e.pointerId ?? 0) !== eqPress.id || eqPress.swiped) return;
+    const dx = (e.clientX ?? eqPress.x) - eqPress.x;
+    const dy = (e.clientY ?? eqPress.y) - eqPress.y;
+    if (Math.hypot(dx, dy) >= 20) {
+      eqPress.swiped = true;
+      armEqSuppress();
+      triggerOpSwipe(eqBtn, dx, dy);
+    }
+  });
+  const finishEqPointer = (e, cancelled) => {
+    const pid = e.pointerId ?? 0;
+    if (!eqPress || pid !== eqPress.id) return;
+    const press = eqPress;
+    eqPress = null;
+    try { if (eqBtn.hasPointerCapture?.(pid)) eqBtn.releasePointerCapture(pid); } catch {}
+    const dx = (e.clientX ?? press.x) - press.x;
+    const dy = (e.clientY ?? press.y) - press.y;
+    const moved = Math.hypot(dx, dy);
+    if (!press.swiped && !cancelled) {
+      armEqSuppress();
+      if (moved >= 20) triggerOpSwipe(eqBtn, dx, dy);
+      else if (moved < 10) calculate();
+    } else if (press.swiped || moved >= 10) {
+      armEqSuppress();
+    }
+  };
+  eqBtn?.addEventListener('pointerup', e => finishEqPointer(e, false));
+  eqBtn?.addEventListener('pointercancel', e => finishEqPointer(e, true));
+  eqBtn?.addEventListener('contextmenu', e => e.preventDefault());
+
+  const zeroBtn = document.querySelector('[data-digit="0"]');
+  let zeroPress = null, zeroHoldTimer, suppressZeroClick = false, zeroSuppressTimer;
+  const cancelZeroHold = () => {
+    clearTimeout(zeroHoldTimer);
+    zeroHoldTimer = undefined;
+  };
+  const armZeroSuppress = () => {
+    suppressZeroClick = true;
+    clearTimeout(zeroSuppressTimer);
+    zeroSuppressTimer = setTimeout(() => { suppressZeroClick = false; }, 350);
+  };
+  const isZeroSwipe = (dx, dy) =>
+    (Math.abs(dx) >= 22 && Math.abs(dx) >= Math.abs(dy)) ||
+    (dy >= 20 && dy > Math.abs(dx));
+  const triggerZeroSwipe = (dx, dy) => {
+    navigator.vibrate?.(8);
+    if (Math.abs(dx) >= Math.abs(dy)) {
+      if (dx < 0) applyPercent();
+      else inputZeros(2);
+    } else if (dy > 0) {
+      chooseOperator('mod');
+    }
+  };
+  zeroBtn?.addEventListener('pointerdown', e => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    suppressZeroClick = false;
+    clearTimeout(zeroSuppressTimer);
+    cancelZeroHold();
+    const press = { id: e.pointerId ?? 0, x: e.clientX ?? 0, y: e.clientY ?? 0, swiped: false, held: false };
+    zeroPress = press;
+    try { zeroBtn.setPointerCapture?.(press.id); } catch {}
+    zeroHoldTimer = setTimeout(() => {
+      zeroHoldTimer = undefined;
+      if (zeroPress !== press || press.swiped) return;
+      press.held = true;
+      armZeroSuppress();
+      navigator.vibrate?.(10);
+      inputZeros(3);
+    }, 350);
+  });
+  zeroBtn?.addEventListener('pointermove', e => {
+    if (!zeroPress || (e.pointerId ?? 0) !== zeroPress.id || zeroPress.swiped || zeroPress.held) return;
+    const dx = (e.clientX ?? zeroPress.x) - zeroPress.x;
+    const dy = (e.clientY ?? zeroPress.y) - zeroPress.y;
+    if (Math.hypot(dx, dy) >= 10) cancelZeroHold();
+    if (isZeroSwipe(dx, dy)) {
+      zeroPress.swiped = true;
+      armZeroSuppress();
+      triggerZeroSwipe(dx, dy);
+    }
+  });
+  const finishZeroPointer = (e, cancelled) => {
+    const pid = e.pointerId ?? 0;
+    if (!zeroPress || pid !== zeroPress.id) return;
+    const press = zeroPress;
+    zeroPress = null;
+    cancelZeroHold();
+    try { if (zeroBtn.hasPointerCapture?.(pid)) zeroBtn.releasePointerCapture(pid); } catch {}
+    const dx = (e.clientX ?? press.x) - press.x;
+    const dy = (e.clientY ?? press.y) - press.y;
+    const moved = Math.hypot(dx, dy);
+    if (!press.swiped && !press.held && !cancelled) {
+      armZeroSuppress();
+      if (isZeroSwipe(dx, dy)) triggerZeroSwipe(dx, dy);
+      else if (moved < 12) inputDigit('0');
+    } else if (press.swiped || press.held || moved >= 12) {
+      armZeroSuppress();
+    }
+  };
+  zeroBtn?.addEventListener('pointerup', e => finishZeroPointer(e, false));
+  zeroBtn?.addEventListener('pointercancel', e => finishZeroPointer(e, true));
+  zeroBtn?.addEventListener('contextmenu', e => e.preventDefault());
+
+  memChip?.addEventListener('click', e => {
+    e.stopPropagation();
+    if (suppressMemClick) {
+      suppressMemClick = false;
+      clearTimeout(memSuppressTimer);
+      return;
+    }
+    if (heldBtns.delete(memChip)) return;
+    if (memory === null) return;
+    undoValue = null;
+    current = format(memory);
+    waitingForNumber = false;
+    justCalculated = false;
+    lastCalc = null;
+    pctState = null;
+    render();
+  });
+  mpChip?.addEventListener('click', e => {
+    e.stopPropagation();
+    if (heldBtns.delete(mpChip)) return;
+    if (mpMemory === null) return;
+    undoValue = null;
+    current = format(mpMemory);
+    waitingForNumber = false;
+    justCalculated = false;
+    lastCalc = null;
+    pctState = null;
+    render();
+  });
+  undoChip?.addEventListener('click', e => {
+    e.stopPropagation();
+    restoreUndo();
+  });
+  document.querySelector('.keys').addEventListener('click', e => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (heldBtns.delete(b)) return;
+    if (b.dataset.digit === '0') {
+      if (suppressZeroClick) {
+        suppressZeroClick = false;
+        clearTimeout(zeroSuppressTimer);
+        return;
+      }
+      inputDigit('0');
+    } else if (b.dataset.digit !== undefined) inputDigit(b.dataset.digit);
+    else if (b.dataset.action === 'equals') {
+      if (suppressEqClick) {
+        suppressEqClick = false;
+        clearTimeout(eqSuppressTimer);
+        return;
+      }
+      calculate();
+    }
+  });
+  document.addEventListener('keydown', e => {
+    if (/^[0-9]$/.test(e.key)) inputDigit(e.key);
+    else if (e.key === 'k' || e.key === 'K') {
+      e.preventDefault();
+      inputZeros(3);
+    } else if (['+', '-', '*', '/'].includes(e.key)) {
+      e.preventDefault();
+      chooseOperator({ '+': '+', '-': '−', '*': '×', '/': '÷' }[e.key]);
+    } else if (e.key === '%') {
+      e.preventDefault();
+      applyPercent();
+    } else if (e.key === 'm' || e.key === 'M') {
+      e.preventDefault();
+      chooseOperator('mod');
+    } else if (e.key === 'Enter' || e.key === '=') {
+      e.preventDefault();
+      calculate();
+    } else if (e.key === 'Backspace') {
+      e.preventDefault();
+      backspace();
+    } else if (e.key === 'Escape' || e.key === 'Delete') userClear();
+  });
+  render();
+})();
+</script>
+</body>
+</html>
