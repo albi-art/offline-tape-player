@@ -125,7 +125,7 @@
 
     /**
      * @param {Iterable<any>} files
-     * @param {{ folderName?: string, dirHandle?: any, legacyNames?: Map<string, string>, ether?: boolean }} [opts]
+     * @param {{ folderName?: string, dirHandle?: any, legacyNames?: Map<string, string>, ether?: boolean, selectedNames?: string[] }} [opts]
      */
     async function applyFiles(files, opts = {}) {
       /** @type {File[]} */
@@ -280,6 +280,13 @@
           if (maskSnap?.m || (maskSnap?.f && maskSnap.f !== folderHash)) maskStatus = applySnapMask(maskSnap, { legacyTrust: !foundHashOrState });
           else applyInactiveMask('');
         }
+        if (opts.selectedNames) {
+          const selected = new Set(opts.selectedNames);
+          for (const track of s.tracks) {
+            s.progressCache[track.id] = { ...s.progressCache[track.id], t: s.progressCache[track.id]?.t || 0, a: selected.has(track.name) };
+          }
+          syncMaskToTapeInit();
+        }
         const snapBoundHere = initMatchesFolder || freshInit || (foundHashOrState && snapTouchesFolder(s.initSnapshot));
         if (!sessionSkipped && snapBoundHere && s.initSnapshot && maskStatus !== 'skipped' &&
           (s.initSnapshot.f !== computeFolderHash() || ((foundHashOrState || maskSnap?.m) && !s.initSnapshot.m))) {
@@ -427,8 +434,8 @@
       el.folderIn.click();
     }
 
-    /** @param {File[]} [providedFiles] @param {[string, string][]} [providedAliases] @param {string} [about] */
-    async function openEtherLibrary(providedFiles, providedAliases, about) {
+    /** @param {File[]} [providedFiles] @param {[string, string][]} [providedAliases] @param {string} [about] @param {string[]} [selectedNames] @param {string | null} [selectionToken] */
+    async function openEtherLibrary(providedFiles, providedAliases, about, selectedNames, selectionToken) {
       if (folderLoading) { showToast('Library is loading'); return false; }
       setFolderLoading(true);
       /** @type {IDBDatabase | undefined} */
@@ -437,7 +444,9 @@
         if (providedFiles) {
           if (!providedFiles.length) { showToast('No Ether recordings'); return false; }
           const files = about ? [...providedFiles, new File([about], '_about.md', { type: 'text/markdown' })] : providedFiles;
-          await applyFiles(files, { folderName: 'ether', legacyNames: new Map(providedAliases || []), ether: true });
+          const fileNames = new Set(providedFiles.map(file => file.name));
+          if (selectedNames && (!selectedNames.length || selectedNames.some(name => !fileNames.has(name)))) throw new Error('Invalid Ether recording selection.');
+          await applyFiles(files, { folderName: 'ether', legacyNames: new Map(providedAliases || []), ether: true, selectedNames });
           return true;
         }
         etherDb = await new Promise((resolve, reject) => {
@@ -452,6 +461,23 @@
           req.onerror = () => reject(req.error || new Error('Unable to open Ether storage.'));
           req.onblocked = () => { blocked = true; reject(new Error('Ether storage is blocked by another tab.')); };
         });
+        /** @type {string[] | undefined} */
+        let selectedIds;
+        if (selectionToken !== undefined) {
+          if (!selectionToken || !/^[0-9a-f-]{36}$/i.test(selectionToken)) throw new Error('Invalid Ether recording selection.');
+          selectedIds = await new Promise((resolve, reject) => {
+            const tx = etherDb.transaction('history', 'readwrite');
+            const store = tx.objectStore('history');
+            const key = `playerSelection:${selectionToken}`;
+            const req = store.get(key);
+            req.onsuccess = () => { if (req.result !== undefined) store.delete(key); };
+            tx.oncomplete = () => {
+              if (!Array.isArray(req.result) || !req.result.length || !req.result.every(id => typeof id === 'string')) reject(new Error('Ether selection unavailable. Open recordings from Ether again.'));
+              else resolve(req.result);
+            };
+            tx.onabort = tx.onerror = () => reject(tx.error || new Error('Unable to read Ether selection.'));
+          });
+        }
         const { files, legacyNames, records: savedRecords, names, filesById } = await new Promise((resolve, reject) => {
           const tx = etherDb.transaction(['recordings', 'chunks'], 'readonly');
           const records = tx.objectStore('recordings').getAll();
@@ -486,6 +512,10 @@
           tx.onabort = tx.onerror = () => reject(new Error(failure || tx.error?.message || 'Unable to read Ether recordings.'));
         });
         if (!files.length) { showToast('No Ether recordings'); return false; }
+        if (selectedIds) {
+          selectedNames = selectedIds.filter(id => filesById.has(id)).map(id => names.get(id));
+          if (!selectedNames.length) throw new Error('Selected Ether recordings are unavailable.');
+        }
         const durations = new Map();
         const included = savedRecords.filter((/** @type {any} */ record) => filesById.has(record.id));
         for (const record of included) {
@@ -495,7 +525,7 @@
         }
         const generatedAbout = ns.utils.etherRecordingAbout(included, names, durations);
         if (generatedAbout) files.push(new File([generatedAbout], '_about.md', { type: 'text/markdown' }));
-        await applyFiles(files, { folderName: 'ether', legacyNames, ether: true });
+        await applyFiles(files, { folderName: 'ether', legacyNames, ether: true, selectedNames });
         return true;
       } catch (error) {
         console.error('Ether library:', error);

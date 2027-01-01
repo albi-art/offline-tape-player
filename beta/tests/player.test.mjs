@@ -145,6 +145,106 @@ test('[beta/index.html] opening Ether enables Radio before selecting a track wit
   }
 });
 
+test('[beta/index.html] Ether selection keeps all files but activates only selected recordings', async () => {
+  const { api, window } = loadPlayerModule('beta/index.html');
+  window.File = class extends Blob {
+    constructor(parts, name, options) { super(parts, options); this.name = name; }
+  };
+  window.Audio = class { constructor() { this.src = ''; this.preload = ''; } };
+  const noop = () => {};
+  const state = {
+    tracks: [], trackIndexById: {}, curIdx: -1, progressCache: {},
+    activeTrackId: null, activeTrackOffset: 0, initSnapshot: null,
+    mode: 0, radioOn: false, serverClockOffsetMs: 0,
+    bgNoiseOn: false, ambient: { purr: { on: false }, fire: { on: false } }
+  };
+  let selected = -1;
+  const library = window.TapeBeta.library.createLibraryController({
+    el: api.el,
+    KEYS: { last: 'tape_last', prefs: 'tape_prefs', init: 'tape_init', clockOffset: 'tape_clock_offset' },
+    ALLOWED_EXTS: new Set(['mp3']),
+    MODES: { MODE_NORMAL: 0, MODE_RANDOM_PLUS: 1, MODE_RADIO: 2 },
+    state, ui: { setTip: noop, showToast: noop },
+    modes: { setMode(mode) { state.mode = mode; state.radioOn = mode === 2; } },
+    playlist: { isTrackActive: track => state.progressCache[track.id]?.a !== false, renderPlaylist: noop },
+    player: {
+      setAudioFile: noop, syncLayout: noop,
+      getNextTrackIndex: () => state.tracks.findIndex(track => state.progressCache[track.id]?.a !== false),
+      selectTrack(index) { selected = index; state.curIdx = index; }
+    },
+    setSheets: noop
+  });
+  const files = [new window.File(['a'], 'A.mp3'), new window.File(['b'], 'B.mp3')];
+  const firstId = window.TapeBeta.utils.hashTrackName('A.mp3');
+  window.TapeBeta.utils.storage.setJson('tape_last', [firstId, 17]);
+  assert.equal(await library.openEtherLibrary(files, [], '', ['B.mp3']), true);
+  assert.equal(state.tracks.length, 2);
+  assert.equal(state.progressCache[state.tracks[0].id].a, false);
+  assert.equal(state.progressCache[firstId].t, 17);
+  assert.equal(state.progressCache[state.tracks[1].id].a, true);
+  assert.equal(state.tracks[selected].name, 'B.mp3');
+  assert.ok(state.initSnapshot.m);
+  assert.equal(await library.openEtherLibrary(files, [], '', []), false);
+
+  const token = '01234567-89ab-4cde-8fab-0123456789ab';
+  const selections = new Map([[`playerSelection:${token}`, ['two']]]);
+  const records = [
+    { id: 'one', name: 'Same', started: 1, bytes: 1, chunks: 1 },
+    { id: 'two', name: 'Same', started: 2, bytes: 1, chunks: 1 }
+  ];
+  window.IDBKeyRange = { bound: (lower, upper) => ({ lower, upper }) };
+  window.indexedDB = {
+    open() {
+      const request = {};
+      queueMicrotask(() => {
+        request.result = {
+          close() {},
+          transaction(stores) {
+            let pending = 0;
+            const tx = {
+              objectStore(name) {
+                if (name === 'history') return {
+                  get(key) {
+                    const req = {};
+                    queueMicrotask(() => { req.result = selections.get(key); req.onsuccess(); queueMicrotask(() => tx.oncomplete()); });
+                    return req;
+                  },
+                  delete(key) { selections.delete(key); }
+                };
+                return {
+                  getAll() {
+                    const req = {};
+                    pending++;
+                    queueMicrotask(() => {
+                      req.result = name === 'recordings' ? records : [{ data: new Blob(['a']) }];
+                      req.onsuccess();
+                      if (--pending === 0) queueMicrotask(() => tx.oncomplete());
+                    });
+                    return req;
+                  }
+                };
+              }
+            };
+            return tx;
+          }
+        };
+        request.onsuccess();
+      });
+      return request;
+    }
+  };
+  assert.equal(await library.openEtherLibrary(undefined, undefined, undefined, undefined, token), true);
+  const names = window.TapeBeta.utils.etherFileNames(records);
+  assert.equal(state.tracks.length, 2);
+  assert.equal(state.tracks[selected].name, names.get('two'));
+  assert.equal(state.progressCache[state.tracks.find(track => track.name === names.get('one')).id].a, false);
+  assert.equal(selections.size, 0);
+  assert.equal(await library.openEtherLibrary(), true);
+  assert.equal(state.progressCache[state.tracks.find(track => track.name === names.get('one')).id].a, false);
+  assert.equal(state.tracks[selected].name, names.get('two'));
+  assert.equal(await library.openEtherLibrary(undefined, undefined, undefined, undefined, token), false);
+});
+
 registerCorePlayerTests(test, 'beta/index.html');
 
 test('[beta/index.html] cassette reel winding preserves total tape area and moves playhead', () => {

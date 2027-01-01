@@ -57,7 +57,9 @@
         if (current.reason) return 0;
         const length = Math.min(bytes.byteLength, group.limit - group.bytes);
         if (length <= 0) return 0;
-        await append(current.record, bytes.subarray(0, length));
+        group.inFlightBytes = length;
+        try { await append(current.record, bytes.subarray(0, length)); }
+        finally { group.inFlightBytes = 0; }
         current.batchBytes = (current.batchBytes || 0) + length;
         group.bytes += length;
         if (group.bytes >= group.limit) onLimit();
@@ -82,16 +84,58 @@
     const totalRate = rates.reduce((sum, value) => sum + value, 0);
     return Math.max(0, (group.limit - group.bytes) / totalRate);
   }
+  function formatRecordingEstimate(seconds) {
+    const minutes = Math.max(1, Math.ceil(seconds / 60));
+    const hours = Math.floor(minutes / 60);
+    const remainder = minutes % 60;
+    return hours ? `${hours}h${remainder ? `${remainder}m` : ''}` : `${minutes} min`;
+  }
+  function formatRecordingProgress(count, bytes, limit) {
+    return `${count} rec · ${Math.round(bytes / 1000000)}/${formatSize(limit)}`;
+  }
+  function changeBatchLimit(group, limit, onLimit) {
+    if (!Number.isSafeInteger(limit) || limit < 10000000 || limit > MAX_LIMIT || limit % 10000000 !== 0) throw new Error('Invalid recording limit.');
+    group.limit = limit;
+    if (group.bytes + (group.inFlightBytes || 0) >= limit) onLimit();
+  }
   function recordingOrder(a, b) {
     return (b.updated || b.started || 0) - (a.updated || a.started || 0) || String(a.id).localeCompare(String(b.id));
   }
   function mergeStationRecords(stations, records) {
     const remaining = [...records].sort(recordingOrder);
+    const seenUrls = new Set();
     const rows = stations.map(station => {
-      const index = remaining.findIndex(record => record.name === station.name);
+      const index = seenUrls.has(station.url) ? -1 : remaining.findIndex(record => record.url && record.url === station.url);
+      seenUrls.add(station.url);
       return { station, record: index < 0 ? null : remaining.splice(index, 1)[0] };
     });
+    for (const row of rows) {
+      if (row.record || stations.filter(station => station.url === row.station.url).length !== 1 ||
+          stations.filter(station => station.name === row.station.name).length !== 1) continue;
+      const matching = records.filter(record => record.name === row.station.name);
+      if (matching.length !== 1 || matching[0].url) continue;
+      const index = remaining.findIndex(record => record.id === matching[0].id);
+      if (index >= 0) row.record = remaining.splice(index, 1)[0];
+    }
     return rows.concat(remaining.map(record => ({ station: null, record })));
+  }
+  function selectSourceRows(rows, deselected) {
+    deselected.clear();
+    for (const { station, record } of rows) {
+      if (station) station.selected = true;
+      if (record && !station) deselected.add(record.id);
+    }
+  }
+  function selectedRecordingTargets(stations, records, deselected) {
+    const targets = [];
+    for (const { station, record } of mergeStationRecords(stations, records)) {
+      if (station ? !station.selected : deselected.has(record.id) || !record.bytes) continue;
+      const url = station?.url || record?.url;
+      if (!url) throw new Error(`No stream URL for "${record.name}". Load its source first.`);
+      validUrl(url);
+      targets.push({ name: station?.name || record.name, url, recordId: record ? record.id : null });
+    }
+    return targets;
   }
   const txDone = tx => new Promise((resolve, reject) => {
     tx.oncomplete = () => resolve();
@@ -101,6 +145,37 @@
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error || new Error('Storage request failed.'));
   });
+  async function prepareRecord(db, station, stations, makeId = () => crypto.randomUUID(), targetId = undefined) {
+    const tx = db.transaction('recordings', 'readwrite');
+    const store = tx.objectStore('recordings');
+    let record, failure;
+    const existing = store.getAll();
+    existing.onsuccess = () => {
+      const records = existing.result;
+      const matched = mergeStationRecords(stations, records).find(row => row.station === station)?.record;
+      const match = targetId === undefined ? matched : targetId === null ? null : records.find(item => item.id === targetId);
+      if (targetId !== undefined && ((targetId === null && matched) || (targetId !== null &&
+          (!match || (match.url ? match.url !== station.url : matched?.id !== targetId))))) {
+        failure = `Cannot append to "${station.name}": recording or source changed. Refresh and try again.`;
+        tx.abort();
+        return;
+      }
+      if (match?.state === 'recording' || (targetId == null && records.some(item => item.url === station.url && item.state === 'recording'))) {
+        failure = `Cannot append to "${station.name}": recording is active or needs attention in another tab.`;
+        tx.abort();
+        return;
+      }
+      const now = Date.now();
+      record = match || { id: makeId(), name: station.name, started: now, bytes: 0, chunks: 0 };
+      record.url = station.url;
+      record.state = 'recording';
+      record.updated = now;
+      delete record.error;
+      store.put(record);
+    };
+    try { await txDone(tx); } catch (error) { if (failure) throw new Error(failure); throw error; }
+    return record;
+  }
   async function clearStorage(db) {
     const tx = db.transaction(['recordings', 'chunks'], 'readwrite');
     tx.objectStore('recordings').clear();
@@ -333,7 +408,7 @@
   function playerFrame(search, hasParent) {
     return hasParent && new URLSearchParams(search).get('embedded') === '1';
   }
-  globalThis.EtherCore = { validUrl, parsePlaylist, filterPlaylist, MAX_LIMIT, createBatchAppender, sampleRecordingRate, estimateRecordingTime, mergeStationRecords, clearStorage, migrateSourceHistory, probeStation, checkStations, cleanLegacyPlaylists, buildStoredArchiveState, formatSize, updateRecent, saveRecent, removeRecent, playerFrame, createIcyParser, fetchRecordingStream, sourceKind };
+  globalThis.EtherCore = { validUrl, parsePlaylist, filterPlaylist, MAX_LIMIT, createBatchAppender, sampleRecordingRate, estimateRecordingTime, formatRecordingEstimate, formatRecordingProgress, changeBatchLimit, mergeStationRecords, selectSourceRows, selectedRecordingTargets, prepareRecord, clearStorage, migrateSourceHistory, probeStation, checkStations, cleanLegacyPlaylists, buildStoredArchiveState, formatSize, updateRecent, saveRecent, removeRecent, playerFrame, createIcyParser, fetchRecordingStream, sourceKind };
   if (typeof document === 'undefined') return;
 
   const $ = id => document.getElementById(id);
@@ -383,16 +458,21 @@
   }
   window.addEventListener('message', event => {
     const expectedOrigin = location.protocol === 'file:' ? 'null' : location.origin;
-    if (embeddedInPlayer && event.source === window.parent && event.origin === expectedOrigin &&
-        event.data?.type === 'ether-player-wake') announceSourceReady();
+    if (!embeddedInPlayer || event.source !== window.parent || event.origin !== expectedOrigin) return;
+    if (event.data?.type === 'ether-player-wake') announceSourceReady();
+    else if (event.data?.type === 'ether-preview-stop' && bridgeToken && event.data.token === bridgeToken) els.preview.pause();
   });
   if (embeddedInPlayer) els.exit.hidden = true;
   els.exit.addEventListener('click', event => {
     if (document.referrer && history.length > 1) { event.preventDefault(); history.back(); }
   });
   let db, stations = [], batch = null, busy = false, sourceController = null, previewUrl = null, previewId = null, previewGeneration = 0, renderGeneration = 0, estimateGeneration = 0;
+  let sourceSelectionPending = false, sourceSelectionApplied = false;
+  let knownRecordIds = new Set();
+  let previewSession = 0, activePreviewSession = 0;
   const active = new Map();
   const deselected = new Set();
+  const previewButtons = new Map();
   const durationCache = new Map();
   const durationJobs = new Map();
   const durationWanted = new Map();
@@ -477,29 +557,6 @@
         row.append(open, remove); list.append(row);
       }
     }
-  }
-  async function prepareRecord(station) {
-    const tx = db.transaction('recordings', 'readwrite');
-    const store = tx.objectStore('recordings');
-    let record, failure;
-    const existing = store.getAll();
-    existing.onsuccess = () => {
-      const matches = existing.result.filter(item => item.name === station.name);
-      if (matches.some(item => item.state === 'recording')) {
-        failure = `Cannot append to "${station.name}": recording is active or needs attention in another tab.`;
-        tx.abort();
-        return;
-      }
-      const now = Date.now();
-      matches.sort(recordingOrder);
-      record = matches[0] || { id: crypto.randomUUID(), name: station.name, started: now, bytes: 0, chunks: 0 };
-      record.state = 'recording';
-      record.updated = now;
-      delete record.error;
-      store.put(record);
-    };
-    try { await txDone(tx); } catch (error) { if (failure) throw new Error(failure); throw error; }
-    return record;
   }
   async function appendChunk(record, bytes) {
     const next = { ...record, bytes: record.bytes + bytes.byteLength, chunks: record.chunks + 1, updated: Date.now() };
@@ -591,27 +648,54 @@
     link.href = url; link.download = name; link.click();
     setTimeout(() => URL.revokeObjectURL(url), 60000);
   }
+  function updatePreviewButtons() {
+    for (const [id, control] of previewButtons) {
+      const playing = id === previewId && !els.preview.paused && !els.preview.ended;
+      control.textContent = playing ? '❚❚' : '▶';
+      control.setAttribute('aria-label', playing ? 'Pause' : 'Play');
+      control.setAttribute('aria-pressed', String(playing));
+      control.title = playing ? 'Pause' : 'Play';
+    }
+  }
   function clearPreview() {
     previewGeneration++;
     els.preview.pause();
+    endPreview();
     els.preview.removeAttribute('src');
     els.preview.load();
-    els.preview.hidden = true;
     if (previewUrl) URL.revokeObjectURL(previewUrl);
     previewUrl = null;
     previewId = null;
+    updatePreviewButtons();
   }
   async function playRecording(record) {
+    const current = active.get(record.id);
+    if (previewId === record.id) {
+      if (!els.preview.paused) {
+        if (previewUrl) els.preview.pause(); else clearPreview();
+        return;
+      }
+      if (previewUrl && !current) { await els.preview.play(); return; }
+      if (!previewUrl && !current) { clearPreview(); }
+    }
     clearPreview();
     const generation = previewGeneration;
     previewId = record.id;
-    const blob = await recordingBlob(record);
-    if (generation !== previewGeneration) return;
-    previewUrl = URL.createObjectURL(blob);
-    els.preview.src = previewUrl;
-    els.preview.hidden = false;
-    try { await els.preview.play(); }
-    catch (error) { report(error); }
+    if (current) {
+      try { els.preview.src = validUrl(current.record.url); }
+      catch (error) { clearPreview(); throw error; }
+    } else {
+      let blob;
+      try { blob = await recordingBlob(record); }
+      catch (error) {
+        if (generation === previewGeneration) clearPreview();
+        throw error;
+      }
+      if (generation !== previewGeneration) return;
+      previewUrl = URL.createObjectURL(blob);
+      els.preview.src = previewUrl;
+    }
+    await els.preview.play();
   }
   function button(label, icon, fn) {
     const el = document.createElement('button');
@@ -626,15 +710,26 @@
     if (generation !== renderGeneration) return;
     const recordIds = new Set(records.map(record => record.id));
     for (const id of deselected) if (!recordIds.has(id)) deselected.delete(id);
+    const rows = mergeStationRecords(stations, records);
+    if (sourceSelectionPending) {
+      selectSourceRows(rows, deselected);
+      sourceSelectionPending = false;
+      sourceSelectionApplied = true;
+    } else if (sourceSelectionApplied) {
+      for (const { station, record } of rows) {
+        if (!station && record && !knownRecordIds.has(record.id)) deselected.add(record.id);
+      }
+    }
+    knownRecordIds = recordIds;
     durationWanted.clear();
     for (const record of records) if (!active.has(record.id)) durationWanted.set(record.id, durationKey(record));
     for (const [key, cached] of durationCache) if (durationWanted.get(cached.id) !== key) durationCache.delete(key);
+    previewButtons.clear();
     els.recordings.replaceChildren();
     const names = window.TapeBeta.utils.etherFileNames(records);
     els.openPlayer.disabled = !records.some(record => record.bytes > 0 && record.chunks > 0);
     els.downloadAll.disabled = !records.some(record => record.bytes > 0 && !active.has(record.id) && !deselected.has(record.id)) || busy;
     els.clearAll.disabled = !db || busy || !!batch;
-    const rows = mergeStationRecords(stations, records);
     for (const { station, record } of rows) {
       const li = document.createElement('li');
       const name = document.createElement('strong'); name.textContent = record ? names.get(record.id).replace(/\.mp3$/i, '') : station.name;
@@ -705,7 +800,8 @@
         }
       }
       const play = button('Play', '▶', async () => playRecording(record));
-      play.disabled = !record.bytes || !!current || busy;
+      previewButtons.set(record.id, play);
+      play.disabled = busy || (!current && !record.bytes);
       const remove = button('Delete', '', async () => {
         const warning = record.state === 'recording' ? ' It may still be recording in another tab; stop it there first.' : '';
         if (!confirm(`Delete "${record.name}"?${warning}`)) return;
@@ -735,6 +831,7 @@
       els.recordings.append(li);
     }
     els.downloadAll.disabled = !records.some(record => record.bytes > 0 && !active.has(record.id) && !deselected.has(record.id)) || busy;
+    updatePreviewButtons();
     syncSelection();
     void updateEstimate();
   }
@@ -742,15 +839,16 @@
     const generation = ++estimateGeneration;
     const limit = Number(els.limit.value);
     els.limitValue.textContent = `${limit} MB`;
-    const count = stations.filter(station => station.selected).length;
-    const valid = Number.isFinite(limit) && limit >= 1 && limit * 1000000 <= MAX_LIMIT;
-    let text = valid ? 'Duration depends on bitrate.' : 'Invalid recording limit.';
+    const count = els.recordings.querySelectorAll('input[type="checkbox"]:checked:not(:disabled)').length;
+    const valid = Number.isInteger(limit) && limit >= 10 && limit <= 2000 && limit % 10 === 0;
+    let text = valid ? '' : 'Invalid recording limit.';
     if (navigator.storage?.estimate) {
       try {
         const { usage, quota } = await navigator.storage.estimate();
-        if (Number.isFinite(usage) && Number.isFinite(quota)) text += ` · ${formatSize(Math.max(0, quota - usage))} free`;
-      } catch (error) { console.warn('Ether: storage estimate unavailable', error); text += ' · storage estimate unavailable'; }
-    } else text += ' · storage estimate unavailable';
+        if (Number.isFinite(usage) && Number.isFinite(quota)) text += `${text ? ' · ' : ''}${formatSize(Math.max(0, quota - usage))} free`;
+        else text += `${text ? ' · ' : ''}Storage estimate unavailable`;
+      } catch (error) { console.warn('Ether: storage estimate unavailable', error); text += `${text ? ' · ' : ''}Storage estimate unavailable`; }
+    } else text += `${text ? ' · ' : ''}Storage estimate unavailable`;
     if (generation !== estimateGeneration) return;
     els.estimate.textContent = text;
     els.record.disabled = !valid || !count || !!batch || busy || !db;
@@ -773,7 +871,13 @@
     void updateEstimate();
   });
   function setStations(items) {
-    stations = items.map(item => ({ ...item }));
+    const seen = new Set();
+    stations = items.filter(item => {
+      if (seen.has(item.url)) return false;
+      seen.add(item.url);
+      return true;
+    }).map(item => ({ ...item }));
+    sourceSelectionPending = true;
     if (db) void renderRecords().catch(report);
   }
   function clearStations() {
@@ -804,7 +908,8 @@
     }
     els.probeErrors.hidden = !rejected.length;
     els.probeSummary.textContent = `${rejected.length} unavailable`;
-    show(accepted.length ? `${accepted.length} available${rejected.length ? ` · ${rejected.length} unavailable` : ''}` : 'No accessible MP3 streams.', !accepted.length);
+    const duplicates = accepted.length - stations.length;
+    show(stations.length ? `${stations.length} available${duplicates ? ` · ${duplicates} duplicate URL(s)` : ''}${rejected.length ? ` · ${rejected.length} unavailable` : ''}` : 'No accessible MP3 streams.', !stations.length);
     return accepted;
   }
   async function loadPlaylist(entry, controller, fromHistory = false) {
@@ -864,16 +969,23 @@
   }
   function stopBatch(reason) {
     if (batch && !batch.stopReason) batch.stopReason = reason;
+    if (batch) els.limit.disabled = true;
     for (const current of active.values()) {
       if (!current.reason) { current.reason = reason; current.controller.abort(); }
     }
   }
-  function updateRecordingEstimate(group) {
-    const now = performance.now();
-    const currents = [...active.values()].filter(current => !current.reason);
-    const rates = currents.map(current => sampleRecordingRate(current, now));
-    const seconds = estimateRecordingTime(group, rates);
-    els.recordingEstimate.textContent = seconds == null ? 'Estimating remaining session time…' : `≈${Math.max(1, Math.ceil(seconds / 60))} min left in this session`;
+  function updateRecordingEstimate(group, sample = true) {
+    if (sample) {
+      const now = performance.now();
+      const currents = [...active.values()].filter(current => !current.reason);
+      group.rates = currents.map(current => sampleRecordingRate(current, now));
+    }
+    const seconds = estimateRecordingTime(group, group.rates || []);
+    if (seconds != null && !group.stopReason) {
+      group.rateReady = true;
+      els.limit.disabled = false;
+    }
+    els.recordingEstimate.textContent = seconds == null ? 'Estimating…' : `≈${formatRecordingEstimate(seconds)} left`;
   }
   const appendWithinBatch = createBatchAppender(appendChunk, () => stopBatch('total limit reached'));
   async function recordStream(station, current, group) {
@@ -901,12 +1013,14 @@
                 await finishRecord(record);
               }
             } else if (event.audio) {
-              for (let offset = 0; offset < event.audio.byteLength && !current.reason; offset += CHUNK_SIZE) {
+              for (let offset = 0; offset < event.audio.byteLength && !current.reason;) {
                 const written = await appendWithinBatch(current, event.audio.subarray(offset, offset + CHUNK_SIZE), group);
+                if (!written) break;
+                offset += written;
                 if (written && !current.rateSamples.length) sampleRecordingRate(current, performance.now());
                 if (record.bytes > 0) els.openPlayer.disabled = false;
                 current.updateDetails?.();
-                show(`Recording ${active.size} station(s) · ${formatSize(group.bytes)} / ${formatSize(group.limit)} total.`);
+                show(formatRecordingProgress(active.size, group.bytes, group.limit));
               }
             }
           }
@@ -929,16 +1043,19 @@
         console.error(`Ether: ${station.name}:`, error);
       }
       active.delete(record.id);
+      if (previewId === record.id && !record.bytes) clearPreview();
       await renderRecords();
     }
   }
   async function startBatch() {
     if (batch || busy || !db) return;
     const limit = Math.floor(Number(els.limit.value) * 1000000);
-    if (!Number.isFinite(limit) || limit < 1000000 || limit > MAX_LIMIT) throw new Error('Invalid recording limit.');
-    const selected = stations.filter(station => station.selected);
-    if (!selected.length) throw new Error('Choose at least one station.');
-    if (new Set(selected.map(station => station.name)).size !== selected.length) throw new Error('Select only one stream per station name.');
+    if (!Number.isSafeInteger(limit) || limit < 10000000 || limit > MAX_LIMIT || limit % 10000000 !== 0) throw new Error('Invalid recording limit.');
+    const records = await listRecords();
+    if (batch || busy || !db) return;
+    const selected = selectedRecordingTargets(stations, records, deselected);
+    if (!selected.length) throw new Error('Choose at least one station or recording.');
+    const sourceStations = stations;
     const group = { limit, bytes: 0, queue: Promise.resolve(), errors: [], pending: selected.length };
     batch = group;
     els.clearAll.disabled = true;
@@ -946,13 +1063,16 @@
     els.record.disabled = true;
     els.limit.disabled = true;
     els.recordingEstimate.hidden = false;
-    els.recordingEstimate.textContent = 'Estimating remaining session time…';
+    els.recordingEstimate.textContent = 'Estimating…';
     show(`Connecting to ${selected.length} station(s)…`);
     const estimateTimer = setInterval(() => updateRecordingEstimate(group), 1000);
     try {
       const results = await Promise.allSettled(selected.map(async station => {
         let record;
-        try { record = await prepareRecord(station); }
+        try {
+          const sourceStation = sourceStations.find(item => item.url === station.url);
+          record = await prepareRecord(db, sourceStation || station, sourceStations, undefined, station.recordId);
+        }
         finally { group.pending--; }
         const current = { record, controller: new AbortController(), reason: group.stopReason || null, meta: null, batchBytes: 0, rateSamples: [] };
         active.set(record.id, current);
@@ -1006,14 +1126,54 @@
     runSource(loadUrl);
   });
   announceSourceReady();
-  els.limit.addEventListener('input', () => { void updateEstimate(); });
+  els.limit.addEventListener('input', () => {
+    const group = batch;
+    if (group && group.rateReady && !group.stopReason) {
+      changeBatchLimit(group, Number(els.limit.value) * 1000000, () => stopBatch('total limit reached'));
+      updateRecordingEstimate(group, false);
+      show(formatRecordingProgress(active.size, group.bytes, group.limit));
+    }
+    void updateEstimate();
+    const tx = db.transaction('history', 'readwrite');
+    tx.objectStore('history').put(Number(els.limit.value), 'recordingLimit');
+    txDone(tx).catch(report);
+  });
   els.record.addEventListener('click', () => { startBatch().catch(report); });
   els.stop.addEventListener('click', () => { els.stop.disabled = true; stopBatch('stopped'); });
-  els.preview.addEventListener('error', () => { if (els.preview.error) show('Unable to play this recording in the browser.', true); });
+  els.preview.addEventListener('play', () => {
+    updatePreviewButtons();
+    if (!embeddedInPlayer || els.preview.paused) return;
+    const id = ++previewSession;
+    activePreviewSession = id;
+    requestPlayer('preview-start', { id }).catch(error => {
+      if (activePreviewSession === id) els.preview.pause();
+      report(error);
+    });
+  });
+  const endPreview = () => {
+    updatePreviewButtons();
+    if (!embeddedInPlayer || !activePreviewSession || !els.preview.paused) return;
+    const id = activePreviewSession;
+    activePreviewSession = 0;
+    requestPlayer('preview-end', { id }).catch(report);
+  };
+  els.preview.addEventListener('pause', endPreview);
+  els.preview.addEventListener('ended', endPreview);
+  els.preview.addEventListener('error', () => {
+    els.preview.pause();
+    endPreview();
+    updatePreviewButtons();
+    if (els.preview.error) show('Unable to play this recording in the browser.', true);
+  });
   els.openPlayer.addEventListener('click', async () => {
+    const excluded = new Set(deselected);
+    const records = await listRecords().catch(error => { report(error); return null; });
+    if (!records) return;
+    const playable = records.filter(record => record.bytes > 0 && record.chunks > 0);
+    const selectedIds = playable.filter(record => !excluded.has(record.id)).map(record => record.id);
+    if (!selectedIds.length) { show('Select at least one recording to open in the player.', true); return; }
     if (embeddedInPlayer) {
       try {
-        const records = await listRecords();
         const utils = window.TapeBeta.utils;
         const names = utils.etherFileNames(records);
         const aliases = utils.etherLegacyNames(records);
@@ -1027,12 +1187,19 @@
           aliases.set(`${safeName}-${record.id}.mp3`, name);
         }
         const about = await recordingAbout(records.filter(record => record.bytes > 0 && record.chunks > 0), names);
-        if (!(await requestPlayer('open', { files, aliases: [...aliases], about }))) throw new Error('Unable to open recordings in the player.');
+        const selectedNames = selectedIds.map(id => names.get(id));
+        if (!(await requestPlayer('open', { files, aliases: [...aliases], about, selectedNames }))) throw new Error('Unable to open recordings in the player.');
         clearPreview();
       } catch (error) { report(error); }
     } else {
       if (batch && !confirm('Opening the player here will stop active recordings. Continue?')) return;
-      location.href = '../beta/index.html?ether=1';
+      try {
+        const token = crypto.randomUUID();
+        const tx = db.transaction('history', 'readwrite');
+        tx.objectStore('history').put(selectedIds, `playerSelection:${token}`);
+        await txDone(tx);
+        location.href = `../beta/index.html?ether=${encodeURIComponent(token)}`;
+      } catch (error) { report(error); }
     }
   });
   async function clearAll() {
@@ -1102,7 +1269,16 @@
     } catch (error) { report(error); }
     finally { busy = false; await renderRecords(); await updateEstimate(); }
   });
-  databaseReady.then(async database => { db = database; await renderRecords(); await updateEstimate(); }).catch(report);
+  databaseReady.then(async database => {
+    const savedLimit = await request(database.transaction('history', 'readonly').objectStore('history').get('recordingLimit'));
+    if (savedLimit !== undefined) {
+      if (!Number.isInteger(savedLimit) || savedLimit < 10 || savedLimit > 2000 || savedLimit % 10 !== 0) throw new Error('Saved recording limit is invalid.');
+      els.limit.value = String(savedLimit);
+    }
+    db = database;
+    els.limit.disabled = false;
+    await renderRecords(); await updateEstimate();
+  }).catch(report);
   renderHistory().catch(report);
   const historyCleanup = new AbortController();
   window.addEventListener('pagehide', () => historyCleanup.abort(), { once: true });

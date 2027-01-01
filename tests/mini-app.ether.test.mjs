@@ -5,7 +5,7 @@ import { readRepoFile } from './harness.mjs';
 
 const context = { URL, URLSearchParams, AbortController, setTimeout, clearTimeout, TypeError, TextDecoder, Uint8Array, console };
 vm.runInNewContext(readRepoFile('mini-apps/ether.js'), context);
-const { parsePlaylist, filterPlaylist, validUrl, MAX_LIMIT, createBatchAppender, sampleRecordingRate, estimateRecordingTime, mergeStationRecords, clearStorage, migrateSourceHistory, probeStation, checkStations, cleanLegacyPlaylists, buildStoredArchiveState, formatSize, updateRecent, saveRecent, removeRecent, playerFrame, createIcyParser, fetchRecordingStream, sourceKind } = context.EtherCore;
+const { parsePlaylist, filterPlaylist, validUrl, MAX_LIMIT, createBatchAppender, sampleRecordingRate, estimateRecordingTime, formatRecordingEstimate, formatRecordingProgress, changeBatchLimit, mergeStationRecords, selectSourceRows, selectedRecordingTargets, prepareRecord, clearStorage, migrateSourceHistory, probeStation, checkStations, cleanLegacyPlaylists, buildStoredArchiveState, formatSize, updateRecent, saveRecent, removeRecent, playerFrame, createIcyParser, fetchRecordingStream, sourceKind } = context.EtherCore;
 const utilsContext = { window: {} };
 vm.runInNewContext(readRepoFile('beta/js/utils/common.js'), utilsContext);
 const buildRecordingAbout = utilsContext.window.TapeBeta.utils.etherRecordingAbout;
@@ -151,10 +151,16 @@ test('recent source updates use read-write transactions and propagate failures',
   await assert.rejects(saveRecent(db, 'streams', { id: 'x' }), /history write failed/);
 });
 
-test('recording has one shared 500 MB limit', () => {
+test('recording has one shared 20 MB default limit', () => {
   const html = readRepoFile('mini-apps/ether.html');
-  assert.match(html, /id="limit"[^>]*value="500"/);
+  assert.match(html, /id="limit"[^>]*min="10"[^>]*max="2000"[^>]*value="20"[^>]*step="10"/);
   assert.doesNotMatch(html, /id="totalLimit"/);
+});
+
+test('recording preview uses hidden audio instead of native controls', () => {
+  const html = readRepoFile('mini-apps/ether.html');
+  assert.match(html, /<audio id="preview" hidden><\/audio>/);
+  assert.doesNotMatch(html, /<audio id="preview"[^>]*\bcontrols\b/);
 });
 
 test('recording sizes round to whole decimal megabytes', () => {
@@ -163,12 +169,12 @@ test('recording sizes round to whole decimal megabytes', () => {
   assert.equal(formatSize(0), '0 MB');
 });
 
-test('station rows match the latest recording and preserve duplicates and unmatched recordings', () => {
+test('station rows match the latest recording by URL, not name', () => {
   const stations = [{ name: 'Alpha', url: 'https://a.example' }, { name: 'Beta', url: 'https://b.example' }];
   const records = [
-    { id: 'old', name: 'Alpha', updated: 1 },
-    { id: 'new', name: 'Alpha', updated: 2 },
-    { id: 'other', name: 'Other', updated: 3 }
+    { id: 'old', name: 'Alpha', url: 'https://a.example', updated: 1 },
+    { id: 'new', name: 'Renamed', url: 'https://a.example', updated: 2 },
+    { id: 'other', name: 'Beta', url: 'https://other.example', updated: 3 }
   ];
   const rows = mergeStationRecords(stations, records);
   assert.equal(rows.length, 4);
@@ -177,6 +183,150 @@ test('station rows match the latest recording and preserve duplicates and unmatc
   assert.equal(rows[1].station, stations[1]);
   assert.equal(rows[1].record, null);
   assert.deepEqual(Array.from(rows.slice(2), row => row.record.id), ['other', 'old']);
+  const sameName = [{ name: 'Same', url: 'https://a.example' }, { name: 'Same', url: 'https://b.example' }];
+  const separate = mergeStationRecords(sameName, [
+    { id: 'a', name: 'Same', url: sameName[0].url },
+    { id: 'b', name: 'Same', url: sameName[1].url }
+  ]);
+  assert.deepEqual(Array.from(separate, row => row.record.id), ['a', 'b']);
+});
+
+test('legacy matching requires one station and one recording with that name', () => {
+  const a = { name: 'Alpha', url: 'https://a.example/' };
+  const legacy = { id: 'legacy', name: 'Alpha' };
+  assert.equal(mergeStationRecords([a], [legacy])[0].record.id, 'legacy');
+  assert.equal(mergeStationRecords([a, { ...a, url: 'https://b.example/' }], [legacy])[0].record, null);
+  assert.equal(mergeStationRecords([a], [legacy, { id: 'other', name: 'Alpha' }])[0].record, null);
+  assert.equal(mergeStationRecords([a], [legacy, { id: 'other', name: 'Alpha', url: 'https://b.example/' }])[0].record, null);
+  const renamed = { name: 'Different', url: a.url };
+  assert.equal(mergeStationRecords([a, renamed], [{ ...legacy, url: a.url }])[0].record.id, 'legacy');
+});
+
+test('loading a source selects only its stations and their matched recordings', () => {
+  const records = [
+    { id: 'a', name: 'Old name', url: 'https://a.example/', updated: 3 },
+    { id: 'a-old', name: 'Old name', url: 'https://a.example/', updated: 1 },
+    { id: 'b', name: 'Beta', url: 'https://b.example/', updated: 2 },
+    { id: 'legacy', name: 'Legacy' }
+  ];
+  const stations = [
+    { name: 'Renamed', url: 'https://a.example/', selected: false },
+    { name: 'Legacy', url: 'https://legacy.example/' },
+    { name: 'New', url: 'https://new.example/' }
+  ];
+  const deselected = new Set(['a', 'legacy']);
+  selectSourceRows(mergeStationRecords(stations, records), deselected);
+  assert.deepEqual(stations.map(station => station.selected), [true, true, true]);
+  assert.deepEqual([...deselected].sort(), ['a-old', 'b']);
+
+  const next = [{ name: 'Beta', url: 'https://b.example/' }];
+  selectSourceRows(mergeStationRecords(next, records), deselected);
+  assert.equal(next[0].selected, true);
+  assert.deepEqual([...deselected].sort(), ['a', 'a-old', 'legacy']);
+
+  selectSourceRows(mergeStationRecords([], records), deselected);
+  assert.deepEqual([...deselected].sort(), ['a', 'a-old', 'b', 'legacy']);
+});
+
+test('recording targets include selected saved recordings and new stations without redirecting duplicates', () => {
+  const stations = [
+    { name: 'Renamed', url: 'https://a.example/', selected: true },
+    { name: 'Fresh', url: 'https://new.example/', selected: true },
+    { name: 'Skipped', url: 'https://skip.example/', selected: false }
+  ];
+  const records = [
+    { id: 'a', name: 'A', url: 'https://a.example/', updated: 3, bytes: 42 },
+    { id: 'old', name: 'Old A', url: 'https://a.example/', updated: 1, bytes: 20 },
+    { id: 'b', name: 'B', url: 'https://b.example/', bytes: 10 },
+    { id: 'legacy', name: 'Legacy', bytes: 1 }
+  ];
+  const excluded = new Set(['b', 'legacy']);
+  const targets = selectedRecordingTargets(stations, records, excluded);
+  assert.deepEqual(Array.from(targets, item => [item.recordId, item.url]), [
+    ['a', 'https://a.example/'], [null, 'https://new.example/'], ['old', 'https://a.example/']
+  ]);
+  excluded.delete('legacy');
+  assert.throws(() => selectedRecordingTargets(stations, records, excluded), /No stream URL for "Legacy"/);
+  const legacyStation = { name: 'Legacy', url: 'https://legacy.example/', selected: true };
+  excluded.add('legacy');
+  assert.equal(selectedRecordingTargets([legacyStation], [records[3]], excluded)[0].recordId, 'legacy');
+});
+
+test('preparing recordings persists URL and prevents appending to an active matching stream', async () => {
+  let records = [{ id: 'old', name: 'Alpha', state: 'stopped', bytes: 42, chunks: 1 }];
+  const db = {
+    transaction() {
+      const tx = {
+        objectStore() {
+          return {
+            getAll() {
+              const req = {};
+              queueMicrotask(() => { req.result = structuredClone(records); req.onsuccess(); if (!tx.aborted) queueMicrotask(() => tx.oncomplete()); });
+              return req;
+            },
+            put(record) { records = [...records.filter(item => item.id !== record.id), structuredClone(record)]; }
+          };
+        },
+        abort() { this.aborted = true; queueMicrotask(() => this.onabort()); }
+      };
+      return tx;
+    }
+  };
+  const station = { name: 'Alpha', url: 'https://a.example/' };
+  const first = await prepareRecord(db, station, [station], () => 'new');
+  assert.equal(first.id, 'old');
+  assert.equal(records[0].url, station.url);
+  await assert.rejects(prepareRecord(db, { name: 'Renamed', url: station.url }, [{ name: 'Renamed', url: station.url }], () => 'new'), /active or needs attention/);
+  records[0].state = 'stopped';
+  const renamed = { name: 'Renamed', url: station.url };
+  const resumed = await prepareRecord(db, renamed, [renamed], () => 'new');
+  assert.equal(resumed.id, 'old');
+  assert.equal(resumed.name, 'Alpha');
+  const different = { name: 'Alpha', url: 'https://b.example/' };
+  const fresh = await prepareRecord(db, different, [different], () => 'new');
+  assert.equal(fresh.id, 'new');
+  assert.equal(fresh.url, different.url);
+  assert.equal(records.find(record => record.id === 'old').state, 'recording');
+  assert.equal(records.find(record => record.id === 'new').state, 'recording');
+});
+
+test('explicit recording targets append to the exact ID even when URLs repeat', async () => {
+  let records = [
+    { id: 'old', name: 'Old', url: 'https://a.example/', state: 'stopped', updated: 1 },
+    { id: 'new', name: 'New', url: 'https://a.example/', state: 'stopped', updated: 2 }
+  ];
+  const db = {
+    transaction() {
+      const tx = {
+        objectStore() { return {
+          getAll() {
+            const req = {};
+            queueMicrotask(() => { req.result = structuredClone(records); req.onsuccess(); if (!tx.aborted) queueMicrotask(() => tx.oncomplete()); });
+            return req;
+          },
+          put(record) { records = records.map(item => item.id === record.id ? structuredClone(record) : item); }
+        }; },
+        abort() { this.aborted = true; queueMicrotask(() => this.onabort()); }
+      };
+      return tx;
+    }
+  };
+  const station = { name: 'A', url: 'https://a.example/' };
+  assert.equal((await prepareRecord(db, station, [station], undefined, 'old')).id, 'old');
+  assert.equal((await prepareRecord(db, station, [station], undefined, 'new')).id, 'new');
+  await assert.rejects(prepareRecord(db, station, [station], undefined, 'old'), /active or needs attention/);
+  await assert.rejects(prepareRecord(db, station, [station], undefined, 'missing'), /changed/);
+  await assert.rejects(prepareRecord(db, { ...station, url: 'https://changed.example/' }, [], undefined, 'new'), /changed/);
+  await assert.rejects(prepareRecord(db, station, [station], undefined, null), /changed/);
+  records.push({ id: 'legacy', name: 'Legacy', state: 'stopped' });
+  const legacyStation = { name: 'Legacy', url: 'https://legacy.example/' };
+  const resumed = await prepareRecord(db, legacyStation, [legacyStation], undefined, 'legacy');
+  assert.equal(resumed.id, 'legacy');
+  assert.equal(resumed.url, legacyStation.url);
+  records.push({ id: 'legacy-other', name: 'Ambiguous', state: 'stopped' });
+  records.push({ id: 'legacy-duplicate', name: 'Ambiguous', state: 'stopped' });
+  const ambiguous = { name: 'Ambiguous', url: 'https://ambiguous.example/' };
+  await assert.rejects(prepareRecord(db, ambiguous, [ambiguous], undefined, 'legacy-other'), /changed/);
 });
 
 test('recording estimates use recent batch bytes after a 20 second sample', () => {
@@ -204,6 +354,22 @@ test('recording estimates use recent batch bytes after a 20 second sample', () =
   assert.equal(sampleRecordingRate(first, 42000), null);
   first.batchBytes = 400000;
   assert.equal(sampleRecordingRate(first, 43000), 100000 / 22);
+});
+
+test('recording estimates show hours and exact rounded-up minutes', () => {
+  assert.equal(formatRecordingEstimate(0), '1 min');
+  assert.equal(formatRecordingEstimate(59 * 60), '59 min');
+  assert.equal(formatRecordingEstimate(59 * 60 + 1), '1h');
+  assert.equal(formatRecordingEstimate(60 * 60), '1h');
+  assert.equal(formatRecordingEstimate(116 * 60), '1h56m');
+  assert.equal(formatRecordingEstimate(120 * 60), '2h');
+  assert.equal(formatRecordingEstimate(121 * 60), '2h1m');
+});
+
+test('recording status combines compact size and station count', () => {
+  assert.equal(formatRecordingProgress(3, 12500000, 20000000), '3 rec · 13/20 MB');
+  const html = readRepoFile('mini-apps/ether.html');
+  assert.match(html, /class="note source-status"><span id="estimate"><\/span><span id="recordingEstimate" hidden><\/span><span id="status" role="status" aria-live="polite"><\/span><\/div>/);
 });
 
 test('ether parses named stations and resolves relative URLs', () => {
@@ -417,6 +583,61 @@ test('parallel chunks respect the exact shared limit and stop all recordings', a
   assert.equal(two.reason, 'total limit reached');
   assert.equal(await append(one, new Uint8Array(1), group), 0);
   assert.equal(stops, 1);
+});
+
+test('changing the shared limit updates estimates and stops at committed or in-flight bytes', () => {
+  const group = { bytes: 12000000, limit: 20000000, inFlightBytes: 0 };
+  let stops = 0;
+  const stop = () => { stops++; };
+  assert.equal(estimateRecordingTime(group, [1000000]), 8);
+  changeBatchLimit(group, 30000000, stop);
+  assert.equal(estimateRecordingTime(group, [1000000]), 18);
+  assert.equal(stops, 0);
+  group.inFlightBytes = 8000000;
+  changeBatchLimit(group, 20000000, stop);
+  assert.equal(stops, 1);
+  group.inFlightBytes = 0;
+  changeBatchLimit(group, 10000000, stop);
+  assert.equal(stops, 2);
+  assert.throws(() => changeBatchLimit(group, 5000000, stop), /Invalid recording limit/);
+});
+
+test('lowering the limit during a chunk write prevents queued writes', async () => {
+  let release;
+  const group = { bytes: 19000000, limit: 30000000, queue: Promise.resolve() };
+  const one = { record: {}, reason: null };
+  const two = { record: {}, reason: null };
+  const stop = () => { one.reason = two.reason = 'total limit reached'; };
+  const append = createBatchAppender(async () => { await new Promise(resolve => { release = resolve; }); }, stop);
+  const first = append(one, new Uint8Array(1000000), group);
+  const second = append(two, new Uint8Array(1000000), group);
+  await Promise.resolve();
+  changeBatchLimit(group, 20000000, stop);
+  release();
+  assert.equal(await first, 1000000);
+  assert.equal(await second, 0);
+  assert.equal(group.bytes, 20000000);
+});
+
+test('raising the limit during a capped write leaves the remainder available to append', async () => {
+  let release;
+  const group = { bytes: 19000000, limit: 20000000, queue: Promise.resolve() };
+  const current = { record: {}, reason: null };
+  const written = [];
+  const append = createBatchAppender(async (_record, bytes) => {
+    written.push(bytes.length);
+    if (written.length === 1) await new Promise(resolve => { release = resolve; });
+  }, () => { current.reason = 'total limit reached'; });
+  const first = append(current, new Uint8Array(2000000), group);
+  await Promise.resolve();
+  changeBatchLimit(group, 30000000, () => { current.reason = 'total limit reached'; });
+  release();
+  const firstLength = await first;
+  assert.equal(firstLength, 1000000);
+  assert.equal(current.reason, null);
+  assert.equal(await append(current, new Uint8Array(2000000 - firstLength), group), 1000000);
+  assert.deepEqual(written, [1000000, 1000000]);
+  assert.equal(group.bytes, 21000000);
 });
 
 test('failed writes do not consume the shared budget or block other stations', async () => {

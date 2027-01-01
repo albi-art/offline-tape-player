@@ -43,10 +43,27 @@
         opener.focus();
       };
       if (app.frame === 'etherFrame') {
+        const audio = document.getElementById('audio');
+        let previewLease = null;
+        audio?.addEventListener('play', () => {
+          if (!audio.paused && previewLease) {
+            previewLease.resume = false;
+            frame.contentWindow?.postMessage({ type: 'ether-preview-stop', token: bridgeToken }, window.location.protocol === 'file:' ? '*' : window.location.origin);
+          }
+        });
+        const endPreview = async id => {
+          if (!previewLease || previewLease.id !== id) return;
+          const lease = previewLease;
+          previewLease = null;
+          if (lease.resume && audio.paused && audio.src === lease.src) await audio.play();
+        };
         const wakeFrame = () => {
           frame.contentWindow?.postMessage({ type: 'ether-player-wake' }, window.location.protocol === 'file:' ? '*' : window.location.origin);
         };
-        frame.addEventListener('load', () => { if (pendingSource) wakeFrame(); });
+        frame.addEventListener('load', () => {
+          if (previewLease) void endPreview(previewLease.id).catch(error => console.error('Ether preview: unable to resume player:', error));
+          if (pendingSource) wakeFrame();
+        });
         window.TapeBeta.openEtherSource = (url, onError) => {
           pendingSource = url;
           openOverlay(openButtons[0]);
@@ -77,14 +94,29 @@
           if (message.type !== 'ether-player-request') { port.close(); return; }
           try {
             let result;
+            const fileNames = Array.isArray(message.files) ? new Set(message.files.map(file => file?.name)) : new Set();
             if (message.action === 'open' && Array.isArray(message.files) && message.files.length <= 65533 &&
                 message.files.every(file => file instanceof File && file.name.toLowerCase().endsWith('.mp3')) &&
                 Array.isArray(message.aliases) && message.aliases.length <= 131066 &&
+                Array.isArray(message.selectedNames) && message.selectedNames.length > 0 &&
+                message.selectedNames.length <= message.files.length &&
+                new Set(message.selectedNames).size === message.selectedNames.length &&
+                message.selectedNames.every(name => typeof name === 'string' && fileNames.has(name)) &&
                 (message.about === undefined || (typeof message.about === 'string' && message.about.length <= 5000000)) &&
                 message.aliases.every(pair => Array.isArray(pair) && pair.length === 2 &&
                   pair.every(name => typeof name === 'string' && name.length <= 1024))) {
-              result = await window.TapeBeta.openEtherFiles(message.files, message.aliases, message.about);
+              result = await window.TapeBeta.openEtherFiles(message.files, message.aliases, message.about, message.selectedNames);
+              if (result) previewLease = null;
               if (result && overlay.open) closeApp();
+            } else if (message.action === 'preview-start' && Number.isSafeInteger(message.id) && message.id > 0) {
+              if (!audio) throw new Error('Player audio is unavailable.');
+              const resume = Boolean((previewLease?.resume && previewLease.src === audio.src) || (audio.src && !audio.paused));
+              previewLease = { id: message.id, resume, src: audio.src };
+              if (!audio.paused) audio.pause();
+              result = true;
+            } else if (message.action === 'preview-end' && Number.isSafeInteger(message.id) && message.id > 0) {
+              await endPreview(message.id);
+              result = true;
             } else if (message.action === 'archive' && Array.isArray(message.names) &&
                        message.names.length <= 131066 && message.names.every(name => typeof name === 'string' && name.length <= 1024)) {
               result = {
