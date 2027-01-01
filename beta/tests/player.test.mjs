@@ -1580,9 +1580,30 @@ test('[beta/index.html] pasted or dropped image persists in IndexedDB and enable
   assert.equal(state2.bgMode, 'custom');
 });
 
-test('[beta/index.html] swipe up anywhere on player card opens playlist including minimal view', () => {
-  const { api, window } = loadPlayerModule('beta/index.html');
+test('[beta/index.html] Player Info and launcher TTS and player-card playlist swipe', async () => {
+  const { api, window, advanceTime } = loadPlayerModule('beta/index.html');
   window.Element = class Element {};
+  window.Event = class Event { constructor(type) { this.type = type; } };
+  window.document.dispatchEvent = () => true;
+  const ttsListeners = new Map();
+  const originalWindowAddEventListener = window.addEventListener;
+  window.addEventListener = (type, fn, options) => {
+    if (type === 'keydown' && options === true) ttsListeners.set('window:keydown', fn);
+    originalWindowAddEventListener.call(window, type, fn, options);
+  };
+  for (const [key, node] of [['button', api.el.infoTtsBtn], ['launcher', api.el.launcherTtsBtn], ['form', api.el.ttsForm], ['dialog', api.el.ttsDialog]]) {
+    node.addEventListener = (type, fn) => ttsListeners.set(`${key}:${type}`, fn);
+  }
+  api.el.ttsDialog.open = false;
+  api.el.ttsDialog.showModal = () => { api.el.ttsDialog.open = true; };
+  api.el.ttsDialog.close = () => { api.el.ttsDialog.open = false; };
+  api.el.ttsTextInput.focus = () => {};
+  let restoredFocus = false;
+  api.el.infoTtsBtn.focus = () => { restoredFocus = true; };
+  let launcherRestoredFocus = false;
+  api.el.launcherTtsBtn.focus = () => { launcherRestoredFocus = true; };
+  window.navigator.clipboard = { readText: async () => 'Clipboard text' };
+  const spoken = [];
   const listeners = new Map();
   const captured = new Set();
   const origAdd = api.el.playerCard.addEventListener;
@@ -1636,9 +1657,92 @@ test('[beta/index.html] swipe up anywhere on player card opens playlist includin
       }
     },
     obsidian: { bindEvents: noop },
+    tts: { speakText: (text) => { spoken.push(text); return Boolean(text.trim()); } },
     library: { savePrefs: noop, persistCurrentProgress: noop },
     setSheets: (plOpen) => { if (plOpen) playlistOpens++; }
   });
+
+  ttsListeners.get('button:click')({ button: 0 });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(spoken, ['Clipboard text']);
+  ttsListeners.get('button:pointerdown')({ button: 0 });
+  advanceTime(300);
+  assert.equal(api.el.ttsDialog.open, true);
+  ttsListeners.get('button:pointerup')({});
+  ttsListeners.get('button:click')({ button: 0 });
+  assert.deepEqual(spoken, ['Clipboard text'], 'Hold must not read the clipboard');
+  api.el.ttsTextInput.value = '';
+  ttsListeners.get('form:submit')({ preventDefault: noop });
+  assert.equal(api.el.ttsDialog.open, true);
+  assert.match(api.el.ttsDialogError.textContent, /Unable to read/);
+  api.el.ttsTextInput.value = 'Manual text';
+  ttsListeners.get('form:submit')({ preventDefault: noop });
+  assert.equal(api.el.ttsDialog.open, false);
+  assert.equal(spoken.at(-1), 'Manual text');
+  assert.equal(restoredFocus, true);
+
+  ttsListeners.get('button:keydown')({ shiftKey: true, key: 'Enter', preventDefault: noop });
+  const inside = { target: api.el.ttsDialog, clientX: 200, clientY: 100 };
+  const outside = { target: api.el.ttsDialog, clientX: 500, clientY: 200 };
+  ttsListeners.get('dialog:pointerdown')(inside);
+  ttsListeners.get('dialog:click')(inside);
+  assert.equal(api.el.ttsDialog.open, true);
+  ttsListeners.get('dialog:pointerdown')(inside);
+  ttsListeners.get('dialog:click')(outside);
+  assert.equal(api.el.ttsDialog.open, true);
+  ttsListeners.get('dialog:pointerdown')(outside);
+  ttsListeners.get('dialog:click')(outside);
+  assert.equal(api.el.ttsDialog.open, false);
+  ttsListeners.get('button:keydown')({ shiftKey: true, key: 'Enter', preventDefault: noop });
+  let cancelPrevented = false;
+  ttsListeners.get('dialog:cancel')({ preventDefault: () => { cancelPrevented = true; } });
+  assert.equal(cancelPrevented, true);
+  assert.equal(api.el.ttsDialog.open, false);
+
+  ttsListeners.get('launcher:click')({ button: 0 });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(spoken.at(-1), 'Clipboard text');
+  const spokenCount = spoken.length;
+  ttsListeners.get('launcher:pointerdown')({ button: 0 });
+  advanceTime(300);
+  assert.equal(api.el.ttsDialog.open, true);
+  ttsListeners.get('launcher:pointerup')({});
+  ttsListeners.get('launcher:click')({ button: 0 });
+  assert.equal(spoken.length, spokenCount, 'Launcher hold must not read the clipboard');
+  ttsListeners.get('dialog:cancel')({ preventDefault: noop });
+  assert.equal(launcherRestoredFocus, true);
+  launcherRestoredFocus = false;
+  ttsListeners.get('launcher:keydown')({ shiftKey: true, key: ' ', preventDefault: noop });
+  assert.equal(api.el.ttsDialog.open, true);
+  ttsListeners.get('dialog:pointerdown')(outside);
+  ttsListeners.get('dialog:click')(outside);
+  assert.equal(api.el.ttsDialog.open, false);
+  assert.equal(launcherRestoredFocus, true);
+
+  ttsListeners.get('launcher:keydown')({ shiftKey: true, key: 'Enter', preventDefault: noop });
+  let prevented = false;
+  let stopped = false;
+  const keyEvent = {
+    target: api.el.ttsTextInput, key: 'Enter', shiftKey: false,
+    preventDefault: () => { prevented = true; },
+    stopImmediatePropagation: () => { stopped = true; }
+  };
+  ttsListeners.get('window:keydown')(keyEvent);
+  assert.equal(prevented, false, 'Enter must insert a newline');
+  assert.equal(stopped, true);
+  api.el.ttsTextInput.value = '';
+  ttsListeners.get('window:keydown')({ ...keyEvent, shiftKey: true });
+  assert.equal(prevented, true);
+  assert.equal(api.el.ttsDialog.open, true);
+  assert.match(api.el.ttsDialogError.textContent, /Unable to read/);
+  api.el.ttsTextInput.value = 'Shortcut text';
+  ttsListeners.get('window:keydown')({ ...keyEvent, shiftKey: true, isComposing: true });
+  assert.equal(api.el.ttsDialog.open, true, 'IME composition must not submit');
+  launcherRestoredFocus = false;
+  ttsListeners.get('window:keydown')({ ...keyEvent, shiftKey: true });
+  assert.equal(api.el.ttsDialog.open, false);
+  assert.equal(spoken.at(-1), 'Shortcut text');
+  assert.equal(launcherRestoredFocus, true);
 
   const swipeUp = (pointerId, clientX) => {
     dispatchCard('pointerdown', { pointerId, pointerType: 'touch', button: 0, clientX, clientY: 460 });
@@ -2344,7 +2448,7 @@ test('[beta/index.html] Player Info modal opens on hold of i / Shift+I and branc
     };
   };
 
-  // Verify markup contains Player Info modal without any QR code or mobile TTS button
+  // Verify markup contains Player Info controls without an embedded QR code
   const html = readRepoFile('beta/index.html');
   const infoSectionMatch = html.match(/id="infoSheet"[\s\S]*?<\/div>\s*<\/div>\s*<\/div>/);
   assert.ok(infoSectionMatch, 'Expected #infoSheet in beta/index.html');
@@ -2357,14 +2461,26 @@ test('[beta/index.html] Player Info modal opens on hold of i / Shift+I and branc
   const idxFooterLeft = infoHtml.indexOf('class="info-footer-left"');
   const idxJam = infoHtml.indexOf('id="infoJamBtn"');
   const idxMed = infoHtml.indexOf('id="infoMeditationBtn"');
+  const idxTapper = infoHtml.indexOf('id="infoTapperBtn"');
+  const idxTts = infoHtml.indexOf('id="infoTtsBtn"');
+  const idxCalc = infoHtml.indexOf('id="infoCalculatorBtn"');
   const idxGh = infoHtml.indexOf('class="info-gh-link"');
   assert.ok(idxGuide > 0 && idxGuide < idxShare && idxShare < idxFooterLeft, 'Expected top actions: Hotkeys/Gestures -> Share QR');
-  assert.ok(idxFooterLeft < idxJam && idxJam < idxMed && idxMed < idxGh, 'Expected footer: Jam & Meditation on left, GitHub on right');
+  assert.ok(idxFooterLeft < idxJam && idxJam < idxMed && idxMed < idxTapper && idxTapper < idxTts && idxTts < idxCalc && idxCalc < idxGh, 'Expected rooms followed by TTS and calculator');
+  assert.match(infoHtml, /class="info-rooms"[\s\S]*id="infoJamBtn"[\s\S]*id="infoMeditationBtn"[\s\S]*id="infoTapperBtn"[\s\S]*<\/div>\s*<div class="info-tools">[\s\S]*id="infoTtsBtn"[\s\S]*id="infoCalculatorBtn"/);
+  assert.doesNotMatch(html, /instrumentsMenu|Swipe ↑: Instruments/);
   assert.match(infoHtml, /id="infoGuideKeysIco"><svg/);
   assert.match(infoHtml, /id="infoGuideTouchIco" hidden><svg/);
   const sheetsCss = readRepoFile('beta/css/sheets.css');
   assert.match(sheetsCss, /grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)/);
-  assert.match(sheetsCss, /\.info-sheet\s*\{\s*height:\s*max\(var\(--player-h\),\s*196px\);/);
+  assert.match(sheetsCss, /\.info-sheet\s*\{\s*height:\s*max\(var\(--player-h\),\s*220px\);/);
+  assert.match(sheetsCss, /\.info-body\s*\{[^}]*grid-template-rows:\s*42px 42px 24px;/);
+  assert.match(sheetsCss, /\.info-actions\s*\{[^}]*grid-column:\s*2;\s*grid-row:\s*1;[^}]*justify-self:\s*center;/);
+  assert.match(sheetsCss, /\.info-rooms\s*\{\s*grid-column:\s*2;\s*grid-row:\s*2;\s*justify-self:\s*end;/);
+  assert.match(sheetsCss, /\.info-tools\s*\{\s*grid-column:\s*1;\s*grid-row:\s*2;\s*justify-self:\s*start;/);
+  assert.match(sheetsCss, /\.info-act-btn\s*\{\s*width:\s*42px;\s*height:\s*42px;/);
+  assert.match(sheetsCss, /\.info-footer-right\s*\{[^}]*grid-column:\s*1\s*\/\s*-1;[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)\s+auto\s+minmax\(0,\s*1fr\)/);
+  assert.match(sheetsCss, /\.info-ver-btn\s*\{\s*grid-column:\s*2;/);
   assert.match(sheetsCss, /\.info-body\s*\{[^}]*scrollbar-width:\s*none;/);
   assert.match(sheetsCss, /\.info-body::-webkit-scrollbar\s*\{\s*display:\s*none;/);
 
@@ -2495,6 +2611,7 @@ test('[beta/index.html] Launcher quick bar places Meditation right of Jam and su
   assert.ok(idxTapper > idxMed, 'Expected #launcherTapperBtn after #launcherMeditationBtn');
   assert.doesNotMatch(quickHtml, /launcher-calculator-btn/);
   assert.match(html, /class="launcher-tool-btn launcher-calculator-btn"[^>]*href="\.\.\/mini-apps\/calculator\.html"/);
+  assert.match(html, /class="launcher-tool-btn launcher-tts-btn" id="launcherTtsBtn"/);
   assert.ok(html.indexOf('class="launcher-tool-btn launcher-calculator-btn"') > html.indexOf('class="launcher-brand"'), 'Expected Calculator above the launcher brand');
   const calculatorHtml = readRepoFile('mini-apps/calculator.html');
   assert.match(calculatorHtml, /id="calculatorExit" href="\.\.\/index\.html"/);
@@ -2504,8 +2621,11 @@ test('[beta/index.html] Launcher quick bar places Meditation right of Jam and su
 
   const baseCss = readRepoFile('beta/css/base.css');
   assert.match(baseCss, /\.launcher-quick-bar\s*\{[^}]*flex-direction:\s*column;/);
+  assert.match(baseCss, /\.launcher-quick-bar\s*\{[^}]*bottom:\s*calc\(82px/);
   assert.match(baseCss, /\.launcher-tool-btn\s*\{[^}]*right:\s*36px;[^}]*bottom:\s*calc\(82px/);
-  assert.match(baseCss, /@media \(max-width: 600px\)[\s\S]*\.launcher-tool-btn \{ right: 28px; bottom: calc\(58px/);
+  assert.match(baseCss, /@media \(max-width: 600px\)[\s\S]*\.launcher-tool-btn \{ right: 28px; bottom: calc\(100px/);
+  assert.match(baseCss, /@media \(max-width: 600px\)[\s\S]*\.launcher-quick-bar \{ left: 24px; bottom: calc\(100px/);
+  assert.match(baseCss, /@media \(max-width: 600px\)[\s\S]*\.launcher-tts-btn \{ bottom: calc\(142px/);
   assert.match(baseCss, /body\.launcher-meditation\s+\.fullscreen-open-btn/);
   assert.match(baseCss, /body\.launcher-meditation\s+\.launcher-quick-bar/);
   assert.match(baseCss, /body\.meditation-bg\s+\.fullscreen-launcher\s*\{\s*background-color:\s*#000000;/);

@@ -1758,9 +1758,9 @@ test('[beta/index.html] TTS paste & clipboard reader: no share_target, preserves
 
   clipMode = 'deny';
   assert.equal(await shareIo.readClipboardToTts(), false);
-  assert.equal(toastEl.textContent, 'Clipboard access denied');
+  assert.equal(toastEl.textContent, 'Clipboard access denied · Hold TTS to enter text');
 
-  // Mobile (pointer: coarse) disables plain-text paste & clipboard TTS while preserving session paste
+  // Mobile preserves normal paste routing, but explicit clipboard TTS is available.
   const origMatchMedia = window.matchMedia;
   window.matchMedia = (q) => ({ matches: q === '(pointer: coarse)' });
   try {
@@ -1770,8 +1770,10 @@ test('[beta/index.html] TTS paste & clipboard reader: no share_target, preserves
     assert.equal(shareIo.handlePastedText(`https://example.com/#s=${validB64}`), true);
     assert.equal(pastedSessions.length, 1);
     clipMode = 'text';
-    assert.equal(await shareIo.readClipboardToTts(), false);
-    assert.equal(ctx.tts.getState().active, false);
+    assert.equal(await shareIo.readClipboardToTts(), true);
+    assert.equal(ctx.tts.getState().active, true);
+    ctx.tts.stop({ immediate: true });
+    advanceTime(310);
   } finally {
     window.matchMedia = origMatchMedia;
   }

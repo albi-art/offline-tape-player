@@ -35,6 +35,23 @@
 .obs-input::placeholder { color: var(--muted-dim); }
 .obs-input:focus { border-color: var(--accent); }
 .obs-actions { display: flex; justify-content: flex-end; gap: 6px; margin-top: 2px; }
+.tts-dialog {
+  width: min(400px, calc(100% - 32px)); max-height: calc(100% - 32px);
+  padding: 18px; border: 1px solid var(--border); border-radius: 16px;
+  background: var(--surface); color: var(--text);
+}
+.tts-dialog::backdrop { background: rgba(var(--bg-rgb), 0.78); }
+.tts-dialog form { display: flex; flex-direction: column; gap: 12px; }
+.tts-dialog-read { min-width: 36px; display: inline-flex; align-items: center; justify-content: center; }
+.tts-dialog-read svg { width: 14px; height: 14px; fill: currentColor; stroke: none; }
+.tts-dialog textarea {
+  width: 100%; min-height: 150px; resize: vertical; padding: 10px; border-radius: 8px;
+  background: var(--surface-2); border: 1px solid var(--border-sub); color: var(--text);
+  font: inherit; font-size: 16px;
+}
+.tts-dialog textarea:focus { outline: 2px solid var(--accent-hi); outline-offset: 1px; }
+.tts-dialog-error { color: var(--text-2); font-size: 12px; }
+.tts-dialog-error:empty { display: none; }
 .qr-link-row {
   width: 100%; display: flex; align-items: stretch; gap: 6px;
 }

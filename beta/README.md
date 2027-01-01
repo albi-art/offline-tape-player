@@ -6,7 +6,10 @@ Zero-build offline PWA audio player for long mixes, podcasts, and local folders.
 
 The experimental [calculator](../mini-apps/calculator.html) opens as a full-screen mini-app from the folder screen or **Player Info**. Closing it returns to the player without reloading; its state remains until the player page is reloaded. It can also be opened independently.
 
-Swipe up on the player's **i** button to reveal the instruments; swipe up again or tap outside to close the list. Tap and hold on **i** still opens Player Info.
+The calculator displays magnitudes from 2 to below 10 as the nearest simple fraction (halves, thirds, quarters or fifths), marking rounded values with `≈`. Calculations retain the unrounded value; tap the display for the classic view.
+Percentages in the compact view are rounded to whole percent; small values may appear as `≈0%`.
+
+Hold the player's **i** button to open Player Info, with shortcuts to rooms and tools.
 
 <p align="center">
   <img src="https://github.com/user-attachments/assets/c9f6cbab-da97-421c-b43e-5d2aef243f2e" alt="Offline Tape Player demo" width="360"><br>
@@ -46,11 +49,11 @@ Swipe up on the player's **i** button to reveal the instruments; swipe up again 
 
 **Mobile Bluetooth ambient:** on mobile with ambient sound active, pausing from UI or headset/lockscreen keeps ambient running smoothly via a silent keepalive stream (2nd **Pause** pauses ambient too); **Next/Previous track** stops keepalive and resumes the current music track without skipping (if ambient was also paused, keeps ambient off). Enabling **Chime** also keeps this silent stream active on pause even with ambient off (so half-hour chimes don't sleep in background), and headset **Play/Pause** toggles your last ambient mix (or white noise by default) on/off.
 
-## TTS Reader *(desktop only)*
+## TTS Reader
 
-> **Desktop only:** TTS Reader UI and paste-to-speech are disabled on mobile/touch devices (`pointer: coarse`), because Android Chrome suspends `speechSynthesis` in the background.
+On the launcher or in Player Info, tap **TTS** to read text from the clipboard. Hold **TTS** (or use `Shift+Enter` when it is focused) to paste or type text in a dialog. In the text field, `Shift+Enter` starts reading; `Enter` inserts a new line. Tap outside the dialog or press `Esc` to close it. Clipboard access depends on browser permissions and a secure context; the dialog works when direct access is unavailable.
 
-Paste plain/Markdown text (`Cmd/Ctrl+V`).
+On desktop, you can also paste plain/Markdown text with `Cmd/Ctrl+V`. Mobile browsers may suspend `speechSynthesis` in the background, so background reading is not guaranteed.
 
 - **Text Cleanup:** Markdown formatting, bare URLs, and long code blocks are stripped; sentences are split safely for browser `speechSynthesis`.
 - **Smooth Audio Crossfade:** TTS starts immediately inside the music; music ducks softly after a short lead-in and swells back immediately on pause/stop while speech finishes its current word boundary.

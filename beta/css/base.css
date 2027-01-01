@@ -302,6 +302,10 @@ body.drop-active .player-card, body.drop-active .overlay-sheet { box-shadow: 0 0
   opacity: 0.96; background-color: var(--surface-2-hover); border-color: var(--border-hi); color: var(--accent-hi);
 }
 .launcher-tool-btn:active { transform: scale(0.94); }
+.launcher-tts-btn {
+  bottom: calc(124px + env(safe-area-inset-bottom, 0px));
+  padding: 0; font-family: var(--mono); font-size: 10px; font-weight: 600; letter-spacing: 0.02em;
+}
 .launcher-ver-bar {
   position: absolute; left: 50%; top: calc(32px + env(safe-area-inset-top, 0px)); transform: translateX(-50%);
   z-index: 102; display: inline-flex; align-items: center; gap: 4px;
@@ -311,7 +315,7 @@ body.drop-active .player-card, body.drop-active .overlay-sheet { box-shadow: 0 0
 }
 .launcher-ver-bar:hover, .launcher-ver-bar:focus-within { opacity: 0.96; }
 .launcher-quick-bar {
-  position: absolute; left: 36px; bottom: calc(38px + env(safe-area-inset-bottom, 0px)); z-index: 102;
+  position: absolute; left: 36px; bottom: calc(82px + env(safe-area-inset-bottom, 0px)); z-index: 102;
   display: inline-flex; flex-direction: column; align-items: center; gap: 8px;
   transition: opacity 0.35s ease;
 }
@@ -395,10 +399,11 @@ body.meditation-bg .fullscreen-launcher { background-color: #000000; }
   .fullscreen-launcher { padding: 0; }
   .fullscreen-open-btn { border-radius: 0; }
   .launcher-mode-bar { bottom: calc(52px + env(safe-area-inset-bottom, 0px)); }
-  .launcher-quick-bar { left: 24px; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); }
+  .launcher-quick-bar { left: 24px; bottom: calc(100px + env(safe-area-inset-bottom, 0px)); }
   .launcher-med-exit-btn { left: 24px; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); }
   .launcher-brand { right: 28px; bottom: calc(26px + env(safe-area-inset-bottom, 0px)); }
-  .launcher-tool-btn { right: 28px; bottom: calc(58px + env(safe-area-inset-bottom, 0px)); }
+  .launcher-tool-btn { right: 28px; bottom: calc(100px + env(safe-area-inset-bottom, 0px)); }
+  .launcher-tts-btn { bottom: calc(142px + env(safe-area-inset-bottom, 0px)); }
 }
 @media (max-height: 520px) {
   .launcher-med-exit-btn { bottom: calc(10px + env(safe-area-inset-bottom, 0px)); }

@@ -139,18 +139,13 @@
     });
     bindHoldAction(el.aboutBtn, {
       onClick: () => {
-        document.dispatchEvent(new Event('close-instruments'));
         if (el.infoSheet?.classList.contains('open') || el.hotkeysSheet?.classList.contains('open')) {
           ctx.setSheets(false, false, false, false);
         } else {
           ctx.setSheets(false, !el.aboutSheet.classList.contains('open'), false, false);
         }
       },
-      onHold: () => {
-        document.dispatchEvent(new Event('close-instruments'));
-        ctx.setSheets(false, false, false, !el.infoSheet?.classList.contains('open'));
-      },
-      onSwipeUp: () => document.dispatchEvent(new Event('toggle-instruments'))
+      onHold: () => ctx.setSheets(false, false, false, !el.infoSheet?.classList.contains('open'))
     });
     el.hotkeysCloseBtn?.addEventListener('click', () => ctx.setSheets(false, false, false, false));
     el.infoCloseBtn?.addEventListener('click', () => ctx.setSheets(false, false, false, false));
@@ -239,6 +234,64 @@
     };
 
     const shareIo = ctx.shareIo = bindShareAndLifecycleEvents(ctx);
+    /** @type {HTMLElement | undefined} */
+    let ttsOpener;
+    const closeTtsDialog = () => {
+      el.ttsDialog.close();
+      ttsOpener?.focus();
+    };
+    const openTtsDialog = (/** @type {HTMLElement} */ opener) => {
+      ttsOpener = opener;
+      el.ttsDialogError.textContent = '';
+      el.ttsDialog.showModal();
+      el.ttsTextInput.focus();
+    };
+    [el.infoTtsBtn, el.launcherTtsBtn].forEach((button) => {
+      bindHoldAction(button, {
+        onClick: () => shareIo.readClipboardToTts(),
+        onHold: () => openTtsDialog(button)
+      });
+      button?.addEventListener('keydown', (e) => {
+        if (e.shiftKey && (e.key === 'Enter' || e.key === ' ')) {
+          e.preventDefault();
+          openTtsDialog(button);
+        }
+      });
+    });
+    let ttsBackdropPressed = false;
+    const isTtsBackdrop = (e) => {
+      if (e.target !== el.ttsDialog) return false;
+      const rect = el.ttsDialog.getBoundingClientRect();
+      return e.clientX < rect.left || e.clientX > rect.right || e.clientY < rect.top || e.clientY > rect.bottom;
+    };
+    el.ttsDialog?.addEventListener('pointerdown', (e) => {
+      ttsBackdropPressed = isTtsBackdrop(e);
+    });
+    el.ttsDialog?.addEventListener('pointercancel', () => { ttsBackdropPressed = false; });
+    el.ttsDialog?.addEventListener('click', (e) => {
+      if (ttsBackdropPressed && isTtsBackdrop(e)) closeTtsDialog();
+      ttsBackdropPressed = false;
+    });
+    el.ttsDialog?.addEventListener('cancel', (e) => {
+      e.preventDefault();
+      closeTtsDialog();
+    });
+    const readTtsText = () => {
+      if (ctx.tts?.speakText?.(el.ttsTextInput.value, { autoStart: true })) closeTtsDialog();
+      else el.ttsDialogError.textContent = 'Unable to read text. Check the text and browser speech support.';
+    };
+    el.ttsForm?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      readTtsText();
+    });
+    window.addEventListener('keydown', (e) => {
+      if (!el.ttsDialog?.open) return;
+      if (e.target === el.ttsTextInput && e.key === 'Enter' && e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && !e.isComposing && !e.repeat) {
+        e.preventDefault();
+        readTtsText();
+      }
+      e.stopImmediatePropagation();
+    }, true);
     el.infoShareBtn?.addEventListener('click', () => {
       ctx.setSheets(false, false, false, false);
       shareIo.openAppQrPopup();

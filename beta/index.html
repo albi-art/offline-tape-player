@@ -52,6 +52,9 @@
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 5h4.5a1 1 0 0 1 1 1v14"/><line x1="3.5" y1="20" x2="6" y2="20"/><line x1="13" y1="20" x2="20.5" y2="20"/><path d="M13 4.4V20.6a.9.9 0 0 1-1.1.88L6 20V5.4a1.2 1.2 0 0 1 .92-1.17l4.9-1.1A1 1 0 0 1 13 4.4z"/><circle cx="10.4" cy="12.5" r="0.85" fill="currentColor" stroke="none"/></svg>
   </button>
   <a class="launcher-brand" href="https://github.com/albi-art/offline-tape-player" target="_blank" rel="noopener noreferrer" data-tip="Open GitHub Repository">Offline Tape Player</a>
+  <button type="button" class="launcher-tool-btn launcher-tts-btn" id="launcherTtsBtn" aria-label="Read clipboard · Hold or Shift+Enter: enter text" data-tip="Read clipboard · Hold or Shift+Enter: enter text">
+    <span aria-hidden="true">TTS</span>
+  </button>
   <a class="launcher-tool-btn launcher-calculator-btn" id="calculatorOpenBtn" href="../mini-apps/calculator.html" aria-label="Calculator" data-tip="Calculator">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8.5 9h7M12 5.5v7M8.5 16h7"/></svg>
   </a>
@@ -241,14 +244,9 @@
   </div>
 
   <div class="bottom-bar">
-    <button type="button" class="bottom-pill icon-sq" id="aboutToggleBtn" data-tip="About (_about.md) · Hold: Player Info · Swipe ↑: Instruments · Shortcuts: . or /" aria-label="About (_about.md)" aria-expanded="false">
+    <button type="button" class="bottom-pill icon-sq" id="aboutToggleBtn" data-tip="About (_about.md) · Hold: Player Info · Shortcuts: . or /" aria-label="About (_about.md)" aria-expanded="false">
       <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
     </button>
-    <div class="instruments-menu" id="instrumentsMenu" role="group" aria-label="Instruments" inert>
-      <a class="instrument-btn" id="instrumentCalculatorBtn" href="../mini-apps/calculator.html" aria-label="Calculator" data-tip="Calculator">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8.5 9h7M12 5.5v7M8.5 16h7"/></svg>
-      </a>
-    </div>
     <button type="button" class="bottom-pill icon-sq" id="pickFolderBtn" data-tip="Select Folder · Hold: Save _state.b64" aria-label="Select Folder · Hold: Save _state.b64">
       <svg viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
       <span class="folder-label" id="folderLabel" style="display:none;"></span>
@@ -313,20 +311,27 @@
       </div>
       <div class="info-footer">
         <div class="info-footer-left">
-          <button type="button" class="info-act-btn info-foot-btn" id="infoJamBtn" aria-label="Jam Mode" data-tip="Jam Mode">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.6"/><path d="M12 5.4a6.6 6.6 0 0 1 2.2.4"/><path d="M12 18.6a6.6 6.6 0 0 1-2.2-.4"/><path d="M5.4 12a6.6 6.6 0 0 1 .4-2.2"/><path d="M18.6 12a6.6 6.6 0 0 1-.4 2.2"/></svg>
-          </button>
-          <button type="button" class="info-act-btn info-foot-btn" id="infoMeditationBtn" aria-label="Meditation" data-tip="Meditation" aria-pressed="false">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke-dasharray="2.5 2.5"/><circle cx="12" cy="12" r="4.2"/></svg>
-          </button>
-          <button type="button" class="info-act-btn info-foot-btn" id="infoTapperBtn" aria-label="Presence (Shift+P)" data-tip="Presence (Shift+P)" aria-pressed="false">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.2" fill="currentColor" stroke="none"/><path d="M12 6.5a5.5 5.5 0 0 1 5.5 5.5"/><path d="M12 17.5A5.5 5.5 0 0 1 6.5 12"/></svg>
-          </button>
+          <div class="info-rooms">
+            <button type="button" class="info-act-btn info-foot-btn" id="infoJamBtn" aria-label="Jam Mode" data-tip="Jam Mode">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.6"/><path d="M12 5.4a6.6 6.6 0 0 1 2.2.4"/><path d="M12 18.6a6.6 6.6 0 0 1-2.2-.4"/><path d="M5.4 12a6.6 6.6 0 0 1 .4-2.2"/><path d="M18.6 12a6.6 6.6 0 0 1-.4 2.2"/></svg>
+            </button>
+            <button type="button" class="info-act-btn info-foot-btn" id="infoMeditationBtn" aria-label="Meditation" data-tip="Meditation" aria-pressed="false">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke-dasharray="2.5 2.5"/><circle cx="12" cy="12" r="4.2"/></svg>
+            </button>
+            <button type="button" class="info-act-btn info-foot-btn" id="infoTapperBtn" aria-label="Presence (Shift+P)" data-tip="Presence (Shift+P)" aria-pressed="false">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.2" fill="currentColor" stroke="none"/><path d="M12 6.5a5.5 5.5 0 0 1 5.5 5.5"/><path d="M12 17.5A5.5 5.5 0 0 1 6.5 12"/></svg>
+            </button>
+          </div>
+          <div class="info-tools">
+            <button type="button" class="info-act-btn info-foot-btn" id="infoTtsBtn" aria-label="Read clipboard · Hold or Shift+Enter: enter text" data-tip="Read clipboard · Hold or Shift+Enter: enter text">
+              <span aria-hidden="true">TTS</span>
+            </button>
+            <a class="info-act-btn info-foot-btn" id="infoCalculatorBtn" href="../mini-apps/calculator.html" aria-label="Calculator" data-tip="Calculator">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8.5 9h7M12 5.5v7M8.5 16h7"/></svg>
+            </a>
+          </div>
         </div>
         <div class="info-footer-right">
-          <a class="info-act-btn info-foot-btn" id="infoCalculatorBtn" href="../mini-apps/calculator.html" aria-label="Calculator" data-tip="Calculator">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8.5 9h7M12 5.5v7M8.5 16h7"/></svg>
-          </a>
           <button type="button" class="info-ver-btn" id="infoVersionBtn" hidden></button>
           <a class="info-gh-link" href="https://github.com/albi-art/offline-tape-player" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
         </div>
@@ -372,6 +377,17 @@
     </div>
   </div>
 </div>
+<dialog class="tts-dialog" id="ttsDialog" aria-label="Read text">
+  <form id="ttsForm">
+    <textarea id="ttsTextInput" aria-label="Text to read" placeholder="Paste or enter text"></textarea>
+    <div class="tts-dialog-error" id="ttsDialogError" role="alert"></div>
+    <div class="obs-actions">
+      <button type="submit" class="paste-act-btn primary tts-dialog-read" aria-label="Read text">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5.2 3.4c0-.72.78-1.16 1.4-.8l9.8 5.6c.62.36.62 1.24 0 1.6l-9.8 5.6c-.62.36-1.4-.08-1.4-.8V3.4z"/></svg>
+      </button>
+    </div>
+  </form>
+</dialog>
 <div class="toast" id="toastEl" role="status" aria-live="polite"></div>
 <button type="button" class="toast-recall-dot" id="toastRecallDot" aria-label="Repeat last notice" aria-hidden="true"></button>
 <div class="ui-tooltip" id="uiTooltip" role="tooltip"></div>

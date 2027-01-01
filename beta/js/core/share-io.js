@@ -244,23 +244,27 @@
     }
 
     async function readClipboardToTts() {
-      if (isMobileDevice?.()) return false;
-      try {
-        if (!navigator.clipboard?.readText) {
-          showToast('Clipboard access denied');
-          return false;
-        }
-        const raw = await navigator.clipboard.readText();
-        const txt = String(raw || '').trim();
-        if (!txt) {
-          showToast('Clipboard empty');
-          return false;
-        }
-        return Boolean(ctx.tts?.speakText?.(txt, { autoStart: true }));
-      } catch {
-        showToast('Clipboard access denied');
+      if (!navigator.clipboard?.readText) {
+        showToast('Clipboard unavailable · Hold TTS to enter text');
         return false;
       }
+      let raw;
+      try {
+        raw = await navigator.clipboard.readText();
+      } catch {
+        showToast('Clipboard access denied · Hold TTS to enter text');
+        return false;
+      }
+      const txt = String(raw || '').trim();
+      if (!txt) {
+        showToast('Clipboard empty');
+        return false;
+      }
+      if (!ctx.tts?.speakText) {
+        showToast('TTS unavailable');
+        return false;
+      }
+      return Boolean(ctx.tts.speakText(txt, { autoStart: true }));
     }
 
     function schedulePasteFallback() {
