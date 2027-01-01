@@ -2658,10 +2658,10 @@ test('[beta/index.html] Launcher quick bar places Meditation right of Jam and su
   const idxTapper = quickHtml.indexOf('id="launcherTapperBtn"');
   assert.ok(idxTapper > idxMed, 'Expected #launcherTapperBtn after #launcherMeditationBtn');
   assert.doesNotMatch(quickHtml, /launcher-calculator-btn/);
-  assert.match(html, /class="launcher-tool-btn launcher-calculator-btn"[^>]*href="\.\.\/mini-apps\/calculator\.html"/);
+  assert.match(html, /class="launcher-tool-btn launcher-calculator-btn"[^>]*href="\.\.\/mini-apps\/plusminus\.html"/);
   assert.match(html, /class="launcher-tool-btn launcher-tts-btn" id="launcherTtsBtn"/);
   assert.ok(html.indexOf('class="launcher-tool-btn launcher-calculator-btn"') > html.indexOf('class="launcher-brand"'), 'Expected Calculator above the launcher brand');
-  const calculatorHtml = readRepoFile('mini-apps/calculator.html');
+  const calculatorHtml = readRepoFile('mini-apps/plusminus.html');
   assert.match(calculatorHtml, /id="calculatorExit" href="\.\.\/index\.html"/);
   assert.match(calculatorHtml, /document\.referrer && history\.length > 1/);
   assert.match(calculatorHtml, /history\.back\(\)/);

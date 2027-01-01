@@ -19,10 +19,10 @@ class MiniAppBuildTests(unittest.TestCase):
             output = Path(tmp) / "nested" / "player.html"
             self.assertEqual(builder.main(["beta", "--root", str(ROOT), "-o", str(output)]), 0)
             html = output.read_text(encoding="utf-8")
-            self.assertEqual(html.count('href="mini-apps/calculator.html"'), 2)
+            self.assertEqual(html.count('href="mini-apps/plusminus.html"'), 2)
             self.assertEqual(
-                (output.parent / "mini-apps" / "calculator.html").read_bytes(),
-                (ROOT / "mini-apps" / "calculator.html").read_bytes(),
+                (output.parent / "mini-apps" / "plusminus.html").read_bytes(),
+                (ROOT / "mini-apps" / "plusminus.html").read_bytes(),
             )
 
     def test_rebuild_updates_copy_and_minified_build_uses_same_links(self):
@@ -31,9 +31,9 @@ class MiniAppBuildTests(unittest.TestCase):
             (root / "beta").mkdir(parents=True)
             (root / "mini-apps").mkdir()
             (root / "beta" / "index.html").write_text(
-                '<a href="../mini-apps/calculator.html">Calculator</a>', encoding="utf-8"
+                '<a href="../mini-apps/plusminus.html">plusminus</a>', encoding="utf-8"
             )
-            source = root / "mini-apps" / "calculator.html"
+            source = root / "mini-apps" / "plusminus.html"
             source.write_text("first", encoding="utf-8")
             output = Path(tmp) / "dist" / "player.html"
             args = ["beta", "--root", str(root), "-o", str(output)]
@@ -41,8 +41,8 @@ class MiniAppBuildTests(unittest.TestCase):
             source.write_text("updated", encoding="utf-8")
             with patch.object(builder, "minify_html", side_effect=shutil.copyfile):
                 self.assertEqual(builder.main([*args, "--minify"]), 0)
-            self.assertEqual((output.parent / "mini-apps" / "calculator.html").read_text(), "updated")
-            self.assertIn('href="mini-apps/calculator.html"', output.read_text())
+            self.assertEqual((output.parent / "mini-apps" / "plusminus.html").read_text(), "updated")
+            self.assertIn('href="mini-apps/plusminus.html"', output.read_text())
 
     def test_copy_into_source_is_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:

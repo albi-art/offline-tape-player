@@ -3,12 +3,12 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { readRepoFile } from './harness.mjs';
 
-test('calculator overlay opens lazily, retains its frame, and restores focus', () => {
+test('plusminus overlay opens lazily, retains its frame, and restores focus', () => {
   const listeners = new Map();
   const node = (id) => ({
     addEventListener(type, handler) { listeners.set(`${id}:${type}`, handler); }
   });
-  const openButton = { ...node('open'), href: 'https://example.test/mini-apps/calculator.html', focus() { this.focused = true; } };
+  const openButton = { ...node('open'), href: 'https://example.test/mini-apps/plusminus.html', focus() { this.focused = true; } };
   const infoButton = { ...node('info'), href: openButton.href, focus() { this.focused = true; } };
   const overlay = {
     ...node('overlay'), open: false,
@@ -36,7 +36,7 @@ test('calculator overlay opens lazily, retains its frame, and restores focus', (
   open(click);
   assert.equal(click.prevented, true);
   assert.equal(overlay.open, true);
-  assert.equal(frame.src, 'https://example.test/mini-apps/calculator.html?embedded=1');
+  assert.equal(frame.src, 'https://example.test/mini-apps/plusminus.html?embedded=1');
 
   const key = { stopImmediatePropagation() { this.stopped = true; } };
   listeners.get('window:keydown')(key);
@@ -62,6 +62,18 @@ test('calculator overlay opens lazily, retains its frame, and restores focus', (
 
 test('calculator and overlay controller are precached for offline use', () => {
   const sw = readRepoFile('sw.js');
-  assert.match(sw, /'\.\/mini-apps\/calculator\.html'/);
+  assert.match(sw, /'\.\/mini-apps\/plusminus\.html'/);
   assert.match(sw, /'\.\/beta\/js\/core\/mini-app\.js'/);
+});
+
+test('plusminus name is consistent across the launcher, overlay and standalone app', () => {
+  const player = readRepoFile('beta/index.html');
+  const app = readRepoFile('mini-apps/plusminus.html');
+  assert.match(player, /id="calculatorOpenBtn"[^>]*aria-label="plusminus"[^>]*data-tip="plusminus"/);
+  assert.match(player, /id="infoCalculatorBtn"[^>]*aria-label="plusminus"[^>]*data-tip="plusminus"/);
+  assert.match(player, /id="calculatorOverlay" aria-label="plusminus"/);
+  assert.match(player, /id="calculatorFrame" title="plusminus"/);
+  assert.match(player, /id="calculatorCloseBtn" aria-label="Exit plusminus" title="Exit plusminus"/);
+  assert.match(app, /<title>plusminus<\/title>/);
+  assert.match(app, /<main class="calculator" aria-label="plusminus">/);
 });

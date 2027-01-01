@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { readRepoFile } from './harness.mjs';
 
-const html = readRepoFile('mini-apps/calculator.html');
+const html = readRepoFile('mini-apps/plusminus.html');
 const formatting = html.slice(html.indexOf('  const SIMPLE_FRACTIONS'), html.indexOf('  function formatRange'));
 const { compact, shownValue, pctLabel } = vm.runInNewContext(`
   const ERR = 'Error';
