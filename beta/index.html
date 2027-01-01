@@ -58,6 +58,9 @@
   <a class="launcher-tool-btn launcher-calculator-btn" id="calculatorOpenBtn" href="../mini-apps/plusminus.html" aria-label="plusminus" data-tip="plusminus">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8.5 9h7M12 5.5v7M8.5 16h7"/></svg>
   </a>
+  <a class="launcher-tool-btn launcher-ether-btn" id="etherOpenBtn" href="../mini-apps/ether.html" aria-label="ether" data-tip="ether · Hold: Open recordings">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="3"/><circle cx="8" cy="12.5" r="2"/><circle cx="16" cy="12.5" r="2"/><path d="M7 17h10"/></svg>
+  </a>
 </div>
 
 <div class="ambient-widgets" id="ambientWidgets">
@@ -332,6 +335,9 @@
             <a class="info-act-btn info-foot-btn" id="infoCalculatorBtn" href="../mini-apps/plusminus.html" aria-label="plusminus" data-tip="plusminus">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8.5 9h7M12 5.5v7M8.5 16h7"/></svg>
             </a>
+            <a class="info-act-btn info-foot-btn" id="infoEtherBtn" href="../mini-apps/ether.html" aria-label="ether" data-tip="ether">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="3"/><circle cx="8" cy="12.5" r="2"/><circle cx="16" cy="12.5" r="2"/><path d="M7 17h10"/></svg>
+            </a>
           </div>
         </div>
         <div class="info-footer-right">
@@ -474,6 +480,12 @@
 <dialog class="mini-app-overlay" id="calculatorOverlay" aria-label="plusminus">
   <iframe id="calculatorFrame" title="plusminus"></iframe>
   <button type="button" class="mini-app-exit" id="calculatorCloseBtn" aria-label="Exit plusminus" title="Exit plusminus" autofocus>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 5h4.5a1 1 0 0 1 1 1v14"/><line x1="3.5" y1="20" x2="6" y2="20"/><line x1="13" y1="20" x2="20.5" y2="20"/><path d="M13 4.4V20.6a.9.9 0 0 1-1.1.88L6 20V5.4a1.2 1.2 0 0 1 .92-1.17l4.9-1.1A1 1 0 0 1 13 4.4z"/><circle cx="10.4" cy="12.5" r="0.85" fill="currentColor" stroke="none"/></svg>
+  </button>
+</dialog>
+<dialog class="mini-app-overlay" id="etherOverlay" aria-label="ether">
+  <iframe id="etherFrame" title="ether"></iframe>
+  <button type="button" class="mini-app-exit" id="etherCloseBtn" aria-label="Exit ether" title="Exit ether" autofocus>
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 5h4.5a1 1 0 0 1 1 1v14"/><line x1="3.5" y1="20" x2="6" y2="20"/><line x1="13" y1="20" x2="20.5" y2="20"/><path d="M13 4.4V20.6a.9.9 0 0 1-1.1.88L6 20V5.4a1.2 1.2 0 0 1 .92-1.17l4.9-1.1A1 1 0 0 1 13 4.4z"/><circle cx="10.4" cy="12.5" r="0.85" fill="currentColor" stroke="none"/></svg>
   </button>
 </dialog>

@@ -32,6 +32,119 @@ test('root router follows saved version and preserves query and hash', () => {
   assert.equal(runRouter({ prefs: '{corrupt json' }), './stable/');
 });
 
+test('[beta/index.html] Ether library reports empty or incomplete storage and closes the database', async () => {
+  const { window } = loadPlayerModule('beta/index.html');
+  window.console = { ...console, error() {} };
+  window.IDBKeyRange = { bound: (lower, upper) => ({ lower, upper }) };
+  let records = [];
+  let closeCount = 0;
+  window.indexedDB = {
+    open() {
+      const request = {};
+      queueMicrotask(() => {
+        request.result = {
+          close() { closeCount++; },
+          transaction() {
+            const tx = {
+              abort() { this.aborted = true; queueMicrotask(() => this.onabort()); },
+              objectStore(name) {
+                return {
+                  getAll() {
+                    const req = {};
+                    queueMicrotask(() => {
+                      req.result = name === 'recordings' ? records : [];
+                      req.onsuccess();
+                      if (name === 'recordings') queueMicrotask(() => { if (!tx.aborted) tx.oncomplete(); });
+                    });
+                    return req;
+                  }
+                };
+              }
+            };
+            return tx;
+          }
+        };
+        request.onsuccess();
+      });
+      return request;
+    }
+  };
+  assert.equal(await window.TapeBeta.openEtherLibrary(), false);
+  records = [{ id: 'one', name: 'Incomplete', bytes: 3, chunks: 1 }];
+  assert.equal(await window.TapeBeta.openEtherLibrary(), false);
+  assert.equal(closeCount, 2);
+});
+
+test('[beta/index.html] opening Ether enables Radio before selecting a track without downloading state', async () => {
+  for (const previousMode of [0, 1, 2]) {
+    const { api, window } = loadPlayerModule('beta/index.html');
+    window.File = class extends Blob {
+      constructor(parts, name, options) { super(parts, options); this.name = name; }
+    };
+    window.Audio = class { constructor() { this.src = ''; this.preload = ''; } };
+    window.IDBKeyRange = { bound: (lower, upper) => ({ lower, upper }) };
+    const record = { id: 'one', name: 'Station', bitrate: 128, started: 1, bytes: 3, chunks: 1 };
+    window.indexedDB = {
+      open() {
+        const request = {};
+        queueMicrotask(() => {
+          request.result = {
+            close() {},
+            transaction() {
+              const tx = {
+                objectStore(name) {
+                  return { getAll() {
+                    const req = {};
+                    queueMicrotask(() => {
+                      req.result = name === 'recordings' ? [record] : [{ data: new Blob(['abc']) }];
+                      req.onsuccess();
+                      if (name === 'chunks') queueMicrotask(() => tx.oncomplete());
+                    });
+                    return req;
+                  } };
+                }
+              };
+              return tx;
+            }
+          };
+          request.onsuccess();
+        });
+        return request;
+      }
+    };
+    const noop = () => {};
+    const state = {
+      tracks: [], trackIndexById: {}, curIdx: -1, progressCache: {},
+      activeTrackId: null, activeTrackOffset: 0, initSnapshot: null,
+      mode: previousMode, radioOn: previousMode === 2, serverClockOffsetMs: 0,
+      bgNoiseOn: false, ambient: { purr: { on: false }, fire: { on: false } }
+    };
+    let modeCalls = 0, selectedInRadio = false;
+    const toasts = [];
+    const library = window.TapeBeta.library.createLibraryController({
+      el: api.el,
+      KEYS: { last: 'tape_last', prefs: 'tape_prefs', init: 'tape_init', clockOffset: 'tape_clock_offset' },
+      ALLOWED_EXTS: new Set(['mp3']),
+      MODES: { MODE_NORMAL: 0, MODE_RANDOM_PLUS: 1, MODE_RADIO: 2 },
+      state,
+      ui: { setTip: noop, showToast: message => toasts.push(message) },
+      modes: { setMode(mode) { modeCalls++; state.mode = mode; state.radioOn = mode === 2; } },
+      playlist: { isTrackActive: () => true, renderPlaylist: noop },
+      player: {
+        setAudioFile: noop, syncLayout: noop, getNextTrackIndex: () => 0,
+        selectTrack(index) { state.curIdx = index; selectedInRadio = state.radioOn; }
+      },
+      setSheets: noop
+    });
+    assert.equal(await library.openEtherLibrary(), true);
+    assert.equal(state.mode, 2);
+    assert.equal(modeCalls, previousMode === 2 ? 0 : 1);
+    assert.equal(selectedInRadio, true);
+    assert.ok(state.initSnapshot);
+    assert.equal(toasts.some(message => message.includes('_state.b64')), false);
+  }
+});
+
 registerCorePlayerTests(test, 'beta/index.html');
 
 test('[beta/index.html] cassette reel winding preserves total tape area and moves playhead', () => {
@@ -844,6 +957,37 @@ test('[beta/index.html] active-only ZIP rebuilds state for included tracks and c
   assert.equal(snapshot.active_track, 'active');
   assert.equal(snapshot.m, undefined);
   assert.ok(snapshot.ts > 0);
+});
+
+test('[beta/index.html] Ether archive state uses live progress only for selected names', () => {
+  const { window } = loadPlayerModule('beta/index.html');
+  const { hashTrackName } = window.TapeBeta.utils;
+  const alpha = hashTrackName('Alpha - h.mp3');
+  const beta = hashTrackName('Beta - h.mp3');
+  const state = {
+    tracks: [{ id: alpha, name: 'Alpha - h.mp3' }, { id: beta, name: 'Beta - h.mp3' }],
+    progressCache: { [alpha]: { t: 12, a: true }, [beta]: { t: 34, a: true } },
+    activeTrackId: alpha,
+    activeTrackOffset: 12,
+    curIdx: 0,
+    radioOn: false,
+    serverClockOffsetMs: 0,
+    initSnapshot: null
+  };
+  const library = window.TapeBeta.library.createLibraryController({
+    el: { audio: { src: 'blob:alpha', currentTime: 14.5 } },
+    KEYS: { last: 'tape_last', prefs: 'tape_prefs', init: 'tape_init', clockOffset: 'tape_clock_offset' },
+    ALLOWED_EXTS: new Set(),
+    MODES: {},
+    state,
+    playlist: { isTrackActive: () => true },
+    ui: { setTip: () => {}, showToast: () => {} }
+  });
+  const snapshot = window.TapeBeta.session.parseRawStateBase64(library.buildEtherArchiveState(['Alpha - h.mp3']));
+  assert.deepEqual({ ...snapshot.tracks }, { [alpha]: 14.5 });
+  assert.equal(snapshot.active_track, alpha);
+  assert.equal(snapshot.f, hashTrackName('Alpha - h.mp3'));
+  assert.equal(snapshot.m, undefined);
 });
 
 test('[beta/index.html] opening a folder with _state.b64 replaces stale local state and mask', async () => {
@@ -3313,6 +3457,17 @@ test('[beta/index.html] v3 tape_prefs migrates v2.1 flat prefs + legacy keys and
   api.el.prefsCheckGrid.querySelectorAll = (sel) => (sel === '[data-pref-sec]' ? secItems : []);
 
   const shareIo = window.TapeBeta.shareIo.bindShareAndLifecycleEvents(ctx);
+  const etherSources = [];
+  window.TapeBeta.openEtherSource = (url) => { etherSources.push(url); return true; };
+  assert.equal(shareIo.handlePastedText('https://radio.example/live'), true);
+  assert.deepEqual(etherSources, ['https://radio.example/live']);
+  assert.equal(shareIo.handlePastedText(`https://example.com/beta/#s=${sessionB64}`), true);
+  assert.equal(pastePromptCalls, 1);
+  assert.equal(shareIo.handlePastedText('A short passage to read aloud.'), true);
+  assert.equal(ttsCalls, 1);
+  assert.equal(etherSources.length, 1);
+  pastePromptCalls = 0;
+  ttsCalls = 0;
   shareIo.openAppQrPopup();
   assert.equal(api.el.qrSharePrefsBtn.style.display, '');
   shareIo.openPrefsQrPopup();
@@ -3329,6 +3484,7 @@ test('[beta/index.html] v3 tape_prefs migrates v2.1 flat prefs + legacy keys and
   assert.equal(state.appClean, false);
   assert.equal(ttsCalls, 0);
   assert.equal(pastePromptCalls, 0);
+  assert.equal(etherSources.length, 1);
 
   // Cancel leaves local prefs untouched
   shareIo.closePrefsPrompt();

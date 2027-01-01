@@ -65,6 +65,11 @@ def copy_mini_apps(root: Path, output_dir: Path) -> None:
     if source in destination.parents:
         raise ValueError(f"Cannot copy mini-apps inside the source directory: {destination}")
     shutil.copytree(source, destination, dirs_exist_ok=True)
+    if (source / "ether.html").exists():
+        zip_helper = root / "beta" / "js" / "utils" / "common.js"
+        target = output_dir / "beta" / "js" / "utils" / "common.js"
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(zip_helper, target)
 
 
 def minify_html(in_html_path: Path, out_html_path: Path) -> None:

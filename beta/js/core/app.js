@@ -468,6 +468,9 @@
   const playerCtrl = ctx.player = createPlayerController(ctx);
   ctx.gestures = createGesturesController(ctx);
   const libraryCtrl = ctx.library = createLibraryController(ctx);
+  ns.openEtherLibrary = () => libraryCtrl.openEtherLibrary();
+  ns.openEtherFiles = (/** @type {File[]} */ files, /** @type {[string, string][]} */ aliases, /** @type {string} */ about) => libraryCtrl.openEtherLibrary(files, aliases, about);
+  ns.buildEtherArchiveState = (/** @type {string[]} */ names) => libraryCtrl.buildEtherArchiveState(names);
 
   const {
     buildObsidianOpenUrl, loadObsidianConfig, saveObsidianConfig,
@@ -654,6 +657,13 @@
         };
       }
     });
+    const etherQuery = new URLSearchParams(location.search);
+    if (etherQuery.has('ether')) {
+      etherQuery.delete('ether');
+      const query = etherQuery.toString();
+      history.replaceState(null, '', `${location.pathname}${query ? `?${query}` : ''}${location.hash}`);
+      void libraryCtrl.openEtherLibrary();
+    }
   }
 
   // =========================================================================

@@ -125,7 +125,7 @@
 
     /**
      * @param {Iterable<any>} files
-     * @param {{ folderName?: string, dirHandle?: any }} [opts]
+     * @param {{ folderName?: string, dirHandle?: any, legacyNames?: Map<string, string>, ether?: boolean }} [opts]
      */
     async function applyFiles(files, opts = {}) {
       /** @type {File[]} */
@@ -169,11 +169,31 @@
         el.audio.pause();
         s.curIdx = -1;
         loadLastTrack();
+        if (opts.legacyNames?.size) {
+          const ids = new Map([...opts.legacyNames].map(([oldName, newName]) => [hashTrackName(oldName), hashTrackName(newName)]));
+          for (const [oldId, newId] of ids) {
+            if (oldId === newId) continue;
+            if (s.progressCache[oldId] && !s.progressCache[newId]) s.progressCache[newId] = s.progressCache[oldId];
+          }
+          if (s.activeTrackId && ids.has(s.activeTrackId)) saveLastTrack(ids.get(s.activeTrackId), s.activeTrackOffset);
+          if (s.initSnapshot) {
+            const snap = s.initSnapshot;
+            for (const [oldId, newId] of ids) {
+              if (Object.hasOwn(snap.tracks, oldId) && !Object.hasOwn(snap.tracks, newId)) {
+                snap.tracks[newId] = snap.tracks[oldId];
+                delete snap.tracks[oldId];
+              }
+            }
+            if (snap.active_track && ids.has(snap.active_track)) snap.active_track = ids.get(snap.active_track);
+            setTapeInit('', snap);
+          }
+        }
         aud.sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true }));
         const fileTrackIds = new Set(aud.map((f) => hashTrackName(f.name)));
         const folderHash = computeFolderHash(aud);
         const lastInFolder = Boolean(s.activeTrackId && fileTrackIds.has(s.activeTrackId));
 
+        if (opts.ether && s.mode !== MODE_RADIO) ctx.modes.setMode(MODE_RADIO);
         const urlResult = consumeUrlHashSession(fileTrackIds, folderHash);
         const urlSnap = urlResult.snap;
         let sessionSkipped = urlResult.skipped;
@@ -298,7 +318,7 @@
           if (freshSnap) setTapeInit(freshSnap.b64, freshSnap, { autoRadio: false });
         }
 
-        if (!sessionSkipped && (urlSnap || generatedNewRadioState) && s.initSnapshot) {
+        if (!opts.ether && !sessionSkipped && (urlSnap || generatedNewRadioState) && s.initSnapshot) {
           const savedDirectly = await writeStateB64File(encodeInitSnapshotB64(s.initSnapshot));
           showToast((savedDirectly ? '_state.b64 saved' : '_state.b64 downloaded') + (maskNote ? ` · ${maskNote}` : ''), maskNote ? 4000 : 1500, { recallable: Boolean(maskNote) });
         } else if (maskNote) {
@@ -407,9 +427,96 @@
       el.folderIn.click();
     }
 
+    /** @param {File[]} [providedFiles] @param {[string, string][]} [providedAliases] @param {string} [about] */
+    async function openEtherLibrary(providedFiles, providedAliases, about) {
+      if (folderLoading) { showToast('Library is loading'); return false; }
+      setFolderLoading(true);
+      /** @type {IDBDatabase | undefined} */
+      let etherDb;
+      try {
+        if (providedFiles) {
+          if (!providedFiles.length) { showToast('No Ether recordings'); return false; }
+          const files = about ? [...providedFiles, new File([about], '_about.md', { type: 'text/markdown' })] : providedFiles;
+          await applyFiles(files, { folderName: 'ether', legacyNames: new Map(providedAliases || []), ether: true });
+          return true;
+        }
+        etherDb = await new Promise((resolve, reject) => {
+          const req = indexedDB.open('offline-tape-ether', 2);
+          let blocked = false;
+          req.onupgradeneeded = () => {
+            if (!req.result.objectStoreNames.contains('recordings')) req.result.createObjectStore('recordings', { keyPath: 'id' });
+            if (!req.result.objectStoreNames.contains('chunks')) req.result.createObjectStore('chunks', { keyPath: ['id', 'index'] });
+            if (!req.result.objectStoreNames.contains('history')) req.result.createObjectStore('history');
+          };
+          req.onsuccess = () => { if (blocked) req.result.close(); else resolve(req.result); };
+          req.onerror = () => reject(req.error || new Error('Unable to open Ether storage.'));
+          req.onblocked = () => { blocked = true; reject(new Error('Ether storage is blocked by another tab.')); };
+        });
+        const { files, legacyNames, records: savedRecords, names, filesById } = await new Promise((resolve, reject) => {
+          const tx = etherDb.transaction(['recordings', 'chunks'], 'readonly');
+          const records = tx.objectStore('recordings').getAll();
+          const chunks = tx.objectStore('chunks');
+          /** @type {File[]} */
+          const result = [];
+          const aliases = new Map();
+          const fileMap = new Map();
+          let names;
+          let failure = '';
+          records.onsuccess = () => {
+            names = ns.utils.etherFileNames(records.result);
+            for (const [oldName, newName] of ns.utils.etherLegacyNames(records.result)) aliases.set(oldName, newName);
+            for (const record of records.result) {
+              if (!(record.bytes > 0) || !(record.chunks > 0)) continue;
+              const req = chunks.getAll(IDBKeyRange.bound([record.id, 0], [record.id, record.chunks - 1]));
+              req.onsuccess = () => {
+                if (req.result.length !== record.chunks) {
+                  failure = `Recording is incomplete: ${record.name}`;
+                  tx.abort();
+                  return;
+                }
+                const file = new File(req.result.map(chunk => chunk.data), names.get(record.id), { type: 'audio/mpeg', lastModified: record.started });
+                result.push(file);
+                fileMap.set(record.id, file);
+                const safeName = String(record.name || 'ether').replace(/[\\/:*?"<>|\x00-\x1f]/g, '_').trim().slice(0, 80) || 'ether';
+                aliases.set(`${safeName}-${record.id}.mp3`, names.get(record.id));
+              };
+            }
+          };
+          tx.oncomplete = () => resolve({ files: result, legacyNames: aliases, records: records.result, names, filesById: fileMap });
+          tx.onabort = tx.onerror = () => reject(new Error(failure || tx.error?.message || 'Unable to read Ether recordings.'));
+        });
+        if (!files.length) { showToast('No Ether recordings'); return false; }
+        const durations = new Map();
+        const included = savedRecords.filter((/** @type {any} */ record) => filesById.has(record.id));
+        for (const record of included) {
+          if (record.trackCues?.some((/** @type {any} */ cue) => cue.byteOffset < record.bytes)) {
+            durations.set(record.id, await ns.utils.audioBlobDuration(filesById.get(record.id)));
+          }
+        }
+        const generatedAbout = ns.utils.etherRecordingAbout(included, names, durations);
+        if (generatedAbout) files.push(new File([generatedAbout], '_about.md', { type: 'text/markdown' }));
+        await applyFiles(files, { folderName: 'ether', legacyNames, ether: true });
+        return true;
+      } catch (error) {
+        console.error('Ether library:', error);
+        showToast(`Ether: ${error instanceof Error ? error.message : String(error)}`, 4000);
+        return false;
+      } finally {
+        etherDb?.close();
+        setFolderLoading(false);
+      }
+    }
+
     /** @param {boolean} [activeOnly] */
     function getShareableTracks(activeOnly = true) {
       return s.tracks.filter((/** @type {any} */ tr) => tr?.file && (!activeOnly || ctx.playlist.isTrackActive(tr)));
+    }
+
+    /** @param {string[]} names */
+    function buildEtherArchiveState(names) {
+      persistCurrentProgress();
+      const tracks = names.map(name => ({ name, id: hashTrackName(name) }));
+      return buildStateBase64ForTracks(tracks, getSyncedNowMs());
     }
 
     /** @param {boolean} [activeOnly] */
@@ -472,6 +579,8 @@
       applyFiles,
       handleFileDrop,
       openFolder,
+      openEtherLibrary,
+      buildEtherArchiveState,
       closePastePrompt: sessionApi.closePastePrompt,
       openPastePrompt: sessionApi.openPastePrompt,
       loadCustomBackground: storageApi.loadCustomBackground,

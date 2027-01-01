@@ -1,5 +1,5 @@
 const STABLE_VER = 26;
-const BETA_VER = 166;
+const BETA_VER = 167;
 const CACHE_NAME = `offline-tape-player-s${STABLE_VER}-b${BETA_VER}`;
 const APP_SHELL = [
   './',
@@ -104,6 +104,8 @@ const APP_SHELL = [
   './beta/js/core/mini-app.js',
   './beta/js/core/app.js',
   './mini-apps/plusminus.html',
+  './mini-apps/ether.html',
+  './mini-apps/ether.js',
   './assets/version.js',
   './assets/vendor/qrcode.min.js',
   './manifest.webmanifest',

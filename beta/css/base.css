@@ -327,6 +327,7 @@ body.drop-active .player-card, body.drop-active .overlay-sheet { box-shadow: 0 0
   opacity: 0.46; transition: opacity 0.18s ease, background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.14s ease;
 }
 .launcher-calculator-btn { text-decoration: none; }
+.launcher-ether-btn { text-decoration: none; bottom: calc(166px + env(safe-area-inset-bottom, 0px)); }
 .launcher-jam-btn svg { width: 17px; height: 17px; stroke-width: 1.7; }
 .launcher-jam-btn:hover, .launcher-jam-btn:focus-visible {
   opacity: 0.96; background-color: var(--surface-2-hover); border-color: var(--border-hi); color: var(--accent-hi);
@@ -404,6 +405,7 @@ body.meditation-bg .fullscreen-launcher { background-color: #000000; }
   .launcher-brand { right: 28px; bottom: calc(26px + env(safe-area-inset-bottom, 0px)); }
   .launcher-tool-btn { right: 28px; bottom: calc(100px + env(safe-area-inset-bottom, 0px)); }
   .launcher-tts-btn { bottom: calc(142px + env(safe-area-inset-bottom, 0px)); }
+  .launcher-ether-btn { bottom: calc(184px + env(safe-area-inset-bottom, 0px)); }
 }
 @media (max-height: 520px) {
   .launcher-med-exit-btn { bottom: calc(10px + env(safe-area-inset-bottom, 0px)); }

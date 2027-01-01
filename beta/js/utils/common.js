@@ -659,6 +659,32 @@
 
   const bgImageStore = {
     /** @returns {Promise<Blob | null>} */
+    async getStrict() {
+      const db = await new Promise((resolve, reject) => {
+        const req = indexedDB.open(BG_DB_NAME, 1);
+        let blocked = false;
+        req.onupgradeneeded = () => {
+          if (!req.result.objectStoreNames.contains(BG_DB_STORE)) req.result.createObjectStore(BG_DB_STORE);
+        };
+        req.onsuccess = () => { if (blocked) req.result.close(); else resolve(req.result); };
+        req.onerror = () => reject(req.error || new Error('Unable to open background storage.'));
+        req.onblocked = () => { blocked = true; reject(new Error('Background storage is blocked.')); };
+      });
+      try {
+        return await new Promise((resolve, reject) => {
+          const tx = db.transaction(BG_DB_STORE, 'readonly');
+          const req = tx.objectStore(BG_DB_STORE).get(BG_DB_KEY);
+          tx.oncomplete = () => {
+            if (req.result == null) resolve(null);
+            else if (req.result instanceof Blob) resolve(req.result);
+            else reject(new Error('Stored background is not an image.'));
+          };
+          req.onerror = () => reject(req.error || new Error('Unable to read background.'));
+          tx.onabort = () => reject(tx.error || new Error('Background read aborted.'));
+        });
+      } finally { db.close(); }
+    },
+    /** @returns {Promise<Blob | null>} */
     async get() {
       const db = await openBgDb();
       if (!db) return null;
@@ -758,6 +784,88 @@
     };
   }
 
+  /** @param {any[]} records */
+  function etherFileNames(records, legacy = false) {
+    const labels = { 48: 'ul', 64: 'l', 96: 'm', 128: 'h', 192: 'uh' };
+    const used = new Set();
+    const names = new Map();
+    const sorted = [...records].sort((a, b) => (a.started - b.started) || String(a.id).localeCompare(String(b.id)));
+    for (const record of sorted) {
+      const base = (String(record.name || 'ether').replace(/[\\/:*?"<>|\x00-\x1f]/g, '_').trim().slice(0, 80) || 'ether');
+      const quality = labels[record.bitrate];
+      const date = new Date(Number(record.started) || 0).toISOString().replace(/[:.]/g, '-');
+      const stem = legacy ? (quality ? `${base} - ${quality}` : `${base} - unknown - ${date}`) : base;
+      let candidate = `${stem}.mp3`, n = 2;
+      while (used.has(candidate.toLowerCase())) candidate = `${stem} (${n++}).mp3`;
+      used.add(candidate.toLowerCase());
+      names.set(record.id, candidate);
+    }
+    return names;
+  }
+
+  /** @param {any[]} records */
+  function etherLegacyNames(records) {
+    const names = etherFileNames(records);
+    const legacy = etherFileNames(records, true);
+    const owners = new Map([...names].map(([id, name]) => [name.toLowerCase(), id]));
+    const aliases = new Map();
+    for (const [id, oldName] of legacy) {
+      if (!owners.has(oldName.toLowerCase()) || owners.get(oldName.toLowerCase()) === id) aliases.set(oldName, names.get(id));
+    }
+    return aliases;
+  }
+
+  /** @param {any[]} records @param {Map<any, string>} names @param {Map<any, number>} durations */
+  function etherRecordingAbout(records, names, durations) {
+    const sections = [];
+    for (const record of records) {
+      const cues = (record.trackCues || []).filter((/** @type {any} */ cue) => Number.isFinite(cue.byteOffset) &&
+        cue.byteOffset >= 0 && cue.byteOffset < record.bytes && typeof cue.title === 'string' && cue.title.trim());
+      if (!cues.length) continue;
+      const duration = durations.get(record.id);
+      if (!(duration > 0)) throw new Error(`Duration unavailable for ${record.name}; cannot create track timestamps.`);
+      const heading = names.get(record.id).replace(/\.mp3$/i, '').replace(/[`*]/g, '');
+      const lines = cues.map((/** @type {any} */ cue) => {
+        const seconds = Math.floor(cue.byteOffset / record.bytes * duration);
+        const hours = Math.floor(seconds / 3600), minutes = Math.floor(seconds / 60) % 60, rest = seconds % 60;
+        const time = hours ? `${hours}:${String(minutes).padStart(2, '0')}:${String(rest).padStart(2, '0')}` :
+          `${minutes}:${String(rest).padStart(2, '0')}`;
+        return `${time} ${cue.title.replace(/[\r\n\x00-\x1f\x7f]/g, ' ').trim()}`;
+      });
+      sections.push(`# ${heading}\n${lines.join('\n')}`);
+    }
+    return sections.length ? sections.join('\n\n') + '\n' : '';
+  }
+
+  /** @param {Blob} blob @returns {Promise<number>} */
+  async function audioBlobDuration(blob) {
+    const url = URL.createObjectURL(blob);
+    /** @type {HTMLAudioElement | undefined} */
+    let audio;
+    try {
+      audio = new Audio();
+      audio.preload = 'metadata';
+      const element = audio;
+      return await new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error('Audio metadata timed out.')), 15000);
+        element.onloadedmetadata = () => {
+          clearTimeout(timer);
+          if (Number.isFinite(element.duration) && element.duration > 0) resolve(element.duration);
+          else reject(new Error('Audio duration is unavailable.'));
+        };
+        element.onerror = () => { clearTimeout(timer); reject(new Error('Unable to read audio metadata.')); };
+        element.src = url;
+      });
+    } finally {
+      if (audio) {
+        audio.onloadedmetadata = audio.onerror = null;
+        audio.removeAttribute('src');
+        audio.load();
+      }
+      URL.revokeObjectURL(url);
+    }
+  }
+
   const ns = /** @type {any} */ (window).TapeBeta = /** @type {any} */ (window).TapeBeta || {};
   ns.utils = {
     createTimerBag,
@@ -786,6 +894,10 @@
     buildStoreZipAsync,
     buildThemePalette,
     parseGrayLevel,
-    bgImageStore
+    bgImageStore,
+    etherFileNames,
+    etherLegacyNames,
+    etherRecordingAbout,
+    audioBlobDuration
   };
 })();

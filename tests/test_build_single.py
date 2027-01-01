@@ -20,9 +20,14 @@ class MiniAppBuildTests(unittest.TestCase):
             self.assertEqual(builder.main(["beta", "--root", str(ROOT), "-o", str(output)]), 0)
             html = output.read_text(encoding="utf-8")
             self.assertEqual(html.count('href="mini-apps/plusminus.html"'), 2)
+            self.assertEqual(html.count('href="mini-apps/ether.html"'), 2)
             self.assertEqual(
                 (output.parent / "mini-apps" / "plusminus.html").read_bytes(),
                 (ROOT / "mini-apps" / "plusminus.html").read_bytes(),
+            )
+            self.assertEqual(
+                (output.parent / "beta" / "js" / "utils" / "common.js").read_bytes(),
+                (ROOT / "beta" / "js" / "utils" / "common.js").read_bytes(),
             )
 
     def test_rebuild_updates_copy_and_minified_build_uses_same_links(self):

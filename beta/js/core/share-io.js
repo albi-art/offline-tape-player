@@ -236,6 +236,15 @@
       if (ns.session?.parseRawStateBase64?.(txt) || ns.tts?.looksLikeSessionHash?.(txt)) {
         return Boolean(ctx.library.openPastePrompt(txt));
       }
+      if (!/\s/.test(txt)) {
+        let url;
+        try {
+          url = new URL(txt);
+        } catch { /* Not a URL; keep the existing paste behavior. */ }
+        if (url?.protocol === 'https:' && !url.username && !url.password && ns.openEtherSource) {
+          return Boolean(ns.openEtherSource(url.href, showToast));
+        }
+      }
       if (isMobileDevice?.()) return false;
       if (ctx.tts?.speakText) {
         return Boolean(ctx.tts.speakText(txt, { autoStart: true }));
